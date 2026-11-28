@@ -12,14 +12,15 @@ import (
 )
 
 // doit tui's own program, on a panel listing today's rows with every read landed, keeps the keys
-// every board shares.
+// every board shares. The check runs enter's pick, and the panel answers read's pick with its
+// minutes, as the desk's panel does.
 func TestTheTUIMeetsTheFloor(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	fake := &fakePanel{today: desknudge.Panel{Step: "today", Rows: []desknudge.Row{
 		{Key: ref("pursuit:read"), Kind: "pursuit", Text: "read · A Neutral Book", Group: ref("pursuits"), Suggested: true},
 		{Key: ref("habit:17"), Kind: "habit", Text: "Stretch", Group: ref("habits")},
 		{Key: ref("tick:1"), Kind: "tick", Text: "Exercise · Squat · 2 of 5 sets", Group: ref("habits"), UntickKey: ref("untick:1")},
-	}}}
+	}}, picks: map[string]desknudge.Panel{"pursuit:read": minutesStep(45, 50, 40)}}
 	program, err := Program(Inputs{Panel: fake}, gotermstyle.NewPalette(false), "")
 	if err != nil {
 		t.Fatal(err)
