@@ -2,7 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/datapointchris/doit/cli/internal/desknudge"
 )
@@ -21,5 +24,34 @@ func TestDoitTuiRefusesWithNoTerminalAndPrintsTheNowTabsSnapshotWithJSON(t *test
 	}
 	if panel.SchemaVersion != desknudge.PanelSchemaVersion || panel.Step != desknudge.StepToday || len(panel.Rows) == 0 {
 		t.Errorf("doit tui --json printed %+v; want today's step with the note that no rows are read yet", panel)
+	}
+}
+
+// Bare doit opens the board where a person holds the terminal, and prints its help anywhere else,
+// so an agent or a script sees no change.
+func TestBareCommandOpensTheBoardOnATerminalAndPrintsHelpWithout(t *testing.T) {
+	held := onTerminal
+	t.Cleanup(func() { onTerminal = held })
+	for _, terminal := range []bool{true, false} {
+		onTerminal = func() bool { return terminal }
+		root := newRootCommand()
+		tui, _, err := root.Find([]string{"tui"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened := false
+		tui.RunE = func(*cobra.Command, []string) error {
+			opened = true
+			return nil
+		}
+		var out strings.Builder
+		root.SetOut(&out)
+		root.SetArgs([]string{})
+		if err := root.Execute(); err != nil {
+			t.Fatalf("bare doit with a terminal %t: %v", terminal, err)
+		}
+		if helped := strings.Contains(out.String(), "What to attend to now"); opened != terminal || helped == terminal {
+			t.Errorf("bare doit with a terminal %t opened the board %t and printed its help %t", terminal, opened, helped)
+		}
 	}
 }

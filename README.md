@@ -82,8 +82,9 @@ root as `next`, because it is what you type most. Logging and skipping a pursuit
 `doit pursuits log` and `doit pursuits skip`, beside the file that holds the pursuits. The other
 single-verb reads sit at the root beside `next`, and `doit --help` lists them.
 
-Every node prints its help when given no arguments, so the tree can be walked one word at a time
-without a cryptic error. A usage error exits 2. `--no-input` never prompts, and fails naming the
+Bare `doit` opens `doit tui` where stdin and stdout are both terminals, and prints its help anywhere
+else. Every other node prints its help when given no arguments, so the tree can be walked one word
+at a time without a cryptic error. A usage error exits 2. `--no-input` never prompts, and fails naming the
 flag that would have answered.
 
 ## Which surface answers which question

@@ -75,6 +75,6 @@ func newTUICommand() *cobra.Command {
 }
 
 // onTerminal is whether a person holds the keyboard and sees the screen.
-func onTerminal() bool {
+var onTerminal = func() bool {
 	return term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd())
 }

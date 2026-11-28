@@ -29,12 +29,29 @@ const (
 	thisMachine     = "machine"
 )
 
+// runRoot answers bare `doit` with the board on a terminal and its help anywhere else, and
+// refuses a word naming no command the way every namespace does.
+func runRoot(tui *cobra.Command) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return goclikit.UnknownCommand(cmd, args[0])
+		}
+		if !onTerminal() {
+			return cmd.Help()
+		}
+		tui.SetContext(cmd.Context())
+		return tui.RunE(tui, nil)
+	}
+}
+
 func newRootCommand() *cobra.Command {
+	tui := newTUICommand()
 	root := goclikit.AsNamespace(&cobra.Command{
 		Use:   "doit",
 		Short: "What to attend to now",
 		Long: "What to attend to now, from your pursuits, your review items and what your apps say is\n" +
 			"outstanding.\n\n" +
+			"Bare doit opens the board, as `doit tui` does, and prints this help with no terminal.\n\n" +
 			"Most commands are a noun, then a verb: `doit pursuits log`. So a list, log, drift loop on\n" +
 			"your pursuits changes only the last word. The views you read most are one word: `doit today`.\n\n" +
 			"You never name a file or a machine. doit's service holds your records and computes every\n" +
@@ -47,7 +64,8 @@ func newRootCommand() *cobra.Command {
 			"orders it against the others. The draw is what `doit next` offers from them: everything\n" +
 			"owed, then the rest picked by weight. A lane is one list on the dashboard: what one app\n" +
 			"says is outstanding. A review item is something to revisit on a cadence.",
-		Example: "  doit dashboard                       everything outstanding, every lane at a glance\n" +
+		Example: "  doit                                 the board, where a key completes a row\n" +
+			"  doit dashboard                       everything outstanding, every lane at a glance\n" +
 			"  doit next                            what to do now, drawn from your pursuits\n" +
 			"  doit today                           what today still owes, above what it has had\n" +
 			"  doit happened --since 7d             what your apps and logs recorded this past week\n" +
@@ -57,6 +75,7 @@ func newRootCommand() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.ArbitraryArgs,
+		RunE:          runRoot(tui),
 	})
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return goclikit.UsageError(err)
@@ -75,7 +94,7 @@ func newRootCommand() *cobra.Command {
 	// Declared before cobra's own, which then stands aside.
 	root.Flags().BoolP("version", "V", false, "Show the installed version and exit")
 	root.AddCommand(
-		newNextCommand(), newTodayCommand(), newDashboardCommand(), newIngestionCommand(), newTUICommand(),
+		newNextCommand(), newTodayCommand(), newDashboardCommand(), newIngestionCommand(), tui,
 		newHappenedCommand(), newForecastCommand(),
 		newPursuitsCommand(), newReviewCommand(), newSourcesCommand(),
 		newAuthCommand(), newConfigCommand(), newShellCommand(), newUpdateCommand(), newDeskNudgeCommand(),
