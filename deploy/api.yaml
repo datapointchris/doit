@@ -71,12 +71,13 @@ spec:
       serviceAccountName: doit-api
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # The image's USER is a name, so runAsNonRoot needs the uid written here.
+      # The pod names its uid, because an admission policy reads the pod spec and never the
+      # image's USER. 10024 is the image's USER too.
       securityContext:
         runAsNonRoot: true
-        runAsUser: 10001
-        runAsGroup: 10001
-        fsGroup: 10001
+        runAsUser: 10024
+        runAsGroup: 10024
+        fsGroup: 10024
         # The volume's own directory already carries the group once the first
         # start sets it, so the kubelet walks nothing after that.
         fsGroupChangePolicy: OnRootMismatch

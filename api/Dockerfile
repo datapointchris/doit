@@ -33,14 +33,14 @@ FROM python:3.13-slim-bookworm
 
 # The database lives on a volume mounted at /var/lib/doit-api, writable by this
 # uid, so the image and the volume agree on who may write it.
-RUN groupadd --system --gid 10001 doit && useradd --system --uid 10001 --gid doit --no-create-home doit \
+RUN groupadd --system --gid 10024 doit && useradd --system --uid 10024 --gid doit --no-create-home doit \
     && mkdir -p /var/lib/doit-api && chown doit:doit /var/lib/doit-api
 
 COPY --from=build --chown=doit:doit /app/.venv /app/.venv
 
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 DOIT_API_DATABASE=/var/lib/doit-api/doit.db
 
-USER doit
+USER 10024:10024
 
 EXPOSE 8080
 

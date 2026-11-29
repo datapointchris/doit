@@ -716,7 +716,7 @@ The cluster supplies what the base leaves out:
   the address `DOIT_API_PUBLIC_URL` names.
 - Each NetworkPolicy the pod needs to reach the issuer and its sources.
 
-The pod runs as uid 10001 under the restricted Pod Security profile, on a read-only root
+The pod runs as uid 10024 under the restricted Pod Security profile, on a read-only root
 filesystem.
 
 The release signs the image and the manifests with Sigstore, as this repository's release workflow
