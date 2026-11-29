@@ -512,7 +512,7 @@ doit desk-nudge panel open   # 0 once the window opens, 4 with no watch, 1 where
 so does focus moving elsewhere. A second `panel open` while the window is open raises that window,
 because webviewrs focuses a window name that is already open.
 
-- **Where no watch answers**, it exits 4 and names the `desk-nudge` user service. A key binding has
+- **Where no watch answers**, it exits 4 and names the `doit-next-task-nudge` user service. A key binding has
   no terminal, so a notification says the same. A later run can outlast this, once the service
   starts.
 - **Where the watch answers and serves no page**, it exits 1, and a notification says why. An older

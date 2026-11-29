@@ -232,13 +232,13 @@ func newPanelOpenCommand() *cobra.Command {
 				return syscall.Exec(webviewrs, panelWindowArgv(minted.URL), os.Environ())
 			}
 			// Exit 4 is kept for no answer, which the same command run later can outlast.
-			const olderWatch = "the desk nudge watch running is an older doit's, which serves no panel page. Restarting the desk-nudge user service starts this doit's watch."
+			const olderWatch = "the desk nudge watch running is an older doit's, which serves no panel page. Restarting the doit-next-task-nudge user service starts this doit's watch."
 			said, code := err.Error(), desknudge.PickFailed
 			var refusal *desknudge.PickError
 			var unanswered *service.NoAnswer
 			switch {
 			case errors.Is(err, desknudge.ErrNoWatch):
-				said, code = "no desk nudge watch is running. Start the desk-nudge user service, which runs `doit desk-nudge watch`, or run it in a terminal.", service.NoAnswerExit
+				said, code = "no desk nudge watch is running. Start the doit-next-task-nudge user service, which runs `doit desk-nudge watch`, or run it in a terminal.", service.NoAnswerExit
 			case errors.Is(err, desknudge.ErrWatchServesNoPicks):
 				said, code = olderWatch, service.NoAnswerExit
 			case errors.Is(err, desknudge.ErrWatchServesNoPage):

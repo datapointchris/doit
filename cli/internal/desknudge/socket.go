@@ -91,7 +91,7 @@ func (w *Watch) serve(ctx context.Context) (*server, error) {
 		if page == nil {
 			answer(response, http.StatusConflict, PickError{
 				ExitCode: PickFailed,
-				Message:  "this watch serves no panel page, because it could not listen at its start (" + unserved + "). Restarting the desk-nudge user service tries again.",
+				Message:  "this watch serves no panel page, because it could not listen at its start (" + unserved + "). Restarting the doit-next-task-nudge user service tries again.",
 			})
 			return
 		}
