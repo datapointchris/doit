@@ -84,8 +84,8 @@ single-verb reads sit at the root beside `next`, and `doit --help` lists them.
 
 Bare `doit` opens `doit tui` where stdin and stdout are both terminals, and prints its help anywhere
 else. Every other node prints its help when given no arguments, so the tree can be walked one word
-at a time without a cryptic error. A usage error exits 2. `--no-input` never prompts, and fails naming the
-flag that would have answered.
+at a time without a cryptic error. A usage error exits 2. `--no-input` never prompts, and fails
+naming the flag that would have answered.
 
 ## Which surface answers which question
 
@@ -200,11 +200,11 @@ walks top-down, and what `rank_offered` counts in a journal entry. The draw is c
 minutes, so running `next` again while deciding does not reshuffle the list underneath you.
 
 A pursuit whose `resolve` read matches several rows offers the first three, stacked under its
-name. Its `choices_shown` raises or lowers that count, so `choices_shown: 5` with `query: {limit: 5}`
-offers five tasks. One row is a decision the register made. Several are a choice you make, so `doit pursuits log` asks
-which one wherever the pursuit's `on_log` would complete it. Enter names none, and so does a log
-with nobody there to ask. `--item <id>` names one without asking, and is refused, naming the ids it
-holds, where no current choice carries that id.
+name. Its `choices_shown` raises or lowers that count, so `choices_shown: 5` with
+`query: {limit: 5}` offers five tasks. One row is a decision the register made. Several are a
+choice you make, so `doit pursuits log` asks which one wherever the pursuit's `on_log` would
+complete it. Enter names none, and so does a log with nobody there to ask. `--item <id>` names one
+without asking, and is refused, naming the ids it holds, where no current choice carries that id.
 
 `doit next` is one table with a row for every active pursuit. Each row states the weight, the goal,
 what was done of what the goal asked since its zero point and over how many days, and when it next
@@ -385,12 +385,11 @@ The watch ticks every 15 seconds and counts the time since the last nudge ended.
 the interval, it reads the service's desk panel view with a draw, as `doit next` draws. It turns the
 pill to `ready` with the first pursuit offered, and plays the sound theme's `message-new-instant`
 through `canberra-gtk-play`, raised by `chimeVolumeDB` in `cli/internal/desknudge/programs.go`.
-While every display is
-off, as an idle daemon leaves them overnight, it fires without the sound. A status bar flashes the
-pill while its class is `ready`. Nothing opens and nothing takes focus. The nudge stays ready for
-10 minutes. An answer, a completing panel pick, those 10 minutes or `pause` ends it, and the clock
-restarts at zero. The panel offers four answers while a nudge is ready: good timing, too soon, too
-late and bothered me.
+While every display is off, as an idle daemon leaves them overnight, it fires without the sound. A
+status bar flashes the pill while its class is `ready`. Nothing opens and nothing takes focus. The
+nudge stays ready for 10 minutes. An answer, a completing panel pick, those 10 minutes or `pause`
+ends it, and the clock restarts at zero. The panel offers four answers while a nudge is ready: good
+timing, too soon, too late and bothered me.
 
 The interval starts at 30 minutes. Each too soon multiplies it by 1.1, and each too late divides it
 by 1.1. The service stores every answer and computes the interval from all of them, so it follows
@@ -438,10 +437,11 @@ watch runs. `watch` exits 1 where another watch already runs. It exits 0 once an
 ### The panel completes any of today's rows in one pick
 
 `doit tui` draws the rows that `panel show` reads, and hands the picked row's key to the watch as
-`panel pick` does. The service computes every part of the panel, and the watch builds every completion, so the
-screen holds no rule. The suggestion comes first. The four answers follow while a nudge is ready.
-After a timing answer, the change to it follows instead, and otherwise too late. Then come every
-pursuit and every row of `doit today` that something completes, in each lane's own order:
+`panel pick` does. The service computes every part of the panel, and the watch builds every
+completion, so the screen holds no rule. The suggestion comes first. The four answers follow while
+a nudge is ready. After a timing answer, the change to it follows instead, and otherwise the too
+late row that calls a nudge early. Then come every pursuit and every row of `doit today` that
+something completes, in each lane's own order:
 
 - **A pursuit** is listed whether or not it is owed today, owed ones first, so any can be logged.
   It is logged to the service's journal, as `doit pursuits log` logs it. Its `on_log`
@@ -470,11 +470,12 @@ pursuit and every row of `doit today` that something completes, in each lane's o
 The watch reads the service's desk panel view into `$XDG_CACHE_HOME/doit/desk-nudge-panel.json`,
 so the panel opens with no request. It reads the view at each firing, after each pick, when the
 panel page opens, and every `panelReadEvery` in `cli/internal/desknudge/watch.go`. All but the timed
-read draw, so the page opens on a suggestion even before a nudge fires. The timed read leaves the standing draw
-alone, and counts nothing as offered. That read waits while logind marks the session idle, as
-hypridle's 10-minute listener sets it, and the first tick back reads the view. The cache holds what
-each row completes, never a command. The draw after a pick leaves out what was just logged, so the
-suggestion moves on. A read that fails keeps the last rows, and the first row says why:
+read draw, so the page opens on a suggestion even before a nudge fires. The timed read leaves the
+standing draw alone, and counts nothing as offered. That read waits while logind marks the session
+idle, as hypridle's 10-minute listener sets it, and the first tick back reads the view. The cache
+holds what each row completes, never a command. The draw after a pick leaves out what was just
+logged, so the suggestion moves on. A read that fails keeps the last rows, and the first row says
+why:
 `rows from 14:05 — doit unreachable`, `rows from 14:05 — run doit auth login`, or
 `rows from 14:05 — doit answered in a shape this doit does not read`. The last of those comes from
 a view at a version that this doit does not read, which a `doit update` settles.
@@ -488,13 +489,13 @@ an older doit's, `panel pick` exits 4 and says that restarting the service start
 watch.
 
 A pick is taken once. Its row shows the pick while it commits, then leaves the panel, and the same
-key is refused until the watch reads the rows again after the completion ended. A completion that its owner refused frees
-the row at once, so it can be picked again. A pick that completes a row while a nudge is ready ends the nudge,
-as an answer does, and restarts the clock. Opening a minutes step ends nothing, and neither does a
-completion that failed. A pick at any other time leaves the clock alone. Each completing pick
-appends a `picked` line. A notification names a pick that failed, and confirms one from `panel pick`
-that went through. An answer row is
-recorded and exits as `doit desk-nudge answer` records and exits it.
+key is refused until the watch reads the rows again after the completion ended. A completion that
+its owner refused frees the row at once, so it can be picked again. A pick that completes a row
+while a nudge is ready ends the nudge, as an answer does, and restarts the clock. Opening a minutes
+step ends nothing, and neither does a completion that failed. A pick at any other time leaves the
+clock alone. Each completing pick appends a `picked` line. A notification names a pick that failed,
+and confirms one from `panel pick` that went through. An answer row is recorded and exits as
+`doit desk-nudge answer` records and exits it.
 
 `panel pick` prints the next step, or a `done` step saying what was completed, and exits 0 for
 either. It exits 2 where it will not act on the key, such as a row picked already, and nothing ran.
@@ -512,9 +513,9 @@ doit desk-nudge panel open   # 0 once the window opens, 4 with no watch, 1 where
 so does focus moving elsewhere. A second `panel open` while the window is open raises that window,
 because webviewrs focuses a window name that is already open.
 
-- **Where no watch answers**, it exits 4 and names the `doit-next-task-nudge` user service. A key binding has
-  no terminal, so a notification says the same. A later run can outlast this, once the service
-  starts.
+- **Where no watch answers**, it exits 4 and names the `doit-next-task-nudge` user service. A key
+  binding has no terminal, so a notification says the same. A later run can outlast this, once the
+  service starts.
 - **Where the watch answers and serves no page**, it exits 1, and a notification says why. An older
   doit's watch serves none, and neither does a watch that could not listen on `127.0.0.1` at its
   start. Restarting the service settles both.
@@ -539,13 +540,13 @@ The page draws the suggestion first. Its Log button starts from the pursuit's us
 chips offer a few fixed amounts. Beside it are today's figures and the habits with a circle per set.
 Every other pursuit follows, owed ones first. A pursuit whose log completes a choice, such as
 tasks, lists its choices to pick. One that declares `choices_shown`, such as a course, lists them
-as text, saying what a sitting would be on. Then
-comes each lane, with a review or practice row's command under its text. A click commits at once, and a row ticked done stays in its
-place for the rest of the day. A lane that failed draws its reason, and rows read before the service stopped answering are marked stale. A
-watch that has not read the view yet shows why, such as a desk with no login, and the page asks
-again every few seconds. On opening, the page asks the watch to read the view with a draw through
-`POST /api/panel/reads`. It reads the panel again whenever its window shows, and starts afresh when
-the desk's day changes. Every control takes Tab and Space.
+as text, saying what a sitting would be on. Then comes each lane, with a review or practice row's
+command under its text. A click commits at once, and a row ticked done stays in its place for the
+rest of the day. A lane that failed draws its reason, and rows read before the service stopped
+answering are marked stale. A watch that has not read the view yet shows why, such as a desk with
+no login, and the page asks again every few seconds. On opening, the page asks the watch to read
+the view with a draw through `POST /api/panel/reads`. It reads the panel again whenever its window
+shows, and starts afresh when the desk's day changes. Every control takes Tab and Space.
 
 The page is Vue, in `cli/web`. `npm run build` there writes it into
 `cli/internal/panelpage/dist/`, which the binary embeds. A checkout holds only a placeholder page

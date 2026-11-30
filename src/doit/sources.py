@@ -262,7 +262,7 @@ def answer(block: str, source: Source, result: Result) -> dict[str, object]:
 
 
 def contract_example() -> dict:
-    """An example of the lane document that each source becomes, which is the interface between a source and every view."""
+    """An example lane document, served at the route `doit sources contract` prints, for an adapter's author to copy."""
     example = lanes.Lane(
         name='trips',
         title='TRIPS',

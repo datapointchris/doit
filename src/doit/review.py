@@ -56,15 +56,15 @@ practice: {}
 # bounded and the overflow points at the browse view instead of printing itself.
 NUDGE_MAX_ITEMS = 8
 
-# How long the nudge waits between showings where nobody set an interval. Four
-# hours means at most twice a working day, which is the point of a nudge rather
-# than a banner. The shell gate waits this long too, until a nudge has answered.
+# How long the nudge waits between showings where nobody set an interval: at
+# most twice a working day. The shell gate waits this long too, until a nudge
+# has answered.
 DEFAULT_NUDGE_MINUTES = 240
 
 
 # Fields a register item may declare: the ones the TEMPLATE header documents.
-# Anything else is a typo, and a typo here fails silently. A misspelled
-# `cadence:` is ignored, so the item loses its schedule with nothing printed.
+# Any other field is refused at load, because a misspelled `cadence:` would
+# otherwise be ignored and the item would lose its schedule with nothing printed.
 ITEM_FIELDS = {'description', 'cadence', 'command', 'show'}
 
 # The register's blocks: maintenance, then the Labs practiced on a schedule.

@@ -52,9 +52,6 @@ DEFAULT_SINCE = '7d'
 EARLIEST = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 
 
-# --- reading a record's date ---------------------------------------------------
-
-
 def local_date(value: object, now: dt.datetime) -> dt.date | None:
     """The local calendar day a record's stamp landed on.
 
@@ -132,9 +129,6 @@ def rows_within(payload: object, date_field: str, bounds: Bounds, now: dt.dateti
     return [row for row in payload if isinstance(row, dict) and lands_within(row.get(date_field), bounds, now)]
 
 
-# --- a done group --------------------------------------------------------------
-
-
 def done_cell(text: str, stamp: object, now: dt.datetime, recorded_by: str = '') -> GridCell:
     """One finished thing, with its local hour where the record kept one and its local day wherever it kept that."""
     day = local_date(stamp, now)
@@ -181,9 +175,6 @@ def hint_for(command: tuple[str, ...], bounds: Bounds) -> str:
     """
     ends = {SINCE: bounds.start.isoformat(timespec='seconds'), UNTIL: bounds.stop.isoformat(timespec='seconds')}
     return shlex.join(ends.get(part, part) for part in command if part != '--json')
-
-
-# --- the completion adapters ---------------------------------------------------
 
 
 def unreadable_reason(source_id: str, result: sources.Result, expected: str) -> str:
@@ -348,9 +339,6 @@ for lane_name, lane_title, adapter_id, label, stamp, recorded_by, hint in FLAT_C
 sources.register_adapter('meso-review', meso_adapter)
 
 
-# --- doit's own records --------------------------------------------------------
-
-
 def journal_entry(record: dict) -> str:
     """A journal entry as the pursuit it was for, and its minutes if it kept any.
 
@@ -456,9 +444,6 @@ class Kept:
     state_error: str = ''
     registers: dict[str, list[dict]] = field(default_factory=dict)
     register_errors: dict[str, str] = field(default_factory=dict)
-
-
-# --- the fold ------------------------------------------------------------------
 
 
 def fold(registry: sources.Registry, results: dict[str, sources.Result], kept: Kept, bounds: Bounds, now: dt.datetime) -> list[Lane]:

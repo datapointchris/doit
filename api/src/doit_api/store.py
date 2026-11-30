@@ -340,8 +340,6 @@ class Store:
         with self.connect() as connection:
             connection.execute('SELECT 1').fetchone()
 
-    # --- config ---------------------------------------------------------------
-
     def document(self, name: str) -> Document | None:
         with self.connect() as connection:
             row = connection.execute('SELECT name, text, edited_by, valid_from FROM documents WHERE name = ?', (name,)).fetchone()
@@ -432,8 +430,6 @@ class Store:
         connection.execute(f'UPDATE {table} SET {assignments}, valid_from = ? WHERE {key} = ?', (*ordered, at, key_value))
         return 'changed'
 
-    # --- the journal ----------------------------------------------------------
-
     def journal(self) -> list[dict]:
         """Every journal entry, ordered by the instant it says the thing happened."""
         with self.connect() as connection:
@@ -472,8 +468,6 @@ class Store:
         with self.write() as connection:
             return self.append_records(connection, records, recorded_by, stamp(now))
 
-    # --- the review register's completions ------------------------------------
-
     def review_stamps(self) -> dict[str, str]:
         """Each entry's newest completion day, the map a review reads as `last`."""
         with self.connect() as connection:
@@ -501,8 +495,6 @@ class Store:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    # --- forecast readings ----------------------------------------------------
-
     def readings(self) -> list[dict]:
         with self.connect() as connection:
             rows = connection.execute('SELECT reading FROM forecast_readings ORDER BY generated_utc').fetchall()
@@ -518,8 +510,6 @@ class Store:
             (reading['machine'], reading['generated'], utc_of(reading['generated']), json.dumps(reading), at),
         )
         return cursor.rowcount
-
-    # --- offered counts -------------------------------------------------------
 
     def offer_counts(self) -> dict[str, dict[str, int]]:
         """Offered counts by machine, then pursuit."""
@@ -569,8 +559,6 @@ class Store:
                     (day.isoformat(), machine, name),
                 )
 
-    # --- the standing draw ----------------------------------------------------
-
     def newest_draw(self) -> dict | None:
         with self.connect() as connection:
             row = connection.execute('SELECT selection FROM draws ORDER BY created_utc DESC LIMIT 1').fetchone()
@@ -591,8 +579,6 @@ class Store:
                 (selection['draw_id'], utc_of(selection['created_at']), json.dumps(selection, default=str)),
             )
 
-    # --- the evidence cache ---------------------------------------------------
-
     def evidence_cache(self) -> dict:
         with self.connect() as connection:
             row = connection.execute('SELECT payload FROM evidence_cache WHERE singleton = 1').fetchone()
@@ -607,8 +593,6 @@ class Store:
                 """,
                 (json.dumps(payload), stamp(now)),
             )
-
-    # --- the desk nudge's answers ----------------------------------------------
 
     def desk_nudge_answers(self) -> list[str]:
         """Every answer given to a desk nudge, in the order the store took them."""
@@ -648,8 +632,6 @@ class Store:
             (row['nudge_id'], row['answer']),
         ).fetchone()
         return dict(held), cursor.rowcount == 1, replaced
-
-    # --- the nudge ------------------------------------------------------------
 
     def nudge(self) -> dict:
         with self.connect() as connection:

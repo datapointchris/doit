@@ -162,8 +162,8 @@ The Go binary starts these:
     no field can add an argument.
 
   Each program's bound is declared beside its argv, in `programs.go` or, for `on_log`, in
-  `cli/internal/pursuits/on_log.go`. Each runs outside the state file's lock. `TestEachProgramTheWatchStartsHasItsArgvAndBound` is the table of every argv
-  and bound.
+  `cli/internal/pursuits/on_log.go`. Each runs outside the state file's lock.
+  `TestEachProgramTheWatchStartsHasItsArgvAndBound` is the table of every argv and bound.
 
 The libraries start processes of their own. goclilogin runs a login's configured `token_command`.
 goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, for

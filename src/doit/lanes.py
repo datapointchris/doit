@@ -4,16 +4,11 @@ A lane is a titled, independently-ordered list of things you could act on. This
 module defines it, parses it, and serializes it, and it is deliberately the only
 place that knows what a lane is.
 
-**The contract is symmetric, and that is the point.** What a source emits is the
-document doit builds from every adapter, which `doit sources contract` prints, so a
-tool that wants a lane on the dashboard has one shape to copy. Conform to it and doit
-needs no code to render you — no mapping, no adapter, no release. That is the whole
-interface.
-
-An app that has not conformed yet gets an adapter, which is ordinary Python and
-lives with the dashboard rather than in config. Adapters are the migration path,
-not the design: every one of them is a source that has not yet been asked to
-speak the contract.
+**Every source reaches the dashboard in this one shape.** An adapter reads its app
+over HTTP and builds the answer into the document `doit sources contract` prints,
+and the dashboard renders nothing else. The service runs no command, so an app with
+no adapter in `doit_api.readers.declared_reads` reaches no lane until a release
+adds one.
 
 Rejected: expressing the mapping in the sources document as paths and format strings.
 That is a template language rebuilt in YAML, it could not express a label chosen

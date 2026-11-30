@@ -18,7 +18,8 @@ import (
 // version is set at build time with -ldflags.
 var version = "dev"
 
-// noInput is bound to --no-input, which the Python doit's root declares too.
+// noInput is bound to --no-input. canAsk and `panel pick` read it, so no
+// command prompts where it is set.
 var noInput bool
 
 // The help's sections, in the order the root help lists them.
@@ -90,8 +91,8 @@ func newRootCommand() *cobra.Command {
 	)
 	root.PersistentFlags().BoolVar(&noInput, "no-input", false,
 		"Never prompt; fail naming the flag that would have answered")
-	// -V as the Python doit spells it, which leaves -v free for a --verbose.
-	// Declared before cobra's own, which then stands aside.
+	// -V, which leaves -v free for a --verbose. Declared before cobra adds its
+	// own --version flag, which then stands aside.
 	root.Flags().BoolP("version", "V", false, "Show the installed version and exit")
 	root.AddCommand(
 		newNextCommand(), newTodayCommand(), newDashboardCommand(), newIngestionCommand(), tui,

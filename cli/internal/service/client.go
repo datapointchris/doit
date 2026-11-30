@@ -1,5 +1,6 @@
-// Package service makes every request the Go doit sends to doit's service. It
-// is written by hand against the wire contract that the Python client keeps.
+// Package service makes every request doit sends to doit's service. It is
+// written by hand against the routes api/ serves, and cli/internal/contract runs
+// it against this commit's service.
 //
 // A route's call is a method on Client that names its path and the Go type of
 // its answer. The verb needs every field that type declares without omitempty.

@@ -56,9 +56,6 @@ def frozen_clock(monkeypatch):
     monkeypatch.setattr(happened, 'dt', SimpleNamespace(**vars(dt) | {'datetime': Frozen}))
 
 
-# --- reading a record's date ---------------------------------------------------
-
-
 def test_a_utc_stamp_is_converted_before_its_day_is_read():
     """Nine in the evening on the 24th is already the 25th in UTC, so reading
     the first ten characters would move every evening's work onto tomorrow."""
@@ -75,9 +72,6 @@ def test_a_day_counts_when_any_of_it_is_inside_the_window():
     assert happened.lands_within('2026-07-24', afternoon, NOW)
     assert not happened.lands_within('2026-07-23', afternoon, NOW)
     assert not happened.lands_within(NOW.isoformat(), afternoon, NOW), 'an instant before the start is outside'
-
-
-# --- the completion adapters ---------------------------------------------------
 
 
 def test_project_items_are_listed_by_when_they_were_completed_not_touched():
@@ -145,9 +139,6 @@ def test_an_expired_login_answering_an_error_with_exit_zero_is_unavailable_and_s
     assert (lane.name, lane.available, lane.reason) == (lane_name, False, f'{adapter_id} answered with an error: auth expired')
 
 
-# --- a done group --------------------------------------------------------------
-
-
 def done(text: str, done_at: str = '', done_on: str = '') -> GridCell:
     return GridCell(text, True, done_at=done_at, done_on=done_on)
 
@@ -171,9 +162,6 @@ def test_the_order_is_by_instant_even_where_the_offsets_differ():
     cells = [done('second', '2026-07-24T10:00:00-04:00'), done('first', '2026-07-24T13:00:00+00:00')]
 
     assert [cell.text for cell in happened.done_lane('x', 'X', cells, '').grid] == ['first', 'second']
-
-
-# --- doit's own records --------------------------------------------------------
 
 
 def pursuit_state(touched=()):
@@ -243,9 +231,6 @@ def test_a_register_lists_each_item_whose_latest_date_falls_in_the_window():
 
     assert [cell.text for cell in happened.register_group(review, rows, DAY, NOW).grid] == ['Upgrade brew']
     assert [cell.text for cell in happened.register_group(review, rows, WEEK, NOW).grid] == ['certs', 'Upgrade brew']
-
-
-# --- the fold ------------------------------------------------------------------
 
 
 def test_a_source_that_produced_no_group_is_still_counted_among_those_asked():

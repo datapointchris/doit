@@ -145,8 +145,6 @@ class Views:
     def config(self) -> documents.Config:
         return documents.config(self.store)
 
-    # --- pursuits -------------------------------------------------------------
-
     def observations(self, register: dict, now: dt.datetime, *, force: bool = False) -> dict:
         """Each watched pursuit's answer from its app, asked again only where the kept one aged out."""
         watching = pursuits.watched(register, now.date())
@@ -437,8 +435,6 @@ class Views:
             stranded |= {name for name in by_machine if name not in config.pursuits}
         return {'counts': self.store.offer_counts(), 'recent': recent, 'stranded': sorted(stranded), 'window': pursuits.DRIFT_SINCE}
 
-    # --- the review register --------------------------------------------------
-
     def review(self, block: str | None) -> dict:
         """`doit review list --json`: every entry with its derived overdue days, and completions no entry owns."""
         if block is not None and block not in review.BLOCKS:
@@ -510,8 +506,6 @@ class Views:
             self.store.set_nudge(connection, interval_minutes=interval_minutes, last_nudged_at=stamp(stamped) if stamped else None)
         return self.store.nudge()
 
-    # --- the desk nudge -------------------------------------------------------
-
     def desk_nudge_interval(self) -> dict:
         """The interval the desk nudge waits, computed from every answer, and how many of each answer were given."""
         given = self.store.desk_nudge_answers()
@@ -540,8 +534,6 @@ class Views:
         with self.store.write() as connection:
             stored, added, replaced = self.store.add_desk_nudge_answer(connection, row, desk_nudge.replaced_by(row['answer']))
         return {**self.desk_nudge_interval(), 'stored': stored, 'added': added, 'replaced': replaced}
-
-    # --- the lanes ------------------------------------------------------------
 
     def maintenance_lane(self, config: documents.Config, now: dt.datetime) -> lanes.Lane:
         rows = review.statuses_of(config.review, self.store.review_stamps(), now.date())
@@ -709,8 +701,6 @@ class Views:
             'problems': config.registry.problems,
         }
 
-    # --- ingestion ------------------------------------------------------------
-
     def decide_ingestion_item(self, verb: str, key: str, body: dict, login: str) -> object:
         """Pass a person's placement or drop of an item on to ingestion, which records it as theirs, and answer the decisions it made."""
         sent = {name: value for name, value in body.items() if value is not None}
@@ -718,8 +708,6 @@ class Views:
             return ingestion.decide(self.readers.app('ingestion'), verb, key, {**sent, 'login': login})
         except AppFailed as error:
             raise refusal_of(error) from error
-
-    # --- forecasts ------------------------------------------------------------
 
     def take_forecast(self, budget: int | None = None, replicates: int = forecast.REPLICATES) -> dict:
         """Take a forecast from the register as it stands, and store it."""
