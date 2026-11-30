@@ -7,6 +7,8 @@ from conftest import NOW
 from conftest import client_for
 from conftest import served
 from conftest import stand_in
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from doit import sources
 from doit_api.readers import clickhouse
@@ -152,9 +154,6 @@ def github_routes(calls):
 
 
 def test_open_pull_requests_come_from_one_search_per_installation_and_are_kept_five_minutes(store, tmp_path):
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric import rsa
-
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
     calls: list[str] = []
