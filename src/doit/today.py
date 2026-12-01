@@ -281,7 +281,10 @@ def checklists(done: list[Lane], due: list[Lane]) -> list[quota.Checklist]:
             found.append(quota.Checklist(lane.name, unavailable=failed.reason))
             continue
         # A member done twice today counts once, as `set_lanes` matches the done group by name.
-        finished = len({cell.text for cleared in cleared_groups for cell in cleared.grid})
+        finished_members: set[str] = set()
+        for cleared in cleared_groups:
+            finished_members.update(cell.text for cell in cleared.grid)
+        finished = len(finished_members)
         found.append(quota.Checklist(lane.name, finished, finished + len(lane.rows)))
     return sorted(found, key=lambda entry: CHECKLIST_GROUPS.index(entry.name))
 

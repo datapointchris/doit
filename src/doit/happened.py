@@ -484,4 +484,7 @@ def groups_with_an_actor(groups: list[Lane]) -> list[str]:
 
 def unknown_actors(groups: list[Lane]) -> int:
     """How many entries name an actor whose spelling `doit.actor` does not recognize."""
-    return sum(actor.kind(cell.actor) == actor.UNKNOWN for lane in groups for cell in lane.grid)
+    unknown = 0
+    for lane in groups:
+        unknown += sum(actor.kind(cell.actor) == actor.UNKNOWN for cell in lane.grid)
+    return unknown
