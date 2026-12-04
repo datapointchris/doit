@@ -30,6 +30,10 @@ from ..settings import AppSettings
 # Each app serves its API under this prefix.
 API_PREFIX = '/api/v1'
 
+JSON_MEDIA_TYPE = 'application/json'
+# The fleet's one resource shape, which an app answers in only where the reader asks for it.
+RESOURCE_MEDIA_TYPE = 'application/vnd.fleet.resource+json'
+
 DEFAULT_TIMEOUT_SECONDS = 10.0
 
 
@@ -92,10 +96,12 @@ class App:
             provider = Provider(issuer, settings.client_id, scopes=settings.scopes, user_agent=USER_AGENT)
             self.tokens = ServiceTokenSource(provider, settings.secret, repair=f'Check {settings.secret_variable}.')
 
-    def get(self, path: str, query: dict[str, object] | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> object:
-        """The JSON body of `GET <app>/api/v1<path>`, or a `ReadFailed` saying why there is none."""
+    def get(
+        self, path: str, query: dict[str, object] | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS, accept: str = JSON_MEDIA_TYPE
+    ) -> object:
+        """The JSON body of `GET <app>/api/v1<path>` in the media type `accept` names, or a `ReadFailed` saying why there is none."""
         params = {key: value_text(value) for key, value in (query or {}).items() if value is not None}
-        return self.exchange('GET', path, f'GET {path}', ReadFailed, timeout, params=params)
+        return self.exchange('GET', path, f'GET {path}', ReadFailed, timeout, accept=accept, params=params)
 
     def post(self, path: str, body: dict[str, object], asked: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> object:
         """The JSON body of `POST <app>/api/v1<path>` sending `body`, or a `WriteFailed` saying why there is none.
@@ -105,7 +111,9 @@ class App:
         """
         return self.exchange('POST', path, asked, WriteFailed, timeout, json=body)
 
-    def exchange(self, method: str, path: str, asked: str, failed: type[AppFailed], timeout: float, **request: Any) -> object:
+    def exchange(
+        self, method: str, path: str, asked: str, failed: type[AppFailed], timeout: float, accept: str = JSON_MEDIA_TYPE, **request: Any
+    ) -> object:
         """One request with the service's token, its JSON answer, or `failed` saying why there is none."""
         if self.settings.missing:
             raise failed(f'{self.name} is not configured on the service: {self.settings.missing} unset')
@@ -117,7 +125,7 @@ class App:
             response = self.client.request(
                 method,
                 f'{self.settings.url}{API_PREFIX}{path}',
-                headers={'Authorization': f'Bearer {token.access_token}', 'Accept': 'application/json'},
+                headers={'Authorization': f'Bearer {token.access_token}', 'Accept': accept},
                 timeout=timeout,
                 **request,
             )

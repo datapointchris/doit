@@ -308,8 +308,9 @@ def test_only_happened_asks_for_closed_issues(store):
     asked = []
 
     def closed(request):
-        asked.append(request.url.path)
-        return [{'title': 'closed it', 'closed_ts': '2026-11-02T09:00:00-05:00', 'closed_by': 'ada@laptop'}]
+        asked.append((request.url.path, request.headers['accept']))
+        status = {'state': 'completed', 'closed_ts': '2026-11-02T09:00:00-05:00', 'closed_by': 'ada@laptop'}
+        return {'items': [{'kind': 'issue', 'name': 'slate/records/7', 'spec': {'title': 'closed it'}, 'status': status}]}
 
     client = client_for(store, {'slate': stand_in('slate', {'/issues': closed})})
     client.put('/api/v1/documents/sources', json={'text': 'completions:\n  slate-issues:\n    adapter: slate-issues\n'}).raise_for_status()
@@ -320,7 +321,8 @@ def test_only_happened_asks_for_closed_issues(store):
 
     held = client.get('/api/v1/happened').json()
     [issues] = [lane for lane in held['groups'] if lane['name'] == 'issues']
-    assert [cell['text'] for cell in issues['grid']] == ['closed it']
+    assert [(cell['text'], cell['actor']) for cell in issues['grid']] == [('closed it', 'ada@laptop')]
+    assert asked == [('/api/v1/issues', 'application/vnd.fleet.resource+json')]
 
 
 def test_a_tracked_pursuit_cannot_be_passed_or_returned_to_and_a_paced_one_can(store):
