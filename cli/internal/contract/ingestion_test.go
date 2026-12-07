@@ -20,7 +20,7 @@ import (
 // shows why it waits instead. The quality gate would drop the third, so the
 // lane names that reason beside its guess. The fourth waits on its note, whose
 // draft fell below the floor, so the lane names that reason and the draft.
-const reviewQueue = `{"schema_version": 2, "items": [
+const reviewQueue = `{"schema_version": 4, "items": [
   {"key": "reddit/t3_1h9xk2", "zone": "outside", "title": "r/productivity: Anyone read Deep Work by Cal Newport?",
    "url": "https://www.reddit.com/r/productivity/comments/1h9xk2/", "reason": "person-sorts",
    "guess": {"side": "personal", "confidence": 0.58}, "connectors": ["reddit-exports"], "waiting_since_ts": "2026-11-20T21:44:00Z"},

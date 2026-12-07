@@ -83,7 +83,7 @@ MESO_FEEDBACK = 'meso - feedback'
 
 # The lane of items that wait in ingestion on a person's placement, and its adapter.
 INGESTION_REVIEW = 'ingestion-review'
-INGESTION_REVIEW_SCHEMA_VERSION = 2
+INGESTION_REVIEW_SCHEMA_VERSION = 4
 
 # The reasons a row names before the guess, because the guess alone reads as a side that only waits on a person's yes.
 INGESTION_LEADING_REASONS = ('gate-would-drop', 'note-unclear', 'rule-would-hide')
