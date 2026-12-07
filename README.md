@@ -381,20 +381,22 @@ doit desk-nudge panel pick habit:17 --json # complete one row, and print the nex
 doit desk-nudge panel pick pursuit:chore --note 'vacuumed the house'   # log a pursuit, saying what it was
 ```
 
-The watch ticks every 15 seconds and counts the time since the last nudge ended. When that reaches
-the interval, it reads the service's desk panel view with a draw, as `doit next` draws. It turns the
-pill to `ready` with the first pursuit offered, and plays the sound theme's `message-new-instant`
-through `canberra-gtk-play`, raised by `chimeVolumeDB` in `cli/internal/desknudge/programs.go`.
-While every display is off, as an idle daemon leaves them overnight, it fires without the sound. A
-status bar flashes the pill while its class is `ready`. Nothing opens and nothing takes focus. The
-nudge stays ready for 10 minutes. An answer, a completing panel pick, those 10 minutes or `pause`
-ends it, and the clock restarts at zero. The panel offers four answers while a nudge is ready: good
-timing, too soon, too late and bothered me.
+The watch ticks every `tickEvery`, in `cli/internal/desknudge/state.go`, and counts the time since
+the last nudge ended. When that reaches the interval, it reads the service's desk panel view with a
+draw, as `doit next` draws. It turns the pill to `ready` with the first pursuit offered, and plays
+the sound theme's `message-new-instant` through `canberra-gtk-play`, raised by `chimeVolumeDB` in
+`cli/internal/desknudge/programs.go`. While every display is off, as an idle daemon leaves them
+overnight, it fires without the sound. A status bar flashes the pill while its class is `ready`.
+Nothing opens and nothing takes focus. The nudge stays ready for `readyFor`, in `state.go`. An
+answer, a completing panel pick, that window running out or `pause` ends it, and the clock restarts
+at zero. The panel offers four answers while a nudge is ready: good timing, too soon, too late and
+bothered me.
 
-The interval starts at 30 minutes. Each too soon multiplies it by 1.1, and each too late divides it
-by 1.1. The service stores every answer and computes the interval from all of them, so it follows
-the login to any desk. An answer that the service could store later is kept on the desk, and the
-watch sends it again each tick. One that the service refuses is recorded and dropped.
+The interval starts at `STARTING_INTERVAL_MINUTES`. Each too soon multiplies it by `ANSWER_STEP`,
+and each too late divides it by the same step. Both are in `src/doit/desk_nudge.py`. The service
+stores every answer and computes the interval from all of them, so it follows the login to any desk.
+An answer that the service could store later is kept on the desk, and the watch sends it again each
+tick. One that the service refuses is recorded and dropped.
 
 Too late can come before the nudge does. Answering `too_late` while the clock counts calls a nudge
 at that moment and answers it, and the clock starts again. The panel offers it as `too late · ready
@@ -402,13 +404,13 @@ before the nudge`.
 
 Good timing, too soon and too late say when a nudge came, so a nudge holds one of them. A second
 replaces the first, and the service keeps the replaced answer in the `desk_nudge_answers` history.
-Bothered me is a separate question, so it replaces nothing. For 10 counted minutes after a timing
-answer, the panel offers to change it. `answer <answer> --last` changes the newest nudge's answer at
-any time, and `--nudge <id>` changes any nudge's.
+Bothered me is a separate question, so it replaces nothing. For `readyFor` of counted time after a
+timing answer, the panel offers to change it. `answer <answer> --last` changes the newest nudge's
+answer at any time, and `--nudge <id>` changes any nudge's.
 
 The clock does not watch for input, so stepping away neither pauses nor resets it:
 
-- A tick adds at most 30 seconds, so a suspend or a stopped watch goes uncounted.
+- A tick adds at most `tickCap`, twice `tickEvery`, so a suspend or a stopped watch goes uncounted.
 - The clock counts only while a Hyprland socket exists under `$XDG_RUNTIME_DIR/hypr/`. Otherwise
   the phase is `no_desk`, and the count holds until the desk returns.
 - Nothing but a nudge ending restarts it.
