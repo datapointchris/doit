@@ -351,7 +351,7 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 	// Last, because it declares a register of one pursuit.
 	t.Run("pursuits log runs on_log on the item named, after the check, and the log records what it did", func(t *testing.T) {
 		marker := filepath.Join(t.TempDir(), "completed")
-		served.writeText(t, "pursuits", "pursuits:\n  tasks:\n    weight: 25\n    cadence: 3d\n"+
+		served.writeText(t, "pursuits", "pursuits:\n  tasks:\n    cadence: 3d\n"+
 			"    resolve: {app: life, path: /tasks}\n    label: name\n    id: id\n"+
 			"    on_log: sh -c 'printf %s \"$1\" > "+marker+"' _ {label}\n")
 		if printed, stderr, exit := on.run(t, "pursuits", "log", "tasks", "--item", "999", "--yes"); exit != 2 || !strings.Contains(stderr, "512") {

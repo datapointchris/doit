@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:pursuit-state:v1",
+  "title": "doit pursuit state",
+  "description": "The state behind doit next --json and doit pursuits list --json, under their state key. This describes the keys that order the rows, each keyed by active pursuit. The state's other keys stay open.",
+  "type": "object",
+  "required": [
+    "days_overdue",
+    "delay_costs",
+    "emphasis",
+    "scores",
+    "focus_id"
+  ],
+  "properties": {
+    "days_overdue": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "description": "Days since each pursuit came due, negative before it does, or null where it has no due date."
+    },
+    "delay_costs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "description": "Each pursuit's declared delay cost, 1 where it declares none."
+    },
+    "emphasis": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "description": "The focus's factor on each pursuit, 1 where no focus holds or the focus does not name it."
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0
+      },
+      "description": "Days overdue times delay cost times emphasis, 0 until a pursuit is past due."
+    },
+    "focus_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The focus whose emphasis the scores ran on, or null where none held."
+    }
+  }
+}

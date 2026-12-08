@@ -1,0 +1,6 @@
+Focuses ────────────────────────────────────────────────────────────────────────────────────────────
+  set     by     until   ended               emphasis              statement
+  03 Jan  chris  31 Jan  -                   art=2 read=1.5        Read and make art through Januar…
+  27 Dec  chris  02 Jan  lapsed              -                     A quiet week.
+  07 Dec  chris  31 Dec  20 Dec the projec…  exercise=1.5 work=1…  Finish the work projects before …
+  01 Dec  chris  14 Dec  07 Dec replaced     exercise=2            Exercise first.

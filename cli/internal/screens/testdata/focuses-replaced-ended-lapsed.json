@@ -1,0 +1,46 @@
+[
+  {
+    "focus_id": "0193a6f0-7c00-7000-8000-000000000004",
+    "statement": "Read and make art through January.",
+    "until": "2027-01-31",
+    "emphasis": {"read": 1.5, "art": 2},
+    "set_by": "chris",
+    "set_at": "2027-01-03T13:00:00.000Z",
+    "ended_at": null,
+    "end_reason": null,
+    "standing": "in force"
+  },
+  {
+    "focus_id": "0193a6f0-7c00-7000-8000-000000000003",
+    "statement": "A quiet week.",
+    "until": "2027-01-02",
+    "emphasis": {},
+    "set_by": "chris",
+    "set_at": "2026-12-27T15:00:00.000Z",
+    "ended_at": null,
+    "end_reason": null,
+    "standing": "lapsed"
+  },
+  {
+    "focus_id": "0193a6f0-7c00-7000-8000-000000000002",
+    "statement": "Finish the work projects before the year ends, and get back into the exercise habit.",
+    "until": "2026-12-31",
+    "emphasis": {"work": 1.5, "exercise": 1.5},
+    "set_by": "chris",
+    "set_at": "2026-12-08T02:15:00.000Z",
+    "ended_at": "2026-12-20T23:00:00.000Z",
+    "end_reason": "the projects shipped early",
+    "standing": "ended"
+  },
+  {
+    "focus_id": "0193a6f0-7c00-7000-8000-000000000001",
+    "statement": "Exercise first.",
+    "until": "2026-12-14",
+    "emphasis": {"exercise": 2},
+    "set_by": "chris",
+    "set_at": "2026-12-01T12:00:00.000Z",
+    "ended_at": "2026-12-08T02:15:00.000Z",
+    "end_reason": "replaced",
+    "standing": "ended"
+  }
+]

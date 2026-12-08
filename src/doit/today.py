@@ -1,8 +1,8 @@
 """The day in two lists — what it still wants, and what it has had.
 
 The third density, beside `doit dashboard` and `doit next`. The dashboard reads
-every lane and ranks across none of them; `next` draws one thing from the
-weights. Neither says what the day has already had, because an outstanding
+every lane and ranks across none of them; `next` orders the pursuits by what
+falling behind costs. Neither says what the day has already had, because an outstanding
 count can only climb and a lane of hundreds of unread articles renders exactly
 like a lane of two overdue chores.
 

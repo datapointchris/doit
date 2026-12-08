@@ -355,3 +355,86 @@ def test_the_desk_check_lane_names_only_the_machines_with_a_failing_check():
 
     assert lane.meta == '1 of 2 need a look'
     assert [(row.label, row.text) for row in lane.rows] == [('laptop', 'packages: 2 unconverged')]
+
+
+FOCUS_REGISTER = 'pursuits:\n  work:\n    cadence: 1d\n  exercise:\n    cadence: 3d\n'
+
+
+def test_setting_a_focus_ends_the_one_before(store):
+    """One focus is in force. A set ends it as replaced, the same set again writes nothing, and every focus stays listed."""
+    client = client_for(store)
+    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+    first = {'statement': 'Work first', 'until': '2026-11-30', 'emphasis': {'work': 1.5}}
+
+    once = client.put('/api/v1/focus', json=first).json()
+    again = client.put('/api/v1/focus', json=first).json()
+    second = client.put(
+        '/api/v1/focus', json={'statement': 'Exercise too', 'until': '2026-12-31', 'emphasis': {'work': 1.5, 'exercise': 2}}
+    )
+    refused = [
+        client.put('/api/v1/focus', json={**first, **change}).status_code
+        for change in ({'emphasis': {'nope': 2}}, {'emphasis': {'work': 0}}, {'until': '2026-11-01'})
+    ]
+    ended = client.post('/api/v1/focus/end', json={'reason': 'the project shipped'})
+    nothing = client.post('/api/v1/focus/end', json={'reason': 'again'})
+    listed = client.get('/api/v1/focus/history').json()
+
+    assert (once['changed'], again['changed'], again['focus']['focus_id']) == (True, False, once['focus']['focus_id'])
+    assert (second.json()['ended']['focus_id'], second.json()['ended']['end_reason']) == (once['focus']['focus_id'], 'replaced')
+    assert refused == [422, 422, 422]
+    assert (ended.status_code, nothing.status_code) == (200, 409)
+    assert [(row['statement'], row['standing'], row['end_reason'], row['set_by']) for row in listed] == [
+        ('Exercise too', 'ended', 'the project shipped', 'chris'),
+        ('Work first', 'ended', 'replaced', 'chris'),
+    ]
+    assert len(store.history('focuses')) == 4, 'each end keeps the version it replaced'
+
+
+def test_next_read_again_inside_the_draws_lifetime_follows_a_focus_set_or_ended_or_a_delay_cost_saved(store):
+    """`doit next`, then `doit focus set`, `focus end` or `pursuits edit`, then `doit next` within the draw's lifetime."""
+    days = [NOW]
+    client = client_for(store, clock=lambda: days[0])
+    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+
+    def leading() -> str:
+        return client.get('/api/v1/next').json()['offered'][0]
+
+    leading()
+    days[0] = NOW + dt.timedelta(days=5)
+    before = leading()
+    client.put(
+        '/api/v1/focus', json={'statement': 'Exercise first', 'until': '2026-12-31', 'emphasis': {'exercise': 10}}
+    ).raise_for_status()
+    focused = leading()
+    client.post('/api/v1/focus/end', json={'reason': 'back to normal'}).raise_for_status()
+    ended = leading()
+    costlier = FOCUS_REGISTER.replace('cadence: 3d', 'cadence: 3d\n    delay_cost: 10')
+    client.put('/api/v1/documents/pursuits', json={'text': costlier}).raise_for_status()
+
+    assert (before, focused, ended, leading()) == ('work', 'exercise', 'work', 'exercise')
+
+
+def test_focus_show_and_list_with_none_in_force_and_one_lapsed(store):
+    """With nothing set, show and list say so.
+
+    Past its last day a focus lapses with nothing written, and next scores with every emphasis at 1.
+    """
+    days = [NOW]
+    client = client_for(store, clock=lambda: days[0])
+    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+
+    empty = (client.get('/api/v1/focus').json(), client.get('/api/v1/focus/history').json())
+    client.put('/api/v1/focus', json={'statement': 'Work first', 'until': '2026-11-03', 'emphasis': {'work': 4}}).raise_for_status()
+    holding = (client.get('/api/v1/focus').json(), client.get('/api/v1/next').json())
+    days[0] = NOW + dt.timedelta(days=2)
+    lapsed = (client.get('/api/v1/focus').json(), client.get('/api/v1/next').json())
+
+    assert empty == ({'schema_version': 1, 'in_force': None, 'latest': None}, [])
+    assert (holding[0]['in_force']['statement'], holding[1]['focus']['until'], holding[1]['state']['emphasis']) == (
+        'Work first',
+        '2026-11-03',
+        {'work': 4.0, 'exercise': 1.0},
+    )
+    assert (lapsed[0]['in_force'], lapsed[0]['latest']['standing'], lapsed[1]['focus']) == (None, 'lapsed', None)
+    assert lapsed[1]['state']['emphasis'] == {'work': 1.0, 'exercise': 1.0}
+    assert [row['standing'] for row in client.get('/api/v1/focus/history').json()] == ['lapsed']

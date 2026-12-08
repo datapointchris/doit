@@ -17,14 +17,15 @@ func newNextCommand() *cobra.Command {
 	var explain, reroll, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "next",
-		Short: "What to do now, drawn from your pursuits",
-		Long: "What to do now, drawn from your pursuits.\n\n" +
-			"A pursuit is something you mean to keep doing, at a pace you declare. The draw\n" +
-			"is this table: everything owed, heaviest first, then the rest picked by weight.\n" +
-			"It stands for a while, so running this again shows the same one. `doit dashboard`\n" +
-			"lists everything outstanding rather than picking.",
+		Short: "What to do now, from your pursuits",
+		Long: "What to do now, from your pursuits.\n\n" +
+			"A pursuit is something you mean to keep doing, at a pace you declare. The draw is\n" +
+			"this table: everything owed, by score, then the rest by when each comes due. A score\n" +
+			"is days overdue × the pursuit's delay cost × the emphasis the focus in force gives it.\n" +
+			"The draw stands for a while, so running this again shows the same one. `doit dashboard`\n" +
+			"lists everything outstanding rather than ordering it.",
 		Example: "  doit next            what to do now, with every other pursuit under it\n" +
-			"  doit next --explain  the same draw with every number behind it\n" +
+			"  doit next --explain  the same draw with every factor behind each score\n" +
 			"  doit next --reroll   a fresh draw, before the standing one expires\n" +
 			"  doit next --json     the draw and the state behind it, as data",
 		GroupID: whatToDoNow,

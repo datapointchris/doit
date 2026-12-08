@@ -174,7 +174,7 @@ def refreshed(
     declaring = declared(register)
 
     # A pursuit that stopped declaring evidence stops carrying an answer, or a
-    # weight edit would silently keep an old app's verdict alive. Done before the
+    # register edit would silently keep an old app's verdict alive. Done before the
     # nothing-to-do exit, because dropping one is itself something to do.
     dropped = [name for name in entries if name not in declaring]
     for name in dropped:

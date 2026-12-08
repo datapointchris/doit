@@ -1,0 +1,14 @@
+{
+  "in_force": null,
+  "latest": {
+    "focus_id": "0193a6f0-7c00-7000-8000-000000000002",
+    "statement": "Finish the work projects before the year ends, and get back into the exercise habit.",
+    "until": "2026-12-31",
+    "emphasis": {"work": 1.5, "exercise": 1.5},
+    "set_by": "chris",
+    "set_at": "2026-12-08T02:15:00.000Z",
+    "ended_at": null,
+    "end_reason": null,
+    "standing": "lapsed"
+  }
+}

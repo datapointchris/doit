@@ -51,7 +51,7 @@ func Forecast(w io.Writer, reading service.Reading, widths Widths, p gotermstyle
 	}
 	printIndented(pr, table)
 	pr.blank()
-	pr.wrap(line{}.add(fmt.Sprintf("  %.0f min/day left unspent · %d runs", reading.UnspentMinutesPerDay, reading.Replicates), ""))
+	pr.wrap(line{}.add(fmt.Sprintf("  %.0f min/day left unspent", reading.UnspentMinutesPerDay), ""))
 	pr.wrap(line{}.add("  estimates: "+reading.Estimates+" · ", "").add("doit pursuits log --minutes", gotermstyle.CodeCyan).
 		add(" measures them", ""))
 	return pr.written

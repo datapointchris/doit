@@ -153,6 +153,21 @@ class IngestionPlacementBody(IngestionDecisionBody):
     destination: str = Field(min_length=1, description='A destination that the set in force in ingestion declares.')
 
 
+class FocusBody(Strict):
+    """A focus to set from now. It ends the one in force, and a set naming what that one already holds writes nothing."""
+
+    statement: str = Field(min_length=1, description='Where attention should go for a while, in your words.')
+    until: str = Field(description="The last day the focus holds, YYYY-MM-DD, in the service's zone.")
+    emphasis: dict[str, float] = Field(
+        default_factory=dict,
+        description='Each pursuit the focus names, and the multiplier on its score, above 0. Every emphasis it does not name is 1.',
+    )
+
+
+class FocusEndBody(Strict):
+    reason: str = Field(min_length=1, description='Why the focus ends before its last day.')
+
+
 class ForecastBody(Strict):
     budget_minutes: int | None = Field(None, gt=0, description="Minutes a day to spend. The register's budget when omitted.")
 
@@ -230,8 +245,15 @@ def create_app(*, settings: Settings, store: Store, views: Views, verifier, fore
 
     @api.put('/documents/{name}')
     def document_write(name: str, body: DocumentBody, caller: Person) -> dict:
-        """Replace a document. It is validated whole first, and a refusal names the first fault and writes nothing."""
-        return documents.save(store, name, body.text, caller.who, views.now())
+        """Replace a document. It is validated whole first, and a refusal names the first fault and writes nothing.
+
+        A pursuits save retires the standing draw, because a pace or a delay cost it changes reorders `next`.
+        """
+        now = views.now()
+        saved = documents.save(store, name, body.text, caller.who, now)
+        if name == 'pursuits':
+            views.retire_draw(now)
+        return saved
 
     @api.get('/documents/{name}/template')
     def document_template(name: str, caller: Person) -> dict:
@@ -431,6 +453,26 @@ def create_app(*, settings: Settings, store: Store, views: Views, verifier, fore
     def ingestion_drop(body: IngestionDecisionBody, caller: Person) -> Any:
         """Drop an item in ingestion, as the caller's decision."""
         return views.decide_ingestion_item('drop', body.key, body.model_dump(exclude={'key'}), caller.who)
+
+    @api.get('/focus')
+    def focus_show(caller: Person) -> dict:
+        """The focus in force, or null, and the latest focus set, with how each stands today."""
+        return views.focus_show()
+
+    @api.get('/focus/history')
+    def focus_history(caller: Person) -> list[dict]:
+        """Every focus, the latest set first."""
+        return views.focus_history()
+
+    @api.put('/focus')
+    def focus_set(body: FocusBody, caller: Person) -> dict:
+        """Set a focus from now, ending the one in force as replaced, in one transaction."""
+        return views.set_focus(body.model_dump(), caller.who)
+
+    @api.post('/focus/end')
+    def focus_end(body: FocusEndBody, caller: Person) -> dict:
+        """End the focus in force now. Refused with 409 where none is in force."""
+        return views.end_focus(body.reason, caller.who)
 
     @api.get('/forecasts')
     def forecast_list(caller: Person) -> list[dict]:

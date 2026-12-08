@@ -64,6 +64,7 @@ VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     # Read by entry, which holds one row a day, so nothing writes it through `put`.
     'review_completions': ('entry', ('done_on', 'recorded_by', 'stored_at')),
     'desk_nudge_answers': ('nudge_id', ('answer', 'fired_at', 'answered_at', 'machine', 'recorded_by', 'stored_at')),
+    'focuses': ('focus_id', ('statement', 'until', 'emphasis', 'set_by', 'set_at', 'ended_at', 'end_reason')),
 }
 
 FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'forecast_settings', 'review_entries', 'sources')
@@ -128,6 +129,26 @@ TABLE_COLUMNS = {
         machine TEXT NOT NULL,
         recorded_by TEXT NOT NULL,
         stored_at TEXT NOT NULL,
+    """,
+    # `until` is the last day the focus holds, in the service's zone. `emphasis`
+    # maps each pursuit it names to its multiplier.
+    'focuses': """
+        -- A UUIDv7 the service makes as the focus is set.
+        focus_id TEXT PRIMARY KEY,
+        -- Where attention goes until the last day, in the person's words.
+        statement TEXT NOT NULL,
+        -- The last day the focus holds, as YYYY-MM-DD in the service's zone. It lapses the day after.
+        until TEXT NOT NULL CHECK (until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        -- Each named pursuit's factor on its score, as a JSON object. A pursuit left out reads 1.
+        emphasis TEXT NOT NULL CHECK (json_valid(emphasis)),
+        -- The login that set it.
+        set_by TEXT NOT NULL,
+        -- When it was set, ISO 8601 with an offset.
+        set_at TEXT NOT NULL,
+        -- When a later set or `doit focus end` ended it. Null for a focus in force or lapsed.
+        ended_at TEXT,
+        -- Why it ended: replaced where a later set ended it, or the reason given. Null while ended_at is.
+        end_reason TEXT,
     """,
 }
 
@@ -267,6 +288,19 @@ DESK_NUDGE_ANSWER_HISTORY_SCHEMA = """
 ALTER TABLE desk_nudge_answers ADD COLUMN valid_from TEXT GENERATED ALWAYS AS (stored_at) VIRTUAL;
 """ + history_schema('desk_nudge_answers')
 
+# Each pursuit's delay cost, read out of its settings, and the focuses a person
+# sets, each kept in history once a later set or an end replaces it.
+DELAY_COST_AND_FOCUSES_SCHEMA = (
+    """
+ALTER TABLE pursuits ADD COLUMN delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL;
+ALTER TABLE pursuits_history ADD COLUMN delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL;
+"""
+    + versioned_schema('focuses')
+    + """
+CREATE INDEX focuses_by_set_at ON focuses (set_at);
+"""
+)
+
 # Applied in order, each once. `PRAGMA user_version` holds how many have run. A
 # change to the schema is appended here, never made to an entry a database has run.
 MIGRATIONS = (
@@ -275,6 +309,7 @@ MIGRATIONS = (
     OFFERS_BY_DAY_SCHEMA,
     DESK_NUDGE_ANSWERS_SCHEMA,
     DESK_NUDGE_ANSWER_HISTORY_SCHEMA,
+    DELAY_COST_AND_FOCUSES_SCHEMA,
 )
 
 
@@ -632,6 +667,26 @@ class Store:
             (row['nudge_id'], row['answer']),
         ).fetchone()
         return dict(held), cursor.rowcount == 1, replaced
+
+    def focuses(self) -> list[dict]:
+        """Every focus, the latest set first, its emphasis read back as a mapping."""
+        with self.connect() as connection:
+            return Store.focuses_in(connection)
+
+    @staticmethod
+    def focuses_in(connection: sqlite3.Connection) -> list[dict]:
+        """Every focus as ``connection`` sees it, the latest set first, so a set reads what it ends inside its own transaction.
+
+        Two sets in one millisecond tie on `set_at`, and the row inserted later is the later set.
+        """
+        columns = ', '.join(('focus_id', *VERSIONED['focuses'][1]))
+        rows = connection.execute(f'SELECT {columns} FROM focuses ORDER BY set_at DESC, rowid DESC').fetchall()
+        return [{**dict(row), 'emphasis': json.loads(row['emphasis'])} for row in rows]
+
+    @staticmethod
+    def put_focus(connection: sqlite3.Connection, row: dict, at: str) -> str:
+        """Write one focus, as set or as ended, keeping what it replaced in `focuses_history`."""
+        return Store.put(connection, 'focuses', row['focus_id'], {**row, 'emphasis': json.dumps(row['emphasis'], sort_keys=True)}, at)
 
     def nudge(self) -> dict:
         with self.connect() as connection:

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/datapointchris/gotermstyle"
@@ -33,7 +34,14 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 	if err != nil || len(printed) == 0 {
 		t.Fatalf("no recorded screens in testdata: %v", err)
 	}
-	drawnAt := time.Date(2026, 11, 2, 12, 0, 0, 0, time.FixedZone("", -5*3600))
+	zone, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("no zone to replay in: %v", err)
+	}
+	desk := time.Local
+	time.Local = zone
+	t.Cleanup(func() { time.Local = desk })
+	drawnAt := time.Date(2026, 11, 2, 12, 0, 0, 0, time.Local)
 	for _, path := range printed {
 		parts := strings.Split(strings.TrimSuffix(filepath.Base(path), ".txt"), ".")
 		answerName, screen := parts[0], parts[1]
@@ -109,6 +117,14 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				var answer service.Nudge
 				readAnswer(t, answerName, &answer)
 				err = ReviewNudge(&out, answer, widths, palette)
+			case "focus":
+				var answer service.FocusStanding
+				readAnswer(t, answerName, &answer)
+				err = FocusStanding(&out, answer, widths, palette)
+			case "focuses":
+				var answer []service.Focus
+				readAnswer(t, answerName, &answer)
+				err = Focuses(&out, answer, widths, palette)
 			case "sources":
 				var answer service.Sources
 				readAnswer(t, answerName, &answer)

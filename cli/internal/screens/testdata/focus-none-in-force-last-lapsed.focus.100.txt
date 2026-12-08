@@ -1,0 +1,6 @@
+Focus ──────────────────────────────────────────────────────────────────────────────────────────────
+  No focus is in force. Set one with `doit focus set --statement <text> --until <YYYY-MM-DD>
+[--emphasis <pursuit>=<factor>]...`.
+
+  The last focus lapsed after its last day, 31 Dec:
+  Finish the work projects before the year ends, and get back into the exercise habit.

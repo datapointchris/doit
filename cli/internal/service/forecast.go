@@ -15,7 +15,6 @@ type Reading struct {
 	Generated            string  `json:"generated"`
 	Machine              string  `json:"machine"`
 	BudgetMinutes        int     `json:"budget_minutes"`
-	Replicates           int     `json:"replicates"`
 	UnspentMinutesPerDay float64 `json:"unspent_minutes_per_day"`
 	// Rows are each pursuit's, doing most over the month first.
 	Rows []ReadingRow `json:"rows"`

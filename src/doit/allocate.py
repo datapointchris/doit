@@ -1,4 +1,4 @@
-"""Standing and the draw — the arithmetic behind `doit next`.
+"""Standing and the score — the arithmetic behind `doit next`.
 
 ``cadence`` is the deterministic half of the family's scheduling: a declared
 interval, a derived due date, an item that is either due or not. This module is
@@ -12,20 +12,18 @@ what was done since is the balance. The pace is declared rather than derived, so
 else in the register can move it: a pursuit's goal says the same thing whatever
 the other pursuits weigh and however much got logged last week.
 
-**Weight decides order and nothing else.** Whatever is owed is shown, heaviest
-first. Whatever room is left on the screen is drawn, not ranked: a ranked list
-is a queue, the same rows every run until one clears, and a weighted draw makes
-a heavy pursuit likely rather than certain. Sampling is Efraimidis–Spirakis:
-give each candidate the key ``-ln(U)/w`` and take the smallest ``k``. That draws
-without replacement with probability proportional to weight in one pass, with
-no rejection loop and no renormalizing after each pick.
+**The score decides order among owed rows and nothing else.** It is cost of
+delay, as Reinertsen and SAFe's WSJF weigh work: how far behind a pursuit is,
+times what falling behind on it costs, times what the focus in force asks of
+it. So the order moves as things fall behind and as they are caught up, rather
+than standing the same every day. The most overdue stays on top until enough of
+it is done.
 
 Nothing here reads a file or a clock — every function takes numbers and returns
 numbers, so the model is testable without a journal or a register.
 """
 
 import math
-import random
 from collections.abc import Iterable
 
 # The interval of a pursuit measured in time. Its pace is declared as minutes a
@@ -91,59 +89,14 @@ def projected_days_until_due(owed: float, interval: float, size: float, holding:
     return day + (size - owed) / rate
 
 
-def candidates(weights: dict[str, float], ratios: dict[str, float], suppressed: Iterable[str]) -> dict[str, float]:
-    """What the draw fills the screen from, at each pursuit's stated weight.
+def score(days_overdue: float | None, delay_cost: float, emphasis: float) -> float:
+    """What a row weighs among the owed rows: zero until it is past due.
 
-    ``ratios`` is each pursuit's balance in checkoffs. Anything a whole checkoff
-    behind is shown outright rather than left to chance, so it is never sampled
-    here — the draw only decides what else to put beside it.
-
-    **A pursuit a whole checkoff or more ahead is not in it.** That is the thing
-    just done, and offering it back reads as the log having gone nowhere. Where
-    holding that line would empty the pool, everything not owed is offered
-    instead — a blank screen says the tool broke rather than that you are done.
-
-    A skip is in neither. It is the one statement about a pursuit that is not
-    about its balance, so it has to survive a state where nothing is owed.
+    Days overdue is :func:`days_until_due` negated, so counted and timed pursuits
+    stand on one axis. The delay cost says what falling behind on this pursuit
+    costs, and the emphasis is what the focus in force asks of it. Both are
+    declared, and neither moves a pace or a balance.
     """
-    passed = set(suppressed)
-    open_rows = {name: weight for name, weight in weights.items() if weight > 0 and name not in passed and ratios[name] < 1.0}
-    resting = {name: weight for name, weight in open_rows.items() if ratios[name] > -1.0}
-    return resting or open_rows
-
-
-def draw(effective: dict[str, float], size: int, rng: random.Random | None = None) -> list[str]:
-    """Draw up to ``size`` distinct pursuits with probability proportional to weight.
-
-    Efraimidis–Spirakis: the smallest ``k`` of the keys ``-ln(U_i)/w_i`` is exactly a
-    weighted sample without replacement, so one pass over the candidates does it —
-    no rejection loop, and no renormalizing the remaining weights after each pick.
-    Anything at or below zero is not a candidate.
-    """
-    rng = rng or random.Random()
-    keys = []
-    for name, weight in effective.items():
-        if weight <= 0:
-            continue
-        # random() can return exactly 0.0, and log(0) is undefined; redraw rather
-        # than nudge the value, which would bias that pursuit's key downward.
-        u = rng.random()
-        while u <= 0.0:
-            u = rng.random()
-        keys.append((-math.log(u) / weight, name))
-    keys.sort()
-    return [name for _, name in keys[:size]]
-
-
-def first_draw_probabilities(effective: dict[str, float]) -> dict[str, float]:
-    """Each pursuit's chance of being the *first* name drawn.
-
-    Deliberately not the probability of appearing anywhere in a draw of five: that
-    quantity has no closed form for sampling without replacement and estimating it
-    would put a number on screen nobody could check. This one is exact, and it
-    ranks the candidates identically.
-    """
-    total = sum(w for w in effective.values() if w > 0)
-    if total <= 0:
-        return {name: 0.0 for name in effective}
-    return {name: (w / total if w > 0 else 0.0) for name, w in effective.items()}
+    if days_overdue is None or days_overdue <= 0:
+        return 0.0
+    return days_overdue * delay_cost * emphasis

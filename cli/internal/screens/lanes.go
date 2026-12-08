@@ -102,9 +102,16 @@ func dayText(cell service.GridCell) string {
 	return parsed.Format(dayFormat)
 }
 
-// instant reads an ISO 8601 time as Python's fromisoformat does, keeping its own offset.
+// instant reads an ISO 8601 time as Python's fromisoformat does, in the desk's
+// zone. The service stamps in UTC, and an evening read in UTC lands on the next
+// day. A bare date names a day rather than an instant, so it stays as written.
 func instant(text string) (time.Time, bool) {
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05.999999999Z07:00", "2006-01-02"} {
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999Z07:00"} {
+		if parsed, err := time.Parse(layout, text); err == nil {
+			return parsed.Local(), true
+		}
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05.999999999", time.DateOnly} {
 		if parsed, err := time.Parse(layout, text); err == nil {
 			return parsed, true
 		}

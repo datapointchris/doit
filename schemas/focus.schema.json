@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:focus:v1",
+  "title": "doit focus",
+  "description": "One focus as the service answers it: where attention goes, through a last day, with an emphasis on each pursuit it names. doit focus list --json answers a list of these, and focus set and focus end answer one under focus.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "focus_id",
+    "statement",
+    "until",
+    "emphasis",
+    "set_by",
+    "set_at",
+    "ended_at",
+    "end_reason",
+    "standing"
+  ],
+  "properties": {
+    "focus_id": {
+      "type": "string",
+      "description": "A UUIDv7 the service makes as the focus is set."
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where attention should go, in the person's words."
+    },
+    "until": {
+      "type": "string",
+      "format": "date",
+      "description": "The last day the focus counts. It lapses after this day."
+    },
+    "emphasis": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "description": "Each named pursuit's factor on its score. A pursuit the focus does not name reads 1."
+    },
+    "set_by": {
+      "type": "string",
+      "description": "The login that set it."
+    },
+    "set_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When it was set, as a UTC instant."
+    },
+    "ended_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When a person or a later set ended it, as a UTC instant. Null for a focus nothing ended, including one that lapsed."
+    },
+    "end_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it ended: replaced where a later set ended it, or the reason given. Null while ended_at is."
+    },
+    "standing": {
+      "enum": [
+        "in force",
+        "lapsed",
+        "ended"
+      ],
+      "description": "How it stands on the service's day: in force through its last day, lapsed after it, or ended."
+    }
+  }
+}

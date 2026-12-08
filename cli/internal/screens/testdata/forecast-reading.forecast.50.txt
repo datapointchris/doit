@@ -6,6 +6,6 @@ Forecast · 120 min a day ──────────────────
   novel-…  1.4   6.0   4.0  60m …      93%  40m m…
   letters  1.0   4.4   3.3  ever…     102%  45m d…
 
-  12 min/day left unspent · 300 runs
+  12 min/day left unspent
   estimates: 3 measured · 2 default · doit
 pursuits log --minutes measures them

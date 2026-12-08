@@ -13,18 +13,21 @@ type PursuitList struct {
 	Rows     []PursuitRow             `json:"rows"`
 }
 
-// PursuitRow is one pursuit's row on `doit pursuits list`, heaviest first, each cell as it prints.
+// PursuitRow is one pursuit's row on `doit pursuits list`, costliest first, each cell as it prints.
 type PursuitRow struct {
 	Name string `json:"name"`
-	// Paced is a pursuit that declares a pace. One that does not is tracked, and has no weight or due date.
-	Paced  bool   `json:"paced"`
-	Weight string `json:"weight"`
+	// Paced is a pursuit that declares a pace. One that does not is tracked, and has no delay cost or due date.
+	Paced bool `json:"paced"`
+	// DelayCost is the pursuit's declared delay cost, 1 where it declares none, or "" where it is tracked.
+	DelayCost string `json:"delay_cost"`
+	// Weight is answered empty for a doit released before the delay cost. Nothing here reads it.
+	Weight string `json:"weight,omitempty"`
 	Goal   string `json:"goal"`
 	Last   string `json:"last"`
 	Due    string `json:"due"`
 	// Late is a pursuit past its due date by a day or more.
 	Late bool `json:"late"`
-	// Standing is why the pursuit sits out of the draw, such as `paused`, or "".
+	// Standing is why the pursuit sits out of the order, such as `paused`, or "".
 	Standing string `json:"standing"`
 	Reason   string `json:"reason"`
 }
@@ -57,10 +60,10 @@ func (c *Client) Offers(ctx context.Context) (Offers, error) {
 // standing draw offers, read with no app asked.
 type Register struct {
 	Pursuits map[string]RegisterEntry `json:"pursuits"`
-	// Active are the pursuits in the draw.
+	// Active are the pursuits in the order.
 	Active  []string `json:"active"`
 	Offered []string `json:"offered"`
-	// PromptRows are each pursuit as a prompt lists it, heaviest first.
+	// PromptRows are each pursuit as a prompt lists it, costliest first.
 	PromptRows []PromptRow `json:"prompt_rows"`
 }
 

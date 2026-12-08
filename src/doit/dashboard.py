@@ -11,8 +11,8 @@ scoring, and no metrics, because a single ordering over unlike things would be
 invented rather than meaningful.
 
 `doit next` is the sibling that does rank across everything, and it is allowed to
-because it is not inventing the ordering — it draws on a weight you declared per
-pursuit. Nothing here should grow toward that: this is the read of what is
+because it is not inventing the ordering — it scores each pursuit by a delay cost
+you declared and a focus you stated. Nothing here should grow toward that: this is the read of what is
 outstanding, that is the decision about the next hour.
 
 Every row names a thing you could act on. A lane that can only report structure

@@ -61,13 +61,15 @@ func newRootCommand() *cobra.Command {
 			"Start with `doit dashboard` to see everything outstanding, or `doit next` to be handed one\n" +
 			"thing. The dashboard's last line names any pursuit that is behind, and `doit next` offers\n" +
 			"it first.\n\n" +
-			"A pursuit is something you mean to keep doing, at a pace you declare, with a weight that\n" +
-			"orders it against the others. The draw is what `doit next` offers from them: everything\n" +
-			"owed, then the rest picked by weight. A lane is one list on the dashboard: what one app\n" +
-			"says is outstanding. A review item is something to revisit on a cadence.",
+			"A pursuit is something you mean to keep doing, at a pace you declare, with a delay cost:\n" +
+			"what falling behind on it costs. The draw is what `doit next` offers from them: everything\n" +
+			"owed, by days overdue × delay cost × the focus's emphasis, then the rest by when each\n" +
+			"comes due. A focus is where attention goes until a last day, set with `doit focus set`.\n" +
+			"A lane is one list on the dashboard: what one app says is outstanding. A review item is\n" +
+			"something to revisit on a cadence.",
 		Example: "  doit                                 the board, where a key completes a row\n" +
 			"  doit dashboard                       everything outstanding, every lane at a glance\n" +
-			"  doit next                            what to do now, drawn from your pursuits\n" +
+			"  doit next                            what to do now, from your pursuits\n" +
 			"  doit today                           what today still owes, above what it has had\n" +
 			"  doit happened --since 7d             what your apps and logs recorded this past week\n" +
 			"  doit review due                      every review item due, where the dashboard shows the first few\n" +
@@ -97,7 +99,7 @@ func newRootCommand() *cobra.Command {
 	root.AddCommand(
 		newNextCommand(), newTodayCommand(), newDashboardCommand(), newIngestionCommand(), tui,
 		newHappenedCommand(), newForecastCommand(),
-		newPursuitsCommand(), newReviewCommand(), newSourcesCommand(),
+		newPursuitsCommand(), newFocusCommand(), newReviewCommand(), newSourcesCommand(),
 		newAuthCommand(), newConfigCommand(), newShellCommand(), newUpdateCommand(), newDeskNudgeCommand(),
 	)
 	return root

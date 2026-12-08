@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/datapointchris/gotermboard/printedtable"
 	"github.com/datapointchris/gotermstyle"
@@ -17,23 +16,24 @@ import (
 // reasonIndent is how far a pursuit's reason sits in under its row.
 const reasonIndent = "    "
 
-// PursuitList prints every pursuit, heaviest first: its weight, goal, when it
-// was last done and when it next comes due, then any recent offers whose
-// pursuit the register does not hold.
+// PursuitList prints every pursuit, costliest first: its delay cost, goal,
+// when it was last done and when it next comes due, then any recent offers
+// whose pursuit the register does not hold.
 func PursuitList(w io.Writer, list service.PursuitList, offers service.Offers, widths Widths, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: widths}
 	pr.rule(line{}.add("Pursuits", gotermstyle.CodeCyan))
-	names, goals, lasts := 0, 0, 0
+	names, costs, goals, lasts := 0, 0, 0, 0
 	for _, row := range list.Rows {
 		names, goals, lasts = max(names, runes(row.Name)), max(goals, runes(row.Goal)), max(lasts, runes(row.Last))
+		costs = max(costs, runes(row.DelayCost))
 	}
 	tracking := ""
 	for _, row := range list.Rows {
 		l := line{}.add("  ", "").add(padded(row.Name, names), gotermstyle.CodeWhite)
 		if row.Paced {
-			l = l.add("  "+strings.Repeat(" ", max(0, 3-runes(row.Weight)))+row.Weight, "")
+			l = l.add("  cost "+padded(row.DelayCost, costs), "")
 		} else {
-			l = l.add("     ", "")
+			l = l.add("       "+strings.Repeat(" ", costs), "")
 			tracking = " · tracked is logged and never due"
 		}
 		l = l.add("  "+padded(row.Goal, goals), "").add("  last "+padded(row.Last, lasts), "")
@@ -51,7 +51,7 @@ func PursuitList(w io.Writer, list service.PursuitList, offers service.Offers, w
 		reasonUnder(pr, row.Reason)
 	}
 	pr.blank()
-	pr.wrap(line{}.add("  weight orders what is owed and draws the rest"+tracking+" · ", "").add("doit pursuits edit", gotermstyle.CodeCyan))
+	pr.wrap(line{}.add("  "+orderLegend+tracking+" · ", "").add("doit pursuits edit", gotermstyle.CodeCyan))
 	strandedOffers(pr, offers)
 	return pr.written
 }
@@ -138,11 +138,11 @@ func Drift(w io.Writer, drift service.Drift, untilNow bool, widths Widths, p got
 	return pr.written
 }
 
-// instantText is an RFC 3339 instant in layout, read in the offset it carries.
-func instantText(instant, layout string) string {
-	at, err := time.Parse(time.RFC3339Nano, instant)
-	if err != nil {
-		return instant
+// instantText is an instant in layout, read in the desk's zone, or the text as sent where it is not one.
+func instantText(text, layout string) string {
+	at, ok := instant(text)
+	if !ok {
+		return text
 	}
 	return at.Format(layout)
 }

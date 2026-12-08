@@ -37,6 +37,42 @@ CREATE TABLE evidence_cache (
     payload TEXT NOT NULL CHECK (json_valid(payload)),
     updated_at TEXT NOT NULL
 );
+CREATE TABLE focuses (
+        -- A UUIDv7 the service makes as the focus is set.
+        focus_id TEXT PRIMARY KEY,
+        -- Where attention goes until the last day, in the person's words.
+        statement TEXT NOT NULL,
+        -- The last day the focus holds, as YYYY-MM-DD in the service's zone. It lapses the day after.
+        until TEXT NOT NULL CHECK (until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        -- Each named pursuit's factor on its score, as a JSON object. A pursuit left out reads 1.
+        emphasis TEXT NOT NULL CHECK (json_valid(emphasis)),
+        -- The login that set it.
+        set_by TEXT NOT NULL,
+        -- When it was set, ISO 8601 with an offset.
+        set_at TEXT NOT NULL,
+        -- When a later set or `doit focus end` ended it. Null for a focus in force or lapsed.
+        ended_at TEXT,
+        -- Why it ended: replaced where a later set ended it, or the reason given. Null while ended_at is.
+        end_reason TEXT,
+     valid_from TEXT NOT NULL);
+CREATE TABLE focuses_history (
+        -- A UUIDv7 the service makes as the focus is set.
+        focus_id TEXT NOT NULL,
+        -- Where attention goes until the last day, in the person's words.
+        statement TEXT NOT NULL,
+        -- The last day the focus holds, as YYYY-MM-DD in the service's zone. It lapses the day after.
+        until TEXT NOT NULL CHECK (until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        -- Each named pursuit's factor on its score, as a JSON object. A pursuit left out reads 1.
+        emphasis TEXT NOT NULL CHECK (json_valid(emphasis)),
+        -- The login that set it.
+        set_by TEXT NOT NULL,
+        -- When it was set, ISO 8601 with an offset.
+        set_at TEXT NOT NULL,
+        -- When a later set or `doit focus end` ended it. Null for a focus in force or lapsed.
+        ended_at TEXT,
+        -- Why it ended: replaced where a later set ended it, or the reason given. Null while ended_at is.
+        end_reason TEXT,
+     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (focus_id, valid_from, valid_to));
 CREATE TABLE forecast_readings (
     machine TEXT NOT NULL,
     generated TEXT NOT NULL,
@@ -104,7 +140,7 @@ CREATE TABLE pursuits (name TEXT PRIMARY KEY,
     weekly_minutes INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.weekly_minutes')) VIRTUAL,
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
     paused INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.paused')) VIRTUAL,
- valid_from TEXT NOT NULL);
+ valid_from TEXT NOT NULL, delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL);
 CREATE TABLE pursuits_history (name TEXT NOT NULL,
     settings TEXT NOT NULL CHECK (json_valid(settings)),
     description TEXT GENERATED ALWAYS AS (json_extract(settings, '$.description')) VIRTUAL,
@@ -113,7 +149,7 @@ CREATE TABLE pursuits_history (name TEXT NOT NULL,
     weekly_minutes INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.weekly_minutes')) VIRTUAL,
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
     paused INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.paused')) VIRTUAL,
- valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
+ valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
 CREATE TABLE review_completions (
     id INTEGER PRIMARY KEY,
     entry TEXT NOT NULL,
@@ -181,6 +217,17 @@ CREATE TRIGGER documents_keeps_what_an_update_replaced AFTER UPDATE ON documents
         INSERT INTO documents_history (name, text, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.text, OLD.edited_by, OLD.valid_from, NEW.valid_from);
     END;
 CREATE INDEX draws_by_time ON draws (created_utc);
+CREATE INDEX focuses_by_set_at ON focuses (set_at);
+CREATE INDEX focuses_history_by_key ON focuses_history (focus_id, valid_from);
+CREATE TRIGGER focuses_keeps_what_a_delete_removed AFTER DELETE ON focuses
+    BEGIN
+        INSERT INTO focuses_history (focus_id, statement, until, emphasis, set_by, set_at, ended_at, end_reason, valid_from, valid_to)
+        VALUES (OLD.focus_id, OLD.statement, OLD.until, OLD.emphasis, OLD.set_by, OLD.set_at, OLD.ended_at, OLD.end_reason, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER focuses_keeps_what_an_update_replaced AFTER UPDATE ON focuses
+    BEGIN
+        INSERT INTO focuses_history (focus_id, statement, until, emphasis, set_by, set_at, ended_at, end_reason, valid_from, valid_to) VALUES (OLD.focus_id, OLD.statement, OLD.until, OLD.emphasis, OLD.set_by, OLD.set_at, OLD.ended_at, OLD.end_reason, OLD.valid_from, NEW.valid_from);
+    END;
 CREATE INDEX forecast_readings_by_time ON forecast_readings (generated_utc);
 CREATE INDEX forecast_settings_history_by_key ON forecast_settings_history (singleton, valid_from);
 CREATE TRIGGER forecast_settings_keeps_what_a_delete_removed AFTER DELETE ON forecast_settings

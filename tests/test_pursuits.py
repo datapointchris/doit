@@ -1,9 +1,9 @@
 """Tests for doit.pursuits — register validation, state assembly, pins, and what a resolve offers.
 
-The draw's math lives in doit.allocate and is tested there against a seeded
-generator. What is tested here is everything layered on top: refusing a register
-it cannot trust, deriving the state the draw runs on, pinning by cadence rather
-than by chance, and never acting on an item it was not offered.
+The balance and the due date live in doit.allocate and are tested there. What is
+tested here is everything layered on top: refusing a register it cannot trust,
+deriving the state the order runs on, ordering owed rows by score and the rest by
+when each comes due, and never acting on an item it was not offered.
 
 The commands are tested against the service in `api/tests`. The functions here
 are the ones the service calls, handed the journal as it hands them its store.
@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from doit import focus
 from doit import pursuits
 from doit import window
 
@@ -49,7 +50,7 @@ def built(records: list[dict] | None = None, register: dict | None = None, now: 
 
 def tracked() -> dict:
     """`build` declares no pace, beside a paced pursuit the draw can offer."""
-    return parsed('pursuits:\n  build:\n    description: Engineering\n  chores:\n    weight: 25\n    cadence: 3d\n')
+    return parsed('pursuits:\n  build:\n    description: Engineering\n  chores:\n    cadence: 3d\n')
 
 
 def drift(
@@ -94,11 +95,11 @@ def log_done(records: list[dict], pursuit: str, days_ago: float) -> None:
 def test_the_register_reads_each_pursuit_by_name():
     register = load()
     assert register['chores']['cadence'] == '7d'
-    assert register['read-library']['weight'] == 30
+    assert register['study-computer-science']['delay_cost'] == 2
 
 
 def test_a_typo_in_the_register_is_refused_as_a_register_error(tmp_path):
-    # A typo in a weight file silently misallocates attention for months, so it
+    # A typo in the register silently misallocates attention for months, so it
     # has to be loud rather than ignored. A slip in the YAML itself is refused the
     # same way, because every screen guarding the register catches only this.
     for text, said in (('pursuits:\n  a:\n    weght: 5\n', 'weght'), ('pursuits: [a\n', 'not valid YAML'), ('- a\n', 'mapping')):
@@ -127,9 +128,11 @@ def test_the_template_names_no_field_the_register_would_refuse():
     assert not unknown, f'named in the template but the loader would refuse it: {", ".join(unknown)}'
 
 
-def test_a_paced_pursuit_with_no_weight_is_refused(tmp_path):
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    description: no weight\n    cadence: 3d\n')
-    with pytest.raises(pursuits.RegisterError, match='weight'):
+@pytest.mark.parametrize('value', ['0', '-1', 'true', '"2"', '.nan'])
+def test_a_delay_cost_that_is_not_above_zero_is_refused(tmp_path, value):
+    """A pursuit wanted out of the order is paused, and a cost of 0 would drop it with nobody told."""
+    path = write_register(tmp_path, f'pursuits:\n  a:\n    delay_cost: {value}\n    cadence: 3d\n')
+    with pytest.raises(pursuits.RegisterError, match='delay_cost'):
         load(path)
 
 
@@ -141,25 +144,25 @@ def test_a_boolean_weight_is_refused(tmp_path):
 
 
 def test_a_nonsense_cadence_is_refused(tmp_path):
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    weight: 5\n    cadence: soon\n')
+    path = write_register(tmp_path, 'pursuits:\n  a:\n    cadence: soon\n')
     with pytest.raises(pursuits.RegisterError, match='cadence'):
         load(path)
 
 
 def test_on_log_without_resolve_is_refused(tmp_path):
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    weight: 5\n    cadence: 3d\n    on_log: echo hi\n')
+    path = write_register(tmp_path, 'pursuits:\n  a:\n    cadence: 3d\n    on_log: echo hi\n')
     with pytest.raises(pursuits.RegisterError, match='on_log'):
         load(path)
 
 
 def test_weekly_minutes_is_read_as_the_pace(tmp_path):
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    weight: 5\n    weekly_minutes: 40\n')
+    path = write_register(tmp_path, 'pursuits:\n  a:\n    weekly_minutes: 40\n')
     assert load(path)['a']['weekly_minutes'] == 40
 
 
 @pytest.mark.parametrize('value', ['0', '-5', 'true', '"40"', '12.5'])
 def test_weekly_minutes_that_is_not_a_positive_whole_number_is_refused(tmp_path, value):
-    path = write_register(tmp_path, f'pursuits:\n  a:\n    weight: 5\n    weekly_minutes: {value}\n')
+    path = write_register(tmp_path, f'pursuits:\n  a:\n    weekly_minutes: {value}\n')
     with pytest.raises(pursuits.RegisterError, match='weekly_minutes'):
         load(path)
 
@@ -168,16 +171,17 @@ def test_weekly_minutes_that_is_not_a_positive_whole_number_is_refused(tmp_path,
 def test_a_cadence_that_is_not_whole_days_is_refused(tmp_path, token):
     # `1w` reads naturally and invites `1w2d` and `3.5d`, which nobody checks
     # twice. Days are the one unit every cadence can be written in exactly.
-    path = write_register(tmp_path, f'pursuits:\n  a:\n    weight: 5\n    cadence: {token}\n')
+    path = write_register(tmp_path, f'pursuits:\n  a:\n    cadence: {token}\n')
     with pytest.raises(pursuits.RegisterError, match='whole number of days'):
         load(path)
 
 
-def test_a_weight_with_no_pace_is_refused(tmp_path):
+@pytest.mark.parametrize('field', ['delay_cost', 'weight'])
+def test_an_ordering_field_with_no_pace_is_refused(tmp_path, field):
     # A forgotten pace leaves exactly this shape. Read as tracked, the pursuit
-    # would leave the draw with nobody told.
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    weight: 5\n')
-    with pytest.raises(pursuits.RegisterError, match='takes no weight'):
+    # would leave the order with nobody told.
+    path = write_register(tmp_path, f'pursuits:\n  a:\n    {field}: 5\n')
+    with pytest.raises(pursuits.RegisterError, match=f'takes no {field}'):
         load(path)
 
 
@@ -188,13 +192,12 @@ def test_a_pursuit_with_no_pace_is_tracked_and_never_drawn(sandbox):
 
     assert list(state['tracked']) == ['build']
     assert 'build' not in state['active']
-    assert 'build' not in state['pool']
-    assert 'build' not in pursuits.compute_draw(state, seed=1)['offered']
+    assert 'build' not in pursuits.compute_draw(state)['offered']
     assert round(state['days_since']['build']) == 2
 
 
 def test_a_pursuit_declaring_both_paces_is_refused(tmp_path):
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    weight: 5\n    cadence: 7d\n    weekly_minutes: 60\n')
+    path = write_register(tmp_path, 'pursuits:\n  a:\n    cadence: 7d\n    weekly_minutes: 60\n')
     with pytest.raises(pursuits.RegisterError, match='not both'):
         load(path)
 
@@ -240,9 +243,10 @@ def test_logging_one_pursuit_moves_no_other_pursuits_numbers(sandbox):
         assert after['due'][name] == before['due'][name], name
 
 
-def test_every_pursuit_never_done_is_pinned_heaviest_first(sandbox):
+def test_every_pursuit_never_done_is_pinned(sandbox):
+    """A first sighting owes one checkoff, due today, so every score is 0 and the register's order stands."""
     state = built(sandbox)
-    assert pursuits.pinned(state) == ['study-computer-science', 'read-library', 'chores', 'read-longform']
+    assert pursuits.pinned(state) == ['chores', 'read-library', 'read-longform', 'study-computer-science']
 
 
 def test_a_pursuit_done_inside_its_cadence_is_not_pinned(sandbox):
@@ -257,19 +261,21 @@ def test_a_pursuit_past_its_cadence_is_pinned_again(sandbox):
     assert 'chores' in pursuits.pinned(state)
 
 
-def test_a_pinned_pursuit_is_not_also_sampled(sandbox):
-    # Pinned means guaranteed; drawing it again would waste a slot on it.
+def test_the_draw_fills_up_to_the_screen_size_with_the_soonest_due(sandbox):
+    log_done(sandbox, 'chores', 2)
     state = built(sandbox)
-    selection = pursuits.compute_draw(state, seed=1)
-    assert 'chores' in selection['pinned']
-    assert selection['offered'].count('chores') == 1
-
-
-def test_the_draw_fills_up_to_the_screen_size_across_pins_and_samples(sandbox):
-    state = built(sandbox)
-    selection = pursuits.compute_draw(state, seed=1)
+    selection = pursuits.compute_draw(state)
     assert len(selection['offered']) <= pursuits.DRAW_SIZE
-    assert set(selection['pinned']) <= set(selection['offered']), 'a pin is offered, and pinned records only how'
+    assert selection['offered'] == [*selection['pinned'], 'chores'], 'a pin is offered, and pinned records only how'
+
+
+def test_a_pursuit_a_whole_checkoff_ahead_fills_a_row_only_where_nothing_else_can(sandbox):
+    """It is the thing just done, and offering it back reads as the log having gone nowhere."""
+    log_done(sandbox, 'chores', 2)
+    log_done(sandbox, 'chores', 1)
+    assert pursuits.compute_draw(built(sandbox))['offered'][-1] == 'chores'
+    log_done(sandbox, 'read-longform', 1)
+    assert 'chores' not in pursuits.compute_draw(built(sandbox))['offered']
 
 
 def test_a_just_logged_pursuit_never_outranks_anything_owed(sandbox):
@@ -278,7 +284,7 @@ def test_a_just_logged_pursuit_never_outranks_anything_owed(sandbox):
     which is what reads as the tool not having noticed the log."""
     log_done(sandbox, 'read-library', 0.0)
     state = built(sandbox)
-    selection = pursuits.compute_draw(state, seed=1)
+    selection = pursuits.compute_draw(state)
 
     assert 'read-library' not in selection['pinned']
     assert selection['offered'][-1] == 'read-library'
@@ -384,16 +390,14 @@ def test_a_view_command_needing_no_id_is_printed_as_written():
 
 
 def test_view_without_resolve_is_refused(tmp_path):
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    weight: 5\n    cadence: 3d\n    view: life tasks show {id}\n')
+    path = write_register(tmp_path, 'pursuits:\n  a:\n    cadence: 3d\n    view: life tasks show {id}\n')
     with pytest.raises(pursuits.RegisterError, match='view'):
         load(path)
 
 
 def test_context_and_detail_without_a_label_are_refused(tmp_path):
     # Both read fields off a parsed row, and there is no row without `label`.
-    path = write_register(
-        tmp_path, 'pursuits:\n  a:\n    weight: 5\n    cadence: 3d\n    resolve: {app: life, path: /tasks}\n    context: repo\n'
-    )
+    path = write_register(tmp_path, 'pursuits:\n  a:\n    cadence: 3d\n    resolve: {app: life, path: /tasks}\n    context: repo\n')
     with pytest.raises(pursuits.RegisterError, match='label'):
         load(path)
 
@@ -409,7 +413,7 @@ def test_context_and_detail_without_a_label_are_refused(tmp_path):
     ],
 )
 def test_a_read_the_service_cannot_make_is_refused_naming_the_read_form(tmp_path, field, declared):
-    path = write_register(tmp_path, f'pursuits:\n  a:\n    weight: 5\n    cadence: 3d\n    {field}: {declared}\n')
+    path = write_register(tmp_path, f'pursuits:\n  a:\n    cadence: 3d\n    {field}: {declared}\n')
     with pytest.raises(pursuits.RegisterError, match=rf'\ba: {field}\b.*{re.escape(pursuits.READ_FORM)}'):
         load(path)
 
@@ -455,9 +459,9 @@ def test_a_record_carries_the_state_that_produced_it_and_when_it_happened():
     assert (record['pursuit'], record['machine'], record['actor'], record['note']) == ('chores', 'testbox', 'someone', 'trimmed')
     assert record['occurred_at'] == record['logged_at'] == NOW.isoformat()
     assert (backdated['occurred_at'], backdated['logged_at']) == (earlier, NOW.isoformat())
-    # The weights at the moment of the log, so drift stays honest after a re-weight.
-    assert record['state_at_log']['weights']['chores'] == 25
-    assert 'probability' in record['state_at_log']
+    # The costs and scores at the moment of the log, so drift stays honest after an edit.
+    assert record['state_at_log']['delay_costs']['study-computer-science'] == 2
+    assert 'scores' in record['state_at_log']
 
 
 def test_term_ended_only_after_the_date():
@@ -532,7 +536,7 @@ def test_a_pursuit_measured_in_minutes_refuses_an_app_source():
     """An app says which day, never how long. Crediting a day some guessed
     number of minutes paid a week's journal from one file saved twice."""
     source = 'evidence: {app: life, path: /tasks}\n    evidence_time: completed_at'
-    body = f'pursuits:\n  journal:\n    description: x\n    weight: 10\n    weekly_minutes: 60\n    {source}\n'
+    body = f'pursuits:\n  journal:\n    description: x\n    weekly_minutes: 60\n    {source}\n'
 
     with pytest.raises(pursuits.RegisterError, match='journal: weekly_minutes is paid by `doit pursuits log --minutes` only'):
         parsed(body)
@@ -593,10 +597,10 @@ def test_the_earliest_first_sighting_stands_when_machines_both_write_one():
     assert pursuits.zero_resets(sightings)['chore'] == NOW - dt.timedelta(days=10.0)
 
 
-def test_a_fractional_weight_renders_as_written():
-    state = balance_state([zeroed('chore', 3.0)], register=BALANCE_REGISTER.replace('weight: 25', 'weight: 2.5', 1))
+def test_a_fractional_delay_cost_renders_as_written():
+    state = balance_state([zeroed('chore', 3.0)], register=BALANCE_REGISTER.replace('cadence: 1d', 'delay_cost: 2.5\n    cadence: 1d', 1))
 
-    assert pursuits.offer('chore', state, {}).weight == '2.5'
+    assert pursuits.offer('chore', state, {}).delay_cost == '2.5'
 
 
 def test_a_counted_tally_asks_only_for_checkoffs_that_came_due():
@@ -637,12 +641,10 @@ BALANCE_REGISTER = """
 pursuits:
   chore:
     description: Complete chore that is not on the task list
-    weight: 25
     cadence: 1d
 
   read:
     description: Forty-five minutes a day, measured in minutes rather than occurrences
-    weight: 25
     weekly_minutes: 315
 """
 
@@ -677,11 +679,14 @@ def paced(name: str, days_ago: float, interval: float | None) -> dict:
     return record
 
 
-def balance_state(records: list[dict], register: str = BALANCE_REGISTER, now: dt.datetime = NOW) -> dict:
-    """The state over ``records`` under ``register``, its cycles included, writing what a build writes into ``records``."""
+def balance_state(
+    records: list[dict], register: str = BALANCE_REGISTER, now: dt.datetime = NOW, focus_in_force: focus.Focus | None = None
+) -> dict:
+    """The state over ``records`` under ``register`` and the focus, its cycles included, writing what a build writes into ``records``."""
     document = pursuits.parse_register(register, 'pursuits.yml')
     declared = pursuits.pursuits_from_document(document, 'pursuits.yml')
-    return built(records, declared, now, observed={}, cycles=pursuits.cycles_from_document(document, declared, 'pursuits.yml'))
+    cycles = pursuits.cycles_from_document(document, declared, 'pursuits.yml')
+    return built(records, declared, now, observed={}, cycles=cycles, focus_in_force=focus_in_force)
 
 
 def test_a_counted_pursuit_owes_one_checkoff_per_interval():
@@ -806,7 +811,7 @@ def test_a_build_journals_a_pace_when_the_register_changes_and_only_then():
     balance_state(records)
     balance_state(records)
     edited = BALANCE_REGISTER.replace('cadence: 1d', 'cadence: 2d').replace(
-        'weight: 25\n    weekly_minutes', 'weight: 25\n    paused: true\n    weekly_minutes'
+        '\n    weekly_minutes', '\n    paused: true\n    weekly_minutes'
     )
     balance_state(records, edited)
     balance_state(records, BALANCE_REGISTER.replace('cadence: 1d', 'weekly_minutes: 60'))
@@ -830,20 +835,17 @@ def test_a_build_journals_a_pace_when_the_register_changes_and_only_then():
 CYCLE_REGISTER = """
 pursuits:
   chore:
-    weight: 25
     cadence: 4d
   read:
-    weight: 25
     weekly_minutes: 315
 cycles:
   - name: hold
     until: 2026-08-07
-    multiply: {read: 2}
     cadence: {chore: 2d}
 """
 
 
-def test_a_cycle_steers_weights_and_pace_through_its_until_date_and_then_lapses():
+def test_a_cycle_holds_a_cadence_through_its_until_date_and_then_lapses():
     """Four days at the held 2d and four at the declared 4d owe 2 + 1, so the
     days a cycle ran are priced at its cadence and none after it."""
     records = [zeroed('chore', 0.0)]
@@ -851,10 +853,8 @@ def test_a_cycle_steers_weights_and_pace_through_its_until_date_and_then_lapses(
     lapsed = balance_state(records, CYCLE_REGISTER, NOW + dt.timedelta(days=4))
     later = balance_state(records, CYCLE_REGISTER, NOW + dt.timedelta(days=8))
 
-    assert running['weights'] == {'chore': 25.0, 'read': 50.0}
     assert running['intervals']['chore'] == 2.0
     assert pursuits.explain_payload(running)['cycles'] == ['hold']
-    assert lapsed['weights'] == {'chore': 25.0, 'read': 25.0}
     assert lapsed['intervals']['chore'] == 4.0
     assert pursuits.explain_payload(lapsed)['cycles'] == []
     assert later['balance']['chore'] == pytest.approx(3.0)
@@ -863,18 +863,19 @@ def test_a_cycle_steers_weights_and_pace_through_its_until_date_and_then_lapses(
 @pytest.mark.parametrize(
     'cycle',
     [
-        '{name: c, until: 2026-08-07, multiply: {missing: 2}}',
-        '{name: c, until: 2026-08-07, multiply: {read: 0}}',
+        '{name: c, until: 2026-08-07, cadence: {missing: 2d}}',
+        '{name: c, until: 2026-08-07, multiply: {read: 2}}',
         '{name: c, until: 2026-08-07, cadence: {read: 2d}}',
         '{name: c, until: 2026-08-07, cadence: {chore: 1w}}',
-        '{name: c, multiply: {read: 2}}',
+        '{name: c, cadence: {chore: 2d}}',
         '{name: c, until: 2026-08-07, multiplier: {read: 2}}',
     ],
 )
-def test_a_cycle_the_draw_cannot_trust_is_refused(cycle):
-    """A cycle naming no pursuit, a weight it would zero, a timed pursuit moved
-    onto a cadence, a pace that is not whole days, a cycle with no end, and a
-    key the loader does not read would each lean the draw by something nobody wrote."""
+def test_a_cycle_the_order_cannot_trust_is_refused(cycle):
+    """A cycle naming no pursuit, a multiply where a focus sets emphasis, a timed
+    pursuit moved onto a cadence, a pace that is not whole days, a cycle with no
+    end, and a key the loader does not read would each lean the order by
+    something nobody wrote."""
     document = pursuits.parse_register(CYCLE_REGISTER.split('cycles:')[0] + f'cycles:\n  - {cycle}\n', 'pursuits.yml')
     register = pursuits.pursuits_from_document(document, 'pursuits.yml')
 
@@ -886,15 +887,12 @@ HISTORY_REGISTER = """
 pursuits:
   daily:
     description: Done most days
-    weight: 25
     cadence: 1d
   weekly:
     description: Done about once a week
-    weight: 25
     cadence: 7d
   timed:
     description: Five hours a week
-    weight: 25
     weekly_minutes: 300
 """
 
@@ -947,17 +945,18 @@ def test_a_projected_due_date_is_the_moment_the_pursuit_comes_to_owe(history):
 
 
 @pytest.mark.parametrize('name', HISTORY_NAMES)
-@pytest.mark.parametrize('weight', [1, 500])
-def test_no_weight_moves_any_pursuits_standing(name, weight):
-    """A weight orders what is owed and nothing else. Whether a pursuit is
-    getting enough has to read the same whatever any pursuit weighs."""
-    reweighed = re.sub(rf'(  {name}:\n    description: [^\n]*\n    weight: )25', rf'\g<1>{weight}', HISTORY_REGISTER)
+@pytest.mark.parametrize('factor', [1, 500])
+def test_no_delay_cost_or_emphasis_moves_any_pursuits_standing(name, factor):
+    """A delay cost and a focus order what is owed and nothing else. Whether a
+    pursuit is getting enough has to read the same whatever either says."""
+    costed = re.sub(rf'(  {name}:\n    description: [^\n]*\n)', rf'\g<1>    delay_cost: {factor}\n', HISTORY_REGISTER)
+    emphasized = focus.Focus('f', 'lean on one', NOW.date(), {name: float(factor)})
     standing = ('intervals', 'checkoff_size', 'asked', 'done', 'balance', 'due')
 
     before = history_state(HISTORIES['ahead'], 0.0)
-    after = history_state(HISTORIES['ahead'], 0.0, register=reweighed)
+    after = pursuits.build_state(parsed(costed), NOW, records=HISTORIES['ahead'], observed={}, focus_in_force=emphasized)
 
-    assert after['weights'][name] == weight
+    assert (after['delay_costs'][name], after['emphasis'][name]) == (factor, factor)
     assert {key: after[key] for key in standing} == {key: before[key] for key in standing}
 
 
@@ -993,7 +992,7 @@ def test_a_standing_skip_reaches_the_pins_as_well_as_the_draw():
     state = balance_state([zeroed('chore', 10.0), skipped('chore', 0.0, 14.0)])
 
     assert state['suppressed'] == ['chore']
-    assert 'chore' not in state['pool']
+    assert 'chore' not in pursuits.compute_draw(state)['offered']
     assert 'chore' not in pursuits.pinned(state)
 
 
@@ -1019,7 +1018,7 @@ def test_the_standing_line_names_the_longest_overdue_first():
     """By days late, the date every other screen states. Three checkoffs of a
     daily chore is two days late, and under three of a weekly one is nearly two
     weeks late."""
-    register = BALANCE_REGISTER + '\n  slow:\n    description: Once a week\n    weight: 10\n    cadence: 7d\n'
+    register = BALANCE_REGISTER + '\n  slow:\n    description: Once a week\n    cadence: 7d\n'
     state = balance_state([zeroed('chore', 3.0), zeroed('read', 0.0), zeroed('slow', 20.0)], register=register)
 
     assert pursuits.standing_line(state) == 'behind · slow · chore'
@@ -1037,11 +1036,11 @@ def test_the_draw_still_offers_something_when_nothing_is_owed():
     state = balance_state(ahead)
 
     assert pursuits.pinned(state) == []
-    assert sorted(pursuits.compute_draw(state, seed=1)['offered']) == ['chore', 'read']
+    assert sorted(pursuits.compute_draw(state)['offered']) == ['chore', 'read']
 
 
 def test_the_standing_line_points_at_the_rest_rather_than_counting_it():
-    wide = 'pursuits:\n' + ''.join(f'  p{index}:\n    weight: 10\n    cadence: 1d\n' for index in range(6))
+    wide = 'pursuits:\n' + ''.join(f'  p{index}:\n    cadence: 1d\n' for index in range(6))
     state = balance_state([zeroed(f'p{index}', 3.0) for index in range(6)], register=wide)
 
     line = pursuits.standing_line(state)
@@ -1059,19 +1058,67 @@ def test_the_offered_list_leads_with_whatever_is_furthest_past_due():
     assert pursuits.offered_order(state, ['read', 'chore']) == ['read', 'chore'], 'the input order is not the answer'
 
 
-def test_an_owed_row_is_ordered_by_weight_before_lateness():
-    """Ordering what is owed is the one thing a weight says: which of two debts
-    you would rather clear first. Lateness only breaks a tie between equals."""
-    register = BALANCE_REGISTER + '\n  light:\n    weight: 5\n    cadence: 1d\n'
-    state = balance_state([zeroed('chore', 1.2), zeroed('light', 40.0)], register=register)
+ORDER_REGISTER = """
+pursuits:
+  a:
+    cadence: 1d
+  b:
+    delay_cost: 3
+    cadence: 1d
+  c:
+    cadence: 1d
+  d:
+    delay_cost: 2
+    cadence: 1d
+  e:
+    delay_cost: 100
+    cadence: 1d
+  f:
+    cadence: 2d
+"""
 
-    assert known_due(state, 'light') < known_due(state, 'chore')
-    assert pursuits.offered_order(state, ['light', 'chore']) == ['chore', 'light']
-    assert pursuits.pinned(state)[-1] == 'light', 'the furthest behind, and the lightest of everything owed'
+# Each pursuit's days since its zero point, its delay cost and emphasis, and the
+# score `doit next` prints. A daily pursuit zeroed n days ago is n - 1 days overdue.
+ORDER_TABLE = [
+    ('b', 3.0, 3.0, 1.0, '6.0'),
+    ('c', 4.0, 1.0, 1.5, '4.5'),
+    ('a', 5.0, 1.0, 1.0, '4.0'),
+    ('d', 2.0, 2.0, 2.0, '4.0'),
+    ('e', 0.5, 100.0, 1.0, ''),
+    ('f', 0.5, 1.0, 1.0, ''),
+]
 
 
-def test_a_weight_never_moves_a_row_that_is_not_owed_above_one_that_is():
-    register = BALANCE_REGISTER + '\n  heavy:\n    weight: 90\n    cadence: 1d\n'
+def test_owed_rows_order_by_score_and_the_rest_by_when_due():
+    """Score is days overdue × delay cost × emphasis, owed rows first by score.
+
+    `a` and `d` tie at 4.0, and the one further overdue goes first. `e` costs
+    most of all and is not owed yet, so it waits below every owed row, then `f`,
+    which comes due later."""
+    emphasized = focus.Focus('f1', 'lean on c and d', NOW.date(), {'c': 1.5, 'd': 2.0})
+    state = balance_state([zeroed(name, days) for name, days, *_ in ORDER_TABLE], ORDER_REGISTER, focus_in_force=emphasized)
+
+    assert pursuits.offered_order(state, sorted(state['active'])) == [name for name, *_ in ORDER_TABLE]
+    for name, _, cost, emphasis, score in ORDER_TABLE:
+        assert (state['delay_costs'][name], state['emphasis'][name], pursuits.score_text(state, name)) == (cost, emphasis, score), name
+    assert pursuits.compute_draw(state)['offered'] == ['b', 'c', 'a', 'd', 'e']
+
+
+def test_a_focus_counts_through_its_last_day_and_lapses_after():
+    """The emphasis holds on the focus's `until` day, and every emphasis is 1 the day after, with nothing written."""
+    records = [zeroed('chore', 3.0), zeroed('read', 3.0)]
+    emphasized = focus.Focus('f1', 'chores first', NOW.date() + dt.timedelta(days=1), {'chore': 3.0})
+
+    last_day = balance_state(list(records), focus_in_force=emphasized, now=NOW + dt.timedelta(days=1))
+    after = balance_state(list(records), focus_in_force=emphasized, now=NOW + dt.timedelta(days=2))
+
+    assert (last_day['emphasis'], last_day['focus_id']) == ({'chore': 3.0, 'read': 1.0}, 'f1')
+    assert (after['emphasis'], after['focus_id']) == ({'chore': 1.0, 'read': 1.0}, None)
+    assert last_day['scores']['chore'] == pytest.approx(3.0 * 3.0)
+
+
+def test_a_delay_cost_never_moves_a_row_that_is_not_owed_above_one_that_is():
+    register = BALANCE_REGISTER + '\n  heavy:\n    delay_cost: 90\n    cadence: 1d\n'
     records = [zeroed('chore', 1.2), zeroed('heavy', 0.0), done('heavy', 0.0)]
     state = balance_state(records, register=register)
 
@@ -1123,10 +1170,10 @@ def test_a_paused_pursuit_still_reports_the_goal_it_declares():
 @pytest.mark.parametrize(
     ('config', 'minutes', 'refused'),
     [
-        ({'weight': 5, 'cadence': '3d'}, 20, 'counted in completions'),
-        ({'weight': 5, 'weekly_minutes': 60}, None, 'measured in minutes'),
-        ({'weight': 5, 'weekly_minutes': 60}, 20, None),
-        ({'weight': 5, 'cadence': '3d'}, None, None),
+        ({'cadence': '3d'}, 20, 'counted in completions'),
+        ({'weekly_minutes': 60}, None, 'measured in minutes'),
+        ({'weekly_minutes': 60}, 20, None),
+        ({'cadence': '3d'}, None, None),
         ({'description': 'tracked'}, 90, None),
         ({'description': 'tracked'}, None, None),
     ],
@@ -1214,7 +1261,6 @@ BACKED_REGISTER = """\
 pursuits:
   backed:
     description: Done inside its own app, never typed here
-    weight: 25
     cadence: 3d
     evidence: {app: life, path: /tasks}
     evidence_time: completed_at
@@ -1334,20 +1380,6 @@ def test_resolve_where_matches_across_types_the_way_evidence_does():
     assert resolving([{'name': 'Journal', 'id': 474}], resolve_where={'id': '474'})['choices'][0]['id'] == '474'
 
 
-def test_the_odds_reported_are_the_odds_the_draw_ran_on():
-    """Reporting `probability` from the urgency-multiplied weights while sampling
-    something else put five chosen rows on screen at 0.0% each, under a legend
-    calling that number the chance of being drawn first."""
-    current = [zeroed('chore', 0.0), done('chore', 0.0), zeroed('read', 0.0), done('read', 0.0, minutes=60)]
-    state = balance_state(current)
-
-    drawn = pursuits.compute_draw(state, seed=1)['offered']
-
-    assert drawn, 'the pool is what fills the screen'
-    assert all(state['probability'][name] > 0 for name in drawn)
-    assert abs(sum(state['probability'].values()) - 1.0) < 1e-9
-
-
 def test_pausing_one_pursuit_moves_no_other_pursuits_numbers():
     """A pace read off the register as a whole moved every interval when one
     pursuit left the active set. Each goal answers for itself."""
@@ -1361,7 +1393,7 @@ def test_pausing_one_pursuit_moves_no_other_pursuits_numbers():
 
 
 def test_the_register_wide_minutes_map_covers_a_pursuit_the_active_set_drops():
-    register = {'read': {'weight': 1, 'weekly_minutes': 30}, 'gone': {'weight': 0, 'weekly_minutes': 45}}
+    register = {'read': {'weekly_minutes': 30}, 'gone': {'weekly_minutes': 45}}
     assert pursuits.declared_minutes(register) == {'read': 30.0, 'gone': 45.0}
 
 
@@ -1374,7 +1406,7 @@ def test_the_register_wide_minutes_map_covers_a_pursuit_the_active_set_drops():
     ],
 )
 def test_usual_minutes(logged, usual):
-    register = {'read': {'weight': 1, 'weekly_minutes': 30}}
+    register = {'read': {'weekly_minutes': 30}}
     assert pursuits.usual_minutes(register, [done('read', days_ago, minutes) for days_ago, minutes in logged]) == {'read': usual}
 
 
@@ -1390,18 +1422,14 @@ def test_a_row_the_register_dropped_renders_rather_than_crashing():
 
 
 def test_an_unpriced_row_says_which_reason_it_is():
-    """One dash for several facts leaves the one worth seeing invisible: a drawn row
-    the register no longer holds reads exactly like one that is simply unscheduled.
-
-    A drawn `socialize` set to `weight: 0` read `no schedule` while its register
-    still said `cadence: 7d`."""
+    """One dash for several facts leaves the one worth seeing invisible: an offered
+    row the register no longer holds reads exactly like one that is simply unscheduled."""
     state = {
         'term_ended': ['expired'],
         'pursuits': {
             'stopped': {'paused': True},
             'expired': {'until': NOW.date() - dt.timedelta(days=1)},
             'logged-only': {'description': 'no pace'},
-            'weightless': {'weight': 0, 'cadence': '7d'},
         },
     }
 
@@ -1409,7 +1437,6 @@ def test_an_unpriced_row_says_which_reason_it_is():
     assert pursuits.why_unpriced(state, 'stopped') == 'paused'
     assert pursuits.why_unpriced(state, 'expired') == 'term ended'
     assert pursuits.why_unpriced(state, 'logged-only') == 'tracked'
-    assert pursuits.why_unpriced(state, 'weightless') == 'weight 0'
 
 
 def test_the_standing_line_needs_a_whole_checkoff_before_it_says_behind():
@@ -1457,7 +1484,7 @@ def test_zeroing_the_register_writes_one_state_snapshot_not_one_per_pursuit():
 def test_an_unknown_key_in_a_sibling_block_is_refused():
     """A file that refuses one typo and silently defaults another teaches the
     reader it is strict, and they stop proofreading the half that is not."""
-    document = pursuits.parse_register('pursuits:\n  a:\n    weight: 1\n    cadence: 3d\nforecast:\n  budget_minute: 90\n', 'pursuits.yml')
+    document = pursuits.parse_register('pursuits:\n  a:\n    cadence: 3d\nforecast:\n  budget_minute: 90\n', 'pursuits.yml')
 
     with pytest.raises(pursuits.RegisterError, match='budget_minute'):
         pursuits.settings_from_document(document, 'pursuits.yml')
@@ -1468,7 +1495,6 @@ def test_the_explain_payload_carries_the_zero_point_each_balance_counts_from(san
     payload = pursuits.explain_payload(state)
 
     assert set(payload['zero_points']) == set(state['active'])
-    assert set(payload['pool']) <= set(state['active'])
 
 
 def test_the_explain_payload_carries_the_projected_due_date(sandbox):
@@ -1491,7 +1517,7 @@ def test_drift_reads_an_unparsable_timestamp_one_way():
 def test_a_register_naming_minutes_is_pointed_at_weekly_minutes(tmp_path):
     """Two different quantities, so they do not share a word. `weekly_minutes:`
     is what a week asks for; `--minutes` is what one sitting took."""
-    path = write_register(tmp_path, 'pursuits:\n  read:\n    weight: 5\n    minutes: 120\n')
+    path = write_register(tmp_path, 'pursuits:\n  read:\n    minutes: 120\n')
 
     with pytest.raises(pursuits.RegisterError, match=r'unknown field\(s\) minutes\b.*weekly_minutes'):
         load(path)
@@ -1510,9 +1536,7 @@ def test_a_paused_timed_pursuit_keeps_its_unit_in_drift():
     """A record keeps the unit it was logged in. Reading the minutes off the
     active set drops a paused pursuit's, so its row would report 3 completions
     where it did 135 minutes."""
-    register = parsed(
-        'pursuits:\n  read:\n    weight: 30\n    weekly_minutes: 45\n    paused: true\n  chores:\n    weight: 25\n    cadence: 3d\n'
-    )
+    register = parsed('pursuits:\n  read:\n    weekly_minutes: 45\n    paused: true\n  chores:\n    cadence: 3d\n')
 
     row = drift([done('read', 1.0, minutes=45) for _ in range(3)], register=register)['read']
 

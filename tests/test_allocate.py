@@ -1,12 +1,6 @@
-"""Tests for doit.allocate — the balance, the due date, and the weighted draw.
-
-Every function here is pure, so the draw is tested against a seeded Random rather
-than by sampling: a statistical assertion on an unseeded generator either passes
-by luck or fails the build for the same reason.
-"""
+"""Tests for doit.allocate — the balance and the due date. The score is tested through the order, in test_pursuits."""
 
 import math
-import random
 
 from doit import allocate
 
@@ -78,80 +72,3 @@ def test_a_pursuit_with_no_schedule_is_due_at_no_time():
     assert allocate.days_until_due(1.0, 0.0, 1.0) is None
     assert allocate.days_until_due(1.0, math.inf, 1.0) is None
     assert allocate.days_until_due(1.0, 3.0, 0.0) is None
-
-
-def test_the_pool_holds_nothing_owed():
-    # Anything a whole checkoff behind is shown outright, so sampling it as well
-    # would spend a row of the screen on it twice.
-    assert allocate.candidates({'a': 30.0, 'b': 10.0}, {'a': 1.5, 'b': 0.0}, ()) == {'b': 10.0}
-
-
-def test_the_pool_draws_at_the_stated_weight_and_nothing_else():
-    # A balance decides membership and never scales a weight, so a pursuit's odds
-    # are what the register says whatever the others owe.
-    pool = allocate.candidates({'a': 30.0, 'b': 10.0, 'c': 5.0}, {'a': 0.9, 'b': 0.0, 'c': -0.5}, ())
-
-    assert pool == {'a': 30.0, 'b': 10.0, 'c': 5.0}
-
-
-def test_the_pool_leaves_a_skipped_pursuit_out():
-    assert allocate.candidates({'a': 30.0, 'b': 10.0}, {'a': 0.0, 'b': 0.0}, ['b']) == {'a': 30.0}
-
-
-def test_a_weightless_pursuit_is_never_in_the_pool():
-    assert allocate.candidates({'a': 0.0, 'b': 10.0}, {'a': 0.0, 'b': 0.0}, ()) == {'b': 10.0}
-
-
-def test_a_pursuit_a_whole_checkoff_ahead_is_not_offered_back():
-    """It is the thing just done, and offering it back reads as the log having
-    gone nowhere. One merely level with its schedule still fills a row."""
-    pool = allocate.candidates(
-        {'owed': 10.0, 'ahead': 10.0, 'level': 10.0},
-        {'owed': 2.0, 'ahead': -2.0, 'level': -0.1},
-        (),
-    )
-
-    assert pool == {'level': 10.0}
-
-
-def test_the_whole_register_is_offered_rather_than_a_blank_screen():
-    """Holding that line where everything is ahead would leave nothing on offer,
-    and a blank screen says the tool broke rather than that you are done."""
-    pool = allocate.candidates({'a': 10.0, 'b': 20.0}, {'a': -3.0, 'b': -4.0}, ())
-
-    assert pool == {'a': 10.0, 'b': 20.0}
-
-
-def test_draw_returns_distinct_names_up_to_size():
-    drawn = allocate.draw({'a': 1, 'b': 1, 'c': 1, 'd': 1}, 3, random.Random(1))
-    assert len(drawn) == 3
-    assert len(set(drawn)) == 3
-
-
-def test_draw_never_offers_a_zero_weight_candidate():
-    drawn = allocate.draw({'cooling': 0.0, 'ready': 5.0}, 5, random.Random(1))
-    assert drawn == ['ready']
-
-
-def test_draw_returns_fewer_than_asked_when_candidates_run_out():
-    assert allocate.draw({'a': 1.0}, 5, random.Random(1)) == ['a']
-
-
-def test_draw_is_reproducible_for_a_seed():
-    weights = {'a': 10.0, 'b': 20.0, 'c': 30.0, 'd': 40.0}
-    assert allocate.draw(weights, 3, random.Random(7)) == allocate.draw(weights, 3, random.Random(7))
-
-
-def test_draw_favors_weight_over_many_trials():
-    # The one statistical assertion, made safe by a fixed seed: a 20x weight must
-    # come up first far more often, or the keys are not proportional to weight.
-    rng = random.Random(11)
-    firsts = [allocate.draw({'heavy': 100.0, 'light': 5.0}, 1, rng)[0] for _ in range(400)]
-    assert firsts.count('heavy') > firsts.count('light') * 5
-
-
-def test_first_draw_probabilities_sum_to_one_and_exclude_zeros():
-    probabilities = allocate.first_draw_probabilities({'a': 30.0, 'b': 10.0, 'cooling': 0.0})
-    assert probabilities['cooling'] == 0.0
-    assert abs(sum(probabilities.values()) - 1.0) < 1e-9
-    assert probabilities['a'] == 0.75
