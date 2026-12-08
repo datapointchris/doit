@@ -1,9 +1,8 @@
 """The focus: where attention should go for a while, in the person's words, until a last day.
 
-A focus follows slate's. It is a statement, the last day it holds, and an
-emphasis on some pursuits. One is in force at a time, and setting one ends the
-one before it. Every focus stays in the store, so the list and the forecast can
-read past ones.
+A focus is a statement, the last day it holds, and an emphasis on some
+pursuits. One is in force at a time, and setting one ends the one before it.
+Every focus stays in the store, so `doit focus list` can read past ones.
 
 **An emphasis is a multiplier on a row's score, 1 where the focus names
 nothing.** It orders the owed rows and moves no pace and no balance. A pursuit

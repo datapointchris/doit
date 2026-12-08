@@ -872,7 +872,7 @@ def test_a_cycle_holds_a_cadence_through_its_until_date_and_then_lapses():
     ],
 )
 def test_a_cycle_the_order_cannot_trust_is_refused(cycle):
-    """A cycle naming no pursuit, a multiplier the focus replaced, a timed
+    """A cycle naming no pursuit, a multiply where a focus sets emphasis, a timed
     pursuit moved onto a cadence, a pace that is not whole days, a cycle with no
     end, and a key the loader does not read would each lean the order by
     something nobody wrote."""

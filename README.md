@@ -158,7 +158,8 @@ costs and however much else got logged that week.
 A delay cost is set by hand, 1 where none is declared, and `reason:` says why it is what it is. It
 must be above 0, because a pursuit wanted out of the order is paused. `doit pursuits list` and `doit
 next --explain` print it, and `doit pursuits drift --json` carries it. Nothing reads it to adjust
-anything. `weight:` is still accepted and read by nothing.
+anything. `weight:` is accepted and read by nothing, so a CLI that requires it keeps loading the
+register.
 
 A pursuit declaring no pace is tracked. It asks for nothing, so it is never due, never offered, and
 takes no delay cost. Its logs and its app's evidence are read all the same, so `doit today` lists it as
@@ -174,8 +175,8 @@ every pursuit that the focus does not name. A focus counts through its last day 
 it, with every emphasis back at 1.
 
 One focus is in force at a time. Setting one ends the one before it as replaced, and `doit focus
-end --reason` ends one early. Every focus stays in the store, so `doit focus list` reads past ones,
-and the forecast applies each on the days it held. An emphasis never moves a pace, so a focus
+end --reason` ends one early. Every focus stays in the store, so `doit focus list` reads past ones.
+The forecast walks with the focus in force, and drops it after its last day. An emphasis never moves a pace, so a focus
 changes which owed row comes first and never what any pursuit owes.
 
 ### Standing is one balance, and the screen states it as a date
@@ -229,8 +230,8 @@ due, its delay cost and its emphasis where either is not 1, an owed row's score,
 was done of what the goal asked since its zero point and over how many days. The focus in force
 heads the table, and nothing stands there when none holds. The offered rows come first, marked `●`,
 and carry what to do. Every other pursuit follows, dimmed, with its standing and nothing to do. A
-skipped one says `skipped` in place of a date. A narrow pane gives up the emphasis, then the delay
-cost, then the goal, then the tally, and keeps the name, the date and the score.
+skipped one says `skipped` in place of a date. A narrow pane drops columns, the factors first, and
+keeps the name, the date and the score.
 
 The forecast walks the real order against a journal it builds as it goes, over a week, two weeks and
 a month. Nothing in the order is sampled, so one walk is the reading. Each simulated day applies the

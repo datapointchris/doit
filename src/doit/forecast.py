@@ -68,8 +68,8 @@ HORIZONS = (7, 14, 30)
 
 DEFAULT_BUDGET_MINUTES = 120
 
-# Walks per reading. Nothing is sampled, so one walk says everything a hundred
-# would. The field stays on a reading because readings stored before it kept more.
+# Walks per reading. Nothing is sampled, so one walk is the whole reading.
+# `replicates` stays on a reading because stored readings hold other counts.
 WALKS = 1
 
 # Logs carrying a duration before the journal outranks the register's estimate.

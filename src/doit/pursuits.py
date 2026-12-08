@@ -153,7 +153,7 @@ TEMPLATE = """\
 #   delay_cost   optional; what falling behind on this costs against the rest,
 #                a number above 0, and 1 where it is left out. A pursuit you
 #                want out of the order is paused rather than costed at 0
-#   weight       accepted and read by nothing; delay_cost orders the rows now
+#   weight       accepted for older releases and read by nothing; use delay_cost
 #   reason       optional; why it costs what it does. `doit pursuits list`,
 #                `drift`, `dormant` and `doit next --explain` print it, and
 #                nothing reads it to adjust anything
@@ -327,9 +327,9 @@ def pursuits_from_document(document: dict, where: object) -> dict:
     field would be ignored, and either way the tool would confidently offer the
     wrong things for months. The register has to be right or refuse to run.
 
-    `weight` is still accepted and read by nothing, so a register written before
-    `delay_cost` loads unchanged. A weight still has to be a number where it is
-    written, because the release before this one reads it.
+    `weight` is accepted and read by nothing, so a register that declares it
+    loads. It must be a number where it is written, because an older CLI on a
+    desk still reads it.
     """
     pursuits = document.get('pursuits') or {}
     if not isinstance(pursuits, dict):
@@ -446,8 +446,8 @@ def cycles_from_document(document: dict, pursuits: dict, where: object) -> list[
 
     A cadence override needs a pursuit that already counts occurrences. Moving a
     timed pursuit onto a cadence changes its unit, and that restarts its balance.
-    A `multiply` is refused with the verb that replaced it, because the focus
-    carries what matters for a while.
+    A `multiply` is refused, and the refusal names `doit focus set`, which sets
+    an emphasis for a while.
     """
     declared = document.get('cycles') or []
     if not isinstance(declared, list):
@@ -458,7 +458,7 @@ def cycles_from_document(document: dict, pursuits: dict, where: object) -> list[
             raise RegisterError(f'{where}: every cycle is a mapping with a name')
         name = entry['name']
         if 'multiply' in entry:
-            raise RegisterError(f'cycle {name}: a cycle no longer multiplies; a focus sets each emphasis with `{focus.SET_USAGE}`')
+            raise RegisterError(f'cycle {name}: a cycle takes no multiply; a focus sets each emphasis with `{focus.SET_USAGE}`')
         unknown = set(entry) - CYCLE_FIELDS
         if unknown:
             raise RegisterError(f'cycle {name}: unknown key(s) {", ".join(sorted(unknown))}. Accepted: {", ".join(sorted(CYCLE_FIELDS))}')
@@ -1081,7 +1081,8 @@ def offered_order(state: dict, names: Iterable[str]) -> list[str]:
 
     An owed row's score is its days overdue times its delay cost times the
     focus's emphasis on it, so the most overdue stays on top until enough of it
-    is done, and what costs more to leave falls behind slower on screen. Lateness
+    is done. A higher delay cost or emphasis makes a row's score climb faster
+    with each day overdue, so it reaches the top sooner. Lateness
     breaks a tie between equal scores, which happens at zero: a row owing exactly
     one checkoff is due today. What is not owed is ordered by when it next comes
     due, with anything unpriced last.

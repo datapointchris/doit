@@ -288,9 +288,8 @@ DESK_NUDGE_ANSWER_HISTORY_SCHEMA = """
 ALTER TABLE desk_nudge_answers ADD COLUMN valid_from TEXT GENERATED ALWAYS AS (stored_at) VIRTUAL;
 """ + history_schema('desk_nudge_answers')
 
-# Each pursuit's delay cost, read out of its settings beside the weight it
-# replaces, and the focuses a person sets, each kept in history once a later set
-# or an end replaces it.
+# Each pursuit's delay cost, read out of its settings, and the focuses a person
+# sets, each kept in history once a later set or an end replaces it.
 DELAY_COST_AND_FOCUSES_SCHEMA = (
     """
 ALTER TABLE pursuits ADD COLUMN delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL;
