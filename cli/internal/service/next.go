@@ -11,10 +11,10 @@ import (
 // screens only lay them out.
 type Next struct {
 	DrawID string `json:"draw_id"`
-	// OfferRows are the offered pursuits in the draw's order, then each other
-	// active one, owed first.
+	// OfferRows are the offered rows in the draw's order, then each other
+	// active pursuit and pile, owed first.
 	OfferRows []OfferRow `json:"offer_rows"`
-	// ExplainRows are every active pursuit, owed first.
+	// ExplainRows are every active pursuit and pile, owed first.
 	ExplainRows []ExplainRow `json:"explain_rows"`
 	// DrawSize is how many rows a draw fills, owed rows aside.
 	DrawSize int `json:"draw_size"`
@@ -48,7 +48,12 @@ type OfferRow struct {
 	// Choices are what an offered pursuit could be, a line each.
 	Choices []string `json:"choices"`
 	// Failed is a resolve that failed or matched nothing, which its choice says.
+	// On a pile, it is a pile that no read has reached.
 	Failed bool `json:"failed"`
+	// Kind is "pile" on a pile's row, which counts rows waiting in an app. A pursuit's row carries none.
+	Kind string `json:"kind,omitempty"`
+	// Command is what a pile's row offers to run to work it down. A pursuit's row carries none.
+	Command string `json:"command,omitempty"`
 }
 
 // ExplainRow is one pursuit's row on `doit next --explain`, each cell as it prints.

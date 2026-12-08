@@ -86,7 +86,8 @@ func (d *Desk) readView(ctx context.Context, draw bool) (*View, error) {
 	if err != nil {
 		return nil, err
 	}
-	query := url.Values{"machine": {d.Machine}}
+	// piles asks for a pile as the suggestion, which a pick on it shows the command of.
+	query := url.Values{"machine": {d.Machine}, "piles": {"true"}}
 	if draw {
 		query.Set("draw", "true")
 	}

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { CHECKLIST_NAMES, PART_STATUSES, PICK_ACTIONS, PICK_STATES, UNITS, URGENCIES } from './panel'
+import { CHECKLIST_NAMES, COMPLETION_KINDS, PART_STATUSES, PICK_ACTIONS, PICK_STATES, SUGGESTION_UNITS, UNITS, URGENCIES } from './panel'
 
 // A value added to a schema enum fails here until the page's copy has it, as the Go watch fails its schema test.
 function schema(name: string): Record<string, unknown> {
@@ -24,6 +24,8 @@ describe('the page names each value its schemas allow', () => {
     ['pick states', PICK_STATES, panel, 'definitions.shown_pick.properties.state'],
     ['pick actions', PICK_ACTIONS, panel, 'definitions.shown_pick.properties.action'],
     ['units', UNITS, view, 'properties.pursuits.properties.rows.items.properties.unit'],
+    ['suggestion units', SUGGESTION_UNITS, view, 'properties.suggestion.oneOf.1.properties.unit'],
+    ['completion kinds', COMPLETION_KINDS, view, 'definitions.completion_kind'],
     ['urgencies', URGENCIES, view, 'definitions.lane_row.properties.urgency'],
     ['part statuses', PART_STATUSES, view, 'definitions.part_status'],
     ['checklist names', CHECKLIST_NAMES, view, 'properties.totals.properties.checklists.items.properties.name'],

@@ -15,6 +15,9 @@ query, which this module asks:
 The register's validator refuses any other shape, so a read reaching here is one
 the service can make.
 
+A pile names an adapter, and its name selects a read in `pile_reads`, which
+answers when each waiting row began to wait.
+
 Every failed read is logged at error as `source_failed`, naming the source and
 the reason, and the reason is what the lane or the row shows.
 """
@@ -29,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx2
 
 from doit import evidence as evidence_reads
+from doit import piles
 from doit import pursuits
 from doit.sources import Failure
 from doit.sources import Result
@@ -37,6 +41,7 @@ from doit.window import Bounds
 
 from ..settings import ClickHouseSettings
 from . import clickhouse
+from . import fleet
 from . import ingestion
 from . import learning
 from . import life
@@ -85,6 +90,11 @@ class Readers:
             **{adapter: self.completions('life', read) for adapter, read in life.COMPLETIONS.items()},
             **{adapter: self.completions('projects', read) for adapter, read in projects.COMPLETIONS.items()},
             **{adapter: self.completions('slate', read) for adapter, read in slate.COMPLETIONS.items()},
+        }
+        # One read per adapter in `piles.ADAPTERS`, each answering when every waiting row began to wait.
+        self.pile_reads: dict[str, Callable[[], list[object]]] = {
+            piles.FLEET_INBOX: lambda: fleet.inbox_pile(self.app('fleet')),
+            piles.INGESTION_REVIEW: lambda: ingestion.review_pile(self.app('ingestion')),
         }
 
     def completions(self, app: str, read: Callable[[App, Bounds], object]) -> Callable[[Bounds, dt.datetime], tuple[object, str]]:
@@ -145,6 +155,27 @@ class Readers:
         with ThreadPoolExecutor(max_workers=len(wanted)) as pool:
             found = pool.map(lambda name: self.resolve(name, register[name]), wanted)
         return {name: entry for name, entry in zip(wanted, found, strict=True) if entry}
+
+    def pile(self, name: str, config: dict, now: dt.datetime) -> tuple[str, dict]:
+        """A pile's newest reading, as the entry `evidence.refreshed` caches, or why it could not be read."""
+        adapter = str(config['adapter'])
+        try:
+            read = self.pile_reads.get(adapter)
+            if read is None:
+                raise ReadFailed(f'the service has no read for the {adapter} pile adapter')
+            try:
+                waiting = piles.parsed(read())
+            except ValueError as error:
+                raise ReadFailed(str(error)) from error
+        except ReadFailed as error:
+            source_failed(f'pile:{name}', adapter, error.reason)
+            return name, {'checked_at': now.isoformat(), 'error': error.reason}
+        except Exception as error:
+            # A reader's own fault costs its pile's reading, never the view it is in.
+            reason = f'the {adapter} read failed: {type(error).__name__}: {error}'
+            source_failed(f'pile:{name}', adapter, reason, exc_info=True)
+            return name, {'checked_at': now.isoformat(), 'error': reason}
+        return name, piles.reading(waiting, now)
 
     def evidence(self, name: str, config: dict, now: dt.datetime) -> tuple[str, dict]:
         """When a pursuit last happened, by its app, as the entry `evidence.refreshed` caches."""

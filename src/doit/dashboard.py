@@ -762,6 +762,32 @@ def meso_feedback_adapter(result: sources.Result) -> list[LaneView]:
     ]
 
 
+class UnreadableReview(ValueError):
+    """An answer to ingestion's `GET /review` in a shape or schema_version this doit does not read."""
+
+
+def checked_review(payload: object) -> list[dict]:
+    """The items of ingestion's review answer, refused where it carries no `items` list or a schema_version newer than this doit reads.
+
+    The review lane and the ingestion pile both read through here, so the pile
+    never counts an answer that the lane refuses.
+    """
+    if not isinstance(payload, dict) or not isinstance(payload.get('items'), list):
+        raise UnreadableReview('ingestion answered its review queue in a shape this doit does not read')
+    version = payload.get('schema_version', 0)
+    if version > INGESTION_REVIEW_SCHEMA_VERSION:
+        raise UnreadableReview(f'ingestion review schema v{version} is newer than this doit reads — update doit')
+    return [item for item in payload['items'] if isinstance(item, dict)]
+
+
+def review_pile(payload: object) -> list[object]:
+    """When each item of a checked review answer began to wait, refused where an item carries no `waiting_since_ts`."""
+    waiting = [item.get('waiting_since_ts') for item in checked_review(payload)]
+    if not all(waiting):
+        raise UnreadableReview('ingestion answered a review item with no waiting_since_ts')
+    return waiting
+
+
 def ingestion_review_adapter(result: sources.Result) -> list[LaneView]:
     """The items that wait in ingestion on a person's placement, the longest waiting first as ingestion lists them.
 
@@ -776,15 +802,10 @@ def ingestion_review_adapter(result: sources.Result) -> list[LaneView]:
     text, and a placement with no note takes them. A v1 answer carries no draft.
     """
     title = INGESTION_REVIEW.upper()
-    payload = result.payload
-    if not isinstance(payload, dict) or not isinstance(payload.get('items'), list):
-        why = sources.reason(INGESTION_REVIEW, result) or 'ingestion answered its review queue in a shape this doit does not read'
-        return [unavailable(INGESTION_REVIEW, title, why)]
-    version = payload.get('schema_version', 0)
-    if version > INGESTION_REVIEW_SCHEMA_VERSION:
-        return [unavailable(INGESTION_REVIEW, title, f'ingestion review schema v{version} is newer than this dashboard — update doit')]
-
-    items = [item for item in payload['items'] if isinstance(item, dict)]
+    try:
+        items = checked_review(result.payload)
+    except UnreadableReview as refusal:
+        return [unavailable(INGESTION_REVIEW, title, sources.reason(INGESTION_REVIEW, result) or str(refusal))]
     rows = [
         Row(
             str(item.get('zone') or ''),

@@ -1,0 +1,221 @@
+{
+  "schema_version": 4,
+  "items": [
+    {
+      "key": "item-1",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:02:05.292Z"
+    },
+    {
+      "key": "item-2",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:02:05.308Z"
+    },
+    {
+      "key": "item-3",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:04:07.699Z"
+    },
+    {
+      "key": "item-4",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:04:07.789Z"
+    },
+    {
+      "key": "item-5",
+      "zone": "outside",
+      "reason": "quality-review",
+      "waiting_since_ts": "2026-11-28T17:04:07.810Z"
+    },
+    {
+      "key": "item-6",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:04:07.828Z"
+    },
+    {
+      "key": "item-7",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:04:07.844Z"
+    },
+    {
+      "key": "item-8",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:04:07.865Z"
+    },
+    {
+      "key": "item-9",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:04:07.874Z"
+    },
+    {
+      "key": "item-10",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:04:07.919Z"
+    },
+    {
+      "key": "item-11",
+      "zone": "outside",
+      "reason": "quality-review",
+      "waiting_since_ts": "2026-11-28T17:08:12.501Z"
+    },
+    {
+      "key": "item-12",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.508Z"
+    },
+    {
+      "key": "item-13",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.516Z"
+    },
+    {
+      "key": "item-14",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.546Z"
+    },
+    {
+      "key": "item-15",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.555Z"
+    },
+    {
+      "key": "item-16",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.575Z"
+    },
+    {
+      "key": "item-17",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.595Z"
+    },
+    {
+      "key": "item-18",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.605Z"
+    },
+    {
+      "key": "item-19",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.638Z"
+    },
+    {
+      "key": "item-20",
+      "zone": "outside",
+      "reason": "quality-review",
+      "waiting_since_ts": "2026-11-28T17:08:12.648Z"
+    },
+    {
+      "key": "item-21",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.655Z"
+    },
+    {
+      "key": "item-22",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:08:12.686Z"
+    },
+    {
+      "key": "item-23",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:16:17.761Z"
+    },
+    {
+      "key": "item-24",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:16:17.768Z"
+    },
+    {
+      "key": "item-25",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:16:17.786Z"
+    },
+    {
+      "key": "item-26",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:16:17.801Z"
+    },
+    {
+      "key": "item-27",
+      "zone": "outside",
+      "reason": "below-floor",
+      "waiting_since_ts": "2026-11-28T17:16:17.815Z"
+    },
+    {
+      "key": "item-28",
+      "zone": "outside",
+      "reason": "no-parse",
+      "waiting_since_ts": "2026-11-28T18:08:12.555Z"
+    },
+    {
+      "key": "item-29",
+      "zone": "outside",
+      "reason": "person-sorts",
+      "waiting_since_ts": "2026-11-29T23:19:47.198Z"
+    },
+    {
+      "key": "item-30",
+      "zone": "outside",
+      "reason": "note-unclear",
+      "waiting_since_ts": "2026-12-06T03:08:03.238Z"
+    },
+    {
+      "key": "item-31",
+      "zone": "outside",
+      "reason": "note-unclear",
+      "waiting_since_ts": "2026-12-06T03:23:08.137Z"
+    },
+    {
+      "key": "item-32",
+      "zone": "outside",
+      "reason": "person-sorts",
+      "waiting_since_ts": "2026-12-06T15:31:48.124Z"
+    },
+    {
+      "key": "item-33",
+      "zone": "outside",
+      "reason": "person-sorts",
+      "waiting_since_ts": "2026-12-06T21:02:22.881Z"
+    },
+    {
+      "key": "item-34",
+      "zone": "outside",
+      "reason": "no-parse",
+      "waiting_since_ts": "2026-12-07T07:02:41.106Z"
+    },
+    {
+      "key": "item-35",
+      "zone": "outside",
+      "reason": "person-sorts",
+      "waiting_since_ts": "2026-12-07T15:02:22.972Z"
+    },
+    {
+      "key": "item-36",
+      "zone": "outside",
+      "reason": "person-sorts",
+      "waiting_since_ts": "2026-12-07T21:01:15.327Z"
+    }
+  ]
+}

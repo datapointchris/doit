@@ -158,6 +158,7 @@ NOMAD_SCOPES = ('nomad.overview.read',)
 PROJECTS_SCOPES = ('projects.items.read',)
 SLATE_SCOPES = ('slate.records.read',)
 INGESTION_SCOPES = ('ingestion.review.read', 'ingestion.review.place')
+FLEET_SCOPES = ('fleet.inbox.counts.read',)
 
 
 @dataclass(frozen=True)
@@ -198,6 +199,7 @@ class Settings:
                 'projects': app_settings('projects', 'projects-svc-doit', PROJECTS_SCOPES),
                 'slate': app_settings('slate', 'slate-svc-doit', SLATE_SCOPES),
                 'ingestion': app_settings('ingestion', 'ingestion-svc-doit', INGESTION_SCOPES),
+                'fleet': app_settings('fleet', 'fleet-svc-doit', FLEET_SCOPES),
             },
             github=GitHubSettings(
                 client_id=optional_env('DOIT_API_GITHUB_CLIENT_ID'),

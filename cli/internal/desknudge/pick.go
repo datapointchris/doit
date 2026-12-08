@@ -86,6 +86,9 @@ func (w *Watch) pick(ctx context.Context, key string, minutes *int, note string,
 	if refusal != nil {
 		return d.refuse(ctx, refusal)
 	}
+	if resolved.verb == verbComplete && resolved.found.completes.Kind == KindPile {
+		return d.shownCommand(ctx, resolved.found, notifyDone), nil
+	}
 	switch resolved.verb {
 	case verbAnswer:
 		return d.pickedAnswer(ctx, resolved.answer, resolved.nudgeID)
@@ -95,6 +98,27 @@ func (w *Watch) pick(ctx context.Context, key string, minutes *int, note string,
 		return minutesPanel(panel, resolved.found, nil), nil
 	}
 	return w.complete(ctx, resolved.found, resolved.minutes, note, notifyDone)
+}
+
+// shownCommand answers a pick on a pile with the pile's command to run. The
+// pile's depth is read live, so the pick records nothing and holds no key, and
+// the row falls as rows leave the pile.
+func (d *Desk) shownCommand(ctx context.Context, found entry, notifyDone bool) Panel {
+	message := pileMessage(found)
+	if notifyDone {
+		notify(ctx, "doit: "+found.completes.Ref, message)
+	}
+	done := panelFor(d.Paths.readPanel(), d.Paths.readState(), StepDone)
+	done.Message = &message
+	return done
+}
+
+// pileMessage is what a pick on a pile says: the command that works it down, or that it declares none.
+func pileMessage(found entry) string {
+	if found.command == "" {
+		return found.completes.Ref + " is a pile and declares no command, so work its rows down in the app that holds them"
+	}
+	return "run " + found.command + " to work " + found.completes.Ref + " down"
 }
 
 // keyVerb is what a picked key asks for.

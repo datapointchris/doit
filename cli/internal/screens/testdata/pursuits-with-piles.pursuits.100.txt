@@ -1,0 +1,13 @@
+Pursuits ───────────────────────────────────────────────────────────────────────────────────────────
+  chores  cost 1.5  every 7d  last 9d ago  due today
+
+  Piles, read live from the app that holds their rows
+  clear-the-inbox  cost 1.5  394 waiting, limit 100  read 4m ago  3w over
+    run claude /answer-waiting
+  clear-ingestion  cost 1    limit 20                never read   not read
+    ingestion answered 503 to GET /review
+    run doit tui
+  old-pile         cost 1    3 waiting, limit 10     read 2h ago  room for 7  skipped
+
+  owed rows by score: days overdue × cost × focus · the rest by when each comes due · doit pursuits
+edit

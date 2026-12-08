@@ -179,6 +179,43 @@ end --reason` ends one early. Every focus stays in the store, so `doit focus lis
 The forecast walks with the focus in force, and drops it after its last day. An emphasis never moves a pace, so a focus
 changes which owed row comes first and never what any pursuit owes.
 
+### A pile is owed by the rows that wait past its limit
+
+Some work arrives in another app as rows that wait on you. The register's `piles:` block, beside
+`pursuits:`, declares each such pile:
+
+```yaml
+piles:
+  clear-the-inbox:
+    adapter: fleet-inbox        # the service read that counts its rows
+    limit: 100                  # how many rows may wait before it is owed
+    delay_cost: 1.5             # 1 where none is declared
+    command: claude /answer-waiting
+    description: The fleet inbox's rows that wait on me
+```
+
+`fleet-inbox` counts the fleet inbox's rows that wait on a person. `ingestion-review` counts the
+items in ingestion's review queue. Each row counts from when it began to wait.
+
+A pile declares no pace. It is owed once more rows wait than its limit allows. Its days overdue
+are its rows over the limit, divided by the rows that arrived each day over the last 28 days. That
+is Little's law: the excess, read as days of arrivals. So 394 rows against a limit of 100, with 322
+arriving in 28 days, read as about 26 days over. Its score is those days times its delay cost and
+its emphasis, as a pursuit's is.
+
+Over its limit with no arrival in 28 days, a pile stays owed and unpriced. It follows the scored
+rows with a blank score. Until a read reaches it, a pile stays owed after the scored rows, and its
+row shows the read's refusal in red.
+
+The service reads each pile when it refreshes the pursuits' evidence. When a read fails, the pile
+keeps its newest reading. Its row then names the failure and the reading's age.
+
+Nothing logs a pile, because its depth is read live. Its row falls as rows leave the app.
+`doit pursuits skip` and `resume` take a pile, and `log` and `reset` refuse one. Picking a pile in
+the desk panel shows its `command` and records nothing. `doit pursuits list` prints each pile
+under the pursuits, with its rows against its limit and the age of its reading. The forecast
+leaves piles out, because nothing predicts a pile's depth.
+
 ### Standing is one balance, and the screen states it as a date
 
 Standing is one balance in whichever unit applies: what the goal asked for since the pursuit's zero
@@ -225,11 +262,12 @@ choice you make, so `doit pursuits log` asks which one wherever the pursuit's `o
 complete it. Enter names none, and so does a log with nobody there to ask. `--item <id>` names one
 without asking, and is refused, naming the ids it holds, where no current choice carries that id.
 
-`doit next` is one table with a row for every active pursuit. Each row states when it next comes
-due, its delay cost and its emphasis where either is not 1, an owed row's score, the goal, and what
-was done of what the goal asked since its zero point and over how many days. The focus in force
-heads the table, and nothing stands there when none holds. The offered rows come first, marked `●`,
-and carry what to do. Every other pursuit follows, dimmed, with its standing and nothing to do. A
+`doit next` is one table with a row for every active pursuit and every pile. Each row states when
+it next comes due, its delay cost and its emphasis where either is not 1, an owed row's score, the
+goal, and what was done of what the goal asked since its zero point and over how many days. The
+focus in force heads the table, and nothing stands there when none holds. The offered rows come
+first, marked `●`, and carry what to do. A pile's row shows its rows against its limit and the
+command that works it down. Every other row follows, dimmed, with its standing and nothing to do. A
 skipped one says `skipped` in place of a date. A narrow pane drops columns, the factors first, and
 keeps the name, the date and the score.
 

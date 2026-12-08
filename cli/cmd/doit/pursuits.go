@@ -31,8 +31,9 @@ func newPursuitsCommand() *cobra.Command {
 			"lists them, as `doit pursuits list` does.\n\n" +
 			"A pursuit is something you mean to keep doing, at a pace you declare. Its delay cost is\n" +
 			"what falling behind on it costs, 1 where it declares none, and it orders the pursuit\n" +
-			"among those owed. The register is the document holding them, which `doit pursuits edit`\n" +
-			"opens.",
+			"among those owed. A pile is rows waiting on you in another app, owed once more wait than\n" +
+			"its limit, and read live, so nothing logs it. The register is the document holding them,\n" +
+			"which `doit pursuits edit` opens.",
 		Example: "  doit pursuits list                   every pursuit and when it is next due\n" +
 			"  doit pursuits log read --minutes 40  record a 40-minute sitting of a timed pursuit\n" +
 			"  doit pursuits drift                  what each goal asked for against what you did",
@@ -54,8 +55,8 @@ func newPursuitsListCommand() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "Every pursuit, its delay cost, goal and when it is next due",
-		Example: "  doit pursuits list         every pursuit, its delay cost, goal and when it is next due\n" +
+		Short: "Every pursuit, its delay cost, goal and when it is next due, then every pile",
+		Example: "  doit pursuits list         every pursuit and pile, its delay cost, goal and when it is due\n" +
 			"  doit pursuits list --json  the same pursuits and the state behind them, as data",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return listPursuits(cmd, asJSON) },
@@ -456,8 +457,12 @@ func newPursuitsSkipCommand() *cobra.Command {
 			}
 			palette := gotermstyle.PaletteFor(os.Stdout)
 			matched := terminalcontrol.Strip(passed.Entry.Pursuit)
-			_, _ = fmt.Fprintf(out, "%s %s — out of the draw for %dd, until %s. Owes nothing meanwhile.\n",
-				palette.Paint(gotermstyle.CodeYellow, "Passed"), matched, passed.Days, until)
+			meanwhile := "Owes nothing meanwhile."
+			if passed.Kind == "pile" {
+				meanwhile = "Its rows keep waiting."
+			}
+			_, _ = fmt.Fprintf(out, "%s %s — out of the draw for %dd, until %s. %s\n",
+				palette.Paint(gotermstyle.CodeYellow, "Passed"), matched, passed.Days, until, meanwhile)
 			_, _ = fmt.Fprintf(out, "  Back sooner:  %s\n", palette.Paint(gotermstyle.CodeCyan, "doit pursuits resume "+matched))
 			return nil
 		},

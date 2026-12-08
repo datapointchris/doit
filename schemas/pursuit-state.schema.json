@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:pursuit-state:v1",
   "title": "doit pursuit state",
-  "description": "The state behind doit next --json and doit pursuits list --json, under their state key. This describes the keys that order the rows, each keyed by active pursuit. The state's other keys stay open.",
+  "description": "The state behind doit next --json and doit pursuits list --json, under their state key. This describes the keys that order the rows, each keyed by active pursuit and by pile, and each pile's newest reading. The state's other keys stay open.",
   "type": "object",
   "required": [
     "days_overdue",
@@ -20,7 +20,7 @@
           "null"
         ]
       },
-      "description": "Days since each pursuit came due, negative before it does, or null where it has no due date."
+      "description": "Days since each pursuit came due, negative before it does, or null where it has no due date. A pile's is how far over its limit it is, in days of arrivals, while it is over. While it is under, it is its rows of room, negated. It is null where no read reached the pile, or where it is over its limit and no waiting row arrived in 28 days."
     },
     "delay_costs": {
       "type": "object",
@@ -28,7 +28,7 @@
         "type": "number",
         "exclusiveMinimum": 0
       },
-      "description": "Each pursuit's declared delay cost, 1 where it declares none."
+      "description": "Each pursuit's and each pile's declared delay cost, 1 where it declares none."
     },
     "emphasis": {
       "type": "object",
@@ -36,7 +36,7 @@
         "type": "number",
         "exclusiveMinimum": 0
       },
-      "description": "The focus's factor on each pursuit, 1 where no focus holds or the focus does not name it."
+      "description": "The focus's factor on each pursuit and pile, 1 where no focus holds or the focus does not name it."
     },
     "scores": {
       "type": "object",
@@ -44,7 +44,7 @@
         "type": "number",
         "minimum": 0
       },
-      "description": "Days overdue times delay cost times emphasis, 0 until a pursuit is past due."
+      "description": "Days overdue times delay cost times emphasis, 0 until a pursuit is past due. A pile has a score only where its days over are known."
     },
     "focus_id": {
       "type": [
@@ -52,6 +52,89 @@
         "null"
       ],
       "description": "The focus whose emphasis the scores ran on, or null where none held."
+    },
+    "piles": {
+      "type": "object",
+      "description": "Each pile the register declares, by name: what it declares, and where its newest reading stands. The piles never join the active pursuits.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "adapter",
+          "limit",
+          "command",
+          "description",
+          "waiting",
+          "arrived",
+          "days_over",
+          "owed",
+          "read_at",
+          "error"
+        ],
+        "properties": {
+          "adapter": {
+            "type": "string",
+            "description": "The service read that counts its rows, one of those the register accepts."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many rows may wait before the pile is owed."
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to run to work the pile down, or null where it declares none."
+          },
+          "description": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Rows waiting at its newest reading, or null where no read has succeeded."
+          },
+          "arrived": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Of those, the rows that began to wait in the last 28 days."
+          },
+          "days_over": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Rows over the limit divided by arrivals a day, to two places. Under the limit, the rows of room, negated."
+          },
+          "owed": {
+            "type": "boolean",
+            "description": "Over its limit, unpriced, or never read."
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its newest reading was taken, or null where none was."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why its newest read failed, or null where it succeeded."
+          }
+        },
+        "additionalProperties": false
+      }
     }
   }
 }

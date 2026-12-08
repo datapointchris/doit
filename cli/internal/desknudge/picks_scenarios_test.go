@@ -343,3 +343,34 @@ func TestEachKeyKindCommitsThroughItsCommandAndAnOnLogLabelStaysOneArgument(t *t
 		})
 	}
 }
+
+func TestAPickOnAPileShowsItsCommandAndRecordsNothing(t *testing.T) {
+	f := newFakeDesk(t)
+	var view map[string]any
+	if err := json.Unmarshal(f.view, &view); err != nil {
+		t.Fatal(err)
+	}
+	view["suggestion"] = map[string]any{
+		"draw_id": "01a19d34-1a80-74f8-88af-3d9aa670122d", "pursuit": "clear-the-inbox", "item_id": nil,
+		"label": "claude /answer-waiting", "description": "the fleet inbox", "unit": "rows",
+		"writes_through": false, "usual_minutes": nil, "need": nil, "done": nil, "behind": nil,
+		"key":       "pile:clear-the-inbox",
+		"completes": map[string]any{"kind": KindPile, "ref": "clear-the-inbox", "item_id": nil},
+		"choices":   []any{}, "choices_error": nil, "command": "claude /answer-waiting",
+	}
+	f.view, _ = json.Marshal(view)
+	watch := f.started()
+
+	answered, err := watch.Pick(context.Background(), "pile:clear-the-inbox", nil, "", false)
+	watch.Wait()
+
+	if err != nil || answered.Message == nil || !strings.Contains(*answered.Message, "claude /answer-waiting") {
+		t.Fatalf("the pick answered %+v and %v, want the pile's command to run", answered.Message, err)
+	}
+	if _, logs := f.posted(); len(logs) != 0 || len(f.reviews) != 0 || len(f.ran("life")) != 0 || len(f.picks()) != 0 {
+		t.Errorf("a pick on a pile recorded something: logs %v, reviews %v, life %q, picks %v", logs, f.reviews, f.ran("life"), f.picks())
+	}
+	if row := f.rowOfKey("pile:clear-the-inbox"); row.Key == nil {
+		t.Errorf("panel show dropped the pile's row, which leaves only as its rows leave the pile")
+	}
+}

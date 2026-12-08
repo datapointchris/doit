@@ -7,6 +7,9 @@ export const PICK_STATES = ['committing', 'done', 'skipped', 'refused', 'uncerta
 export type PickState = (typeof PICK_STATES)[number]
 export const PICK_ACTIONS = ['complete', 'tick', 'untick'] as const
 export const UNITS = ['minutes', 'checkoffs'] as const
+// A pile's suggestion counts rows waiting, which no pursuit row does.
+export const SUGGESTION_UNITS = ['minutes', 'checkoffs', 'rows'] as const
+export const COMPLETION_KINDS = ['pursuit', 'habit', 'review', 'practice', 'pile'] as const
 export const URGENCIES = ['none', 'due', 'overdue'] as const
 export const PART_STATUSES = ['ok', 'unavailable'] as const
 export const CHECKLIST_NAMES = ['habits', 'review', 'practice'] as const
@@ -23,7 +26,7 @@ export interface ShownPick {
 }
 
 export interface Completes {
-  kind: string
+  kind: (typeof COMPLETION_KINDS)[number]
   ref: string
   item_id: string | null
 }
@@ -44,15 +47,18 @@ export interface Suggestion {
   item_id: string | null
   label: string
   description: string
-  unit: Unit
+  unit: (typeof SUGGESTION_UNITS)[number]
   writes_through: boolean
   usual_minutes: number | null
   need: number | null
   done: number | null
   behind: number | null
   key: string | null
+  completes: Completes | null
   choices: Choice[]
   choices_error: string | null
+  /** A pile's command, which the page shows in place of Log. Only a pile's suggestion carries it. */
+  command?: string | null
 }
 
 export interface PursuitRow {

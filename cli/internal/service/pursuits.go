@@ -11,6 +11,28 @@ import (
 type PursuitList struct {
 	Pursuits map[string]RegisterEntry `json:"pursuits"`
 	Rows     []PursuitRow             `json:"rows"`
+	// PileRows are the register's piles, costliest first, each with its newest reading.
+	PileRows []PileRow `json:"pile_rows,omitempty"`
+}
+
+// PileRow is one pile's row under the pursuits on `doit pursuits list`, each cell as it prints.
+type PileRow struct {
+	Name      string `json:"name"`
+	DelayCost string `json:"delay_cost"`
+	// Goal is how many rows wait against the limit, such as `394 waiting, limit 100`.
+	Goal string `json:"goal"`
+	// Due is how far over its limit the pile is, such as `3w over`, or its room under it.
+	Due string `json:"due"`
+	// Late is a pile over its limit, or one no read has reached.
+	Late bool `json:"late"`
+	// Read is how old its newest reading is, such as `read 4m ago`.
+	Read string `json:"read"`
+	// Error is why its newest read failed, or "".
+	Error string `json:"error"`
+	// Standing is `skipped` while a skip holds it, or "".
+	Standing string `json:"standing"`
+	// Command is what to run to work it down, or "".
+	Command string `json:"command"`
 }
 
 // PursuitRow is one pursuit's row on `doit pursuits list`, costliest first, each cell as it prints.

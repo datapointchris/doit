@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from doit import focus
+from doit import piles
 from doit import pursuits
 from doit import window
 
@@ -121,9 +122,11 @@ def test_every_field_the_register_accepts_is_named_in_the_template():
 def test_the_template_names_no_field_the_register_would_refuse():
     # The inverse, and the reason a typo here is worse than a missing line: the
     # header is copied when a pursuit is added, so a name that drifted out of
-    # KNOWN_FIELDS would be pasted into a register that then refuses to load.
+    # KNOWN_FIELDS would be pasted into a register that then refuses to load. A
+    # pile's keys are documented in the same header.
+    accepted = pursuits.KNOWN_FIELDS | piles.FIELDS
     documented = {line[4:].split(' ')[0].strip('#').strip() for line in pursuits.TEMPLATE.splitlines() if line.startswith('#   ')}
-    unknown = sorted(name for name in documented if name and name.islower() and name.isidentifier() and name not in pursuits.KNOWN_FIELDS)
+    unknown = sorted(name for name in documented if name and name.islower() and name.isidentifier() and name not in accepted)
 
     assert not unknown, f'named in the template but the loader would refuse it: {", ".join(unknown)}'
 

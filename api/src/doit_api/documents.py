@@ -40,6 +40,7 @@ class Config:
     """Everything the documents configure, parsed and validated."""
 
     pursuits: dict = field(default_factory=dict)
+    piles: dict = field(default_factory=dict)
     forecast: dict = field(default_factory=dict)
     cycles: list[Cycle] = field(default_factory=list)
     review: dict[str, dict] = field(default_factory=dict)
@@ -56,14 +57,15 @@ def loaded(text: str, name: str) -> dict:
     return document
 
 
-def parse_pursuits(text: str) -> tuple[dict, dict, dict, list[Cycle]]:
-    """The pursuits document, its pursuits, its forecast settings and its cycles, or a refusal naming the first fault."""
+def parse_pursuits(text: str) -> tuple[dict, dict, dict, dict, list[Cycle]]:
+    """The pursuits document, its pursuits, its piles, its forecast settings and its cycles, or a refusal naming the first fault."""
     try:
         document = pursuits.parse_register(text, 'pursuits')
         found = pursuits.pursuits_from_document(document, 'pursuits')
         return (
             document,
             found,
+            pursuits.piles_from_document(document, found, 'pursuits'),
             pursuits.settings_from_document(document, 'pursuits'),
             pursuits.cycles_from_document(document, found, 'pursuits'),
         )
@@ -90,9 +92,10 @@ def as_json(value: object) -> str:
 def projections(name: str, text: str) -> dict[str, dict[object, dict]]:
     """Each versioned table a document fills, with the rows it holds, keyed by the table's key."""
     if name == 'pursuits':
-        document, found, forecast, _ = parse_pursuits(text)
+        document, found, piles, forecast, _ = parse_pursuits(text)
         return {
             'pursuits': {pursuit: {'settings': as_json(config)} for pursuit, config in found.items()},
+            'piles': {pile: {'settings': as_json(config)} for pile, config in piles.items()},
             'pursuit_cycles': {entry['name']: {'settings': as_json(entry)} for entry in document.get('cycles') or []},
             'forecast_settings': {1: {'budget_minutes': forecast.get('budget_minutes')}},
         }
@@ -160,7 +163,7 @@ def config(store: Store) -> Config:
     found = Config()
     held = {name: store.document(name) for name in NAMES}
     if held['pursuits'] is not None:
-        _, found.pursuits, found.forecast, found.cycles = parse_pursuits(held['pursuits'].text)
+        _, found.pursuits, found.piles, found.forecast, found.cycles = parse_pursuits(held['pursuits'].text)
     if held['review'] is not None:
         found.review = parse_review(held['review'].text)
     if held['sources'] is not None:

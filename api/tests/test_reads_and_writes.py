@@ -1,5 +1,7 @@
 import datetime as dt
+import json
 import logging
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -438,3 +440,136 @@ def test_focus_show_and_list_with_none_in_force_and_one_lapsed(store):
     assert (lapsed[0]['in_force'], lapsed[0]['latest']['standing'], lapsed[1]['focus']) == (None, 'lapsed', None)
     assert lapsed[1]['state']['emphasis'] == {'work': 1.0, 'exercise': 1.0}
     assert [row['standing'] for row in client.get('/api/v1/focus/history').json()] == ['lapsed']
+
+
+PILE_FIXTURES = Path(__file__).resolve().parents[2] / 'tests' / 'fixtures' / 'piles'
+# fleet's status counts and ingestion's review as each answered on 8 Dec, keys and titles taken out.
+FLEET_COUNTS = json.loads((PILE_FIXTURES / 'fleet-status-counts-waits-on-person.json').read_text())
+INGESTION_REVIEW = json.loads((PILE_FIXTURES / 'ingestion-review.json').read_text())
+# Late enough that the inbox's oldest rows began waiting before the 28-day window.
+PILE_NOW = dt.datetime(2026, 12, 23, tzinfo=dt.UTC)
+PILES_REGISTER = """pursuits:
+  walk:
+    description: Walk
+    cadence: 1d
+piles:
+  clear-the-inbox:
+    description: Answer what waits on you in the fleet inbox
+    adapter: fleet-inbox
+    limit: 100
+    delay_cost: 1.5
+    command: claude /answer-waiting
+  clear-ingestion:
+    adapter: ingestion-review
+    limit: 20
+    command: doit tui
+"""
+
+
+def pile_client(store, fleet, clock=lambda: PILE_NOW):
+    ingestion = stand_in('ingestion', {'/review': lambda request: INGESTION_REVIEW})
+    client = client_for(store, apps={'fleet': stand_in('fleet', {'/inbox/status-counts': fleet}), 'ingestion': ingestion}, clock=clock)
+    client.put('/api/v1/documents/pursuits', json={'text': PILES_REGISTER}).raise_for_status()
+    return client
+
+
+def row_named(answer: dict, name: str) -> dict:
+    return next(row for row in answer['offer_rows'] if row['name'] == name)
+
+
+def test_next_ranks_the_inbox_from_the_rows_waiting_on_the_person(store):
+    """The saved answers of fleet and ingestion give each pile's days over its limit, as a hand count of their rows does."""
+    asked = []
+
+    def counts(request):
+        asked.append(dict(request.url.params))
+        return FLEET_COUNTS
+
+    client = pile_client(store, counts)
+
+    answer = client.get('/api/v1/next').json()
+
+    # By hand: 394 rows wait on the person, and 322 of them began waiting after 25 Nov, inside the 28 days before
+    # 23 Dec. 36 items wait in ingestion's review, every one since 28 Nov.
+    assert answer['state']['days_overdue']['clear-the-inbox'] == pytest.approx((394 - 100) / (322 / 28), abs=0.01)
+    assert answer['state']['days_overdue']['clear-ingestion'] == pytest.approx((36 - 20) / (36 / 28), abs=0.01)
+    assert answer['offered'][:2] == ['clear-the-inbox', 'clear-ingestion']
+    inbox = row_named(answer, 'clear-the-inbox')
+    assert (inbox['kind'], inbox['command'], inbox['goal'], inbox['due'], inbox['score'], inbox['choices']) == (
+        'pile',
+        'claude /answer-waiting',
+        '394 waiting, limit 100',
+        '4w over',
+        '38.4',
+        ['claude /answer-waiting'],
+    )
+    assert answer['state']['scores']['clear-the-inbox'] == pytest.approx(1.5 * (394 - 100) / (322 / 28), abs=0.01)
+    assert asked == [{'rows': 'waits-on-person'}]
+
+
+def test_a_failed_pile_read_keeps_its_newest_reading(store, caplog):
+    """An app down at the next refresh leaves the pile at its newest depth, naming the failure and the reading's age."""
+    down = [False]
+    clock = [PILE_NOW]
+    client = pile_client(
+        store,
+        lambda request: httpx2.Response(503, json={'message': 'restarting'}) if down[0] else FLEET_COUNTS,
+        clock=lambda: clock[0],
+    )
+    client.get('/api/v1/next').raise_for_status()
+    down[0], clock[0] = True, PILE_NOW + dt.timedelta(hours=2)
+
+    with caplog.at_level(logging.ERROR):
+        answer = client.get('/api/v1/next', params={'reroll': 'true'}).json()
+
+    pile = answer['state']['piles']['clear-the-inbox']
+    assert (pile['waiting'], pile['read_at']) == (394, PILE_NOW.isoformat())
+    assert pile['error'].startswith('fleet answered 503')
+    inbox = row_named(answer, 'clear-the-inbox')
+    assert (inbox['failed'], inbox['due'], inbox['choices'][0]) == (False, '4w over', 'claude /answer-waiting')
+    assert inbox['choices'][1] == f'fleet-inbox: {pile["error"]} · read 2h ago'
+    failed = [record.source for record in caplog.records if record.getMessage() == 'source_failed']
+    assert [source for source in failed if source.startswith('pile:')] == ['pile:clear-the-inbox']
+
+
+def test_a_fleet_that_ignored_the_filter_reads_as_a_failed_read(store):
+    """A fleet released before `rows=waits-on-person` answers no rows, which must not read as a pile under its limit."""
+    client = pile_client(store, lambda request: {**FLEET_COUNTS, 'rows': []})
+
+    answer = client.get('/api/v1/next').json()
+
+    pile = answer['state']['piles']['clear-the-inbox']
+    assert pile['waiting'] is None
+    inbox = row_named(answer, 'clear-the-inbox')
+    assert (inbox['failed'], inbox['due'], inbox['score']) == (True, 'not read', '')
+    assert '0 rows' in inbox['choices'][0] and '394' in inbox['choices'][0], 'the refusal names both counts'
+    assert 'clear-the-inbox' not in answer['state']['scores']
+    owed = answer['pinned']
+    assert owed.index('clear-the-inbox') > owed.index('clear-ingestion'), 'a pile never read follows every scored owed row'
+
+
+def test_a_pile_is_refused_by_log_reset_drift_and_dormant(store):
+    """A pile's depth is read live, so only a skip and a resume take one."""
+    clock = [PILE_NOW]
+    client = pile_client(store, lambda request: FLEET_COUNTS, clock=lambda: clock[0])
+
+    logged = client.post('/api/v1/journal/done', json={'pursuit': 'clear-the-inbox'})
+    checked = client.post('/api/v1/journal/done', json={'pursuit': 'clear-the', 'check': True})
+    reset = client.post('/api/v1/journal/reset', json={'pursuits': ['clear-the-inbox']})
+    drift = client.get('/api/v1/pursuits/drift').json()
+    dormant = client.get('/api/v1/pursuits/dormant').json()
+    skipped = client.post('/api/v1/journal/skip', json={'pursuit': 'clear-the-inbox', 'for': '2d'})
+    while_skipped = client.get('/api/v1/next', params={'reroll': 'true'}).json()
+    clock[0] = PILE_NOW + dt.timedelta(minutes=1)
+    resumed = client.post('/api/v1/journal/resume', json={'pursuit': 'clear-the-inbox'})
+    after = client.get('/api/v1/next', params={'reroll': 'true'}).json()
+
+    assert (logged.status_code, checked.status_code, reset.status_code) == (409, 409, 409)
+    assert [row['pursuit'] for row in drift['rows']] == ['walk']
+    assert all(row['pursuit'] == 'walk' for row in dormant['dormant'])
+    assert skipped.status_code == 201
+    assert 'clear-the-inbox' not in while_skipped['offered']
+    assert row_named(while_skipped, 'clear-the-inbox')['due'] == 'skipped'
+    assert resumed.json()['resumed'] == ['clear-the-inbox']
+    assert 'clear-the-inbox' in after['offered']
+    assert [record['event'] for record in store.journal() if record['pursuit'] == 'clear-the-inbox'] == ['skip', 'skip']

@@ -22,6 +22,11 @@ hour stale costs a slightly worse draw, evidence missing costs a wrong one.
 
 Each answer keeps the dates it was built from as well as the latest of them, so a
 reader asking how often a pursuit happens has something to ask.
+
+Each pile's newest reading sits beside the pursuits' answers, under `piles`. It
+refreshes on the same TTL and in the same pool, so a view waits once for both.
+A failed read keeps the previous reading, as a pursuit's failed read keeps its
+dates.
 """
 
 import datetime as dt
@@ -30,6 +35,7 @@ from collections.abc import Callable
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 
+from doit import piles as pile_rules
 from doit.journal import parse_time
 
 SCHEMA_VERSION = 1
@@ -158,6 +164,8 @@ def refreshed(
     force: bool = False,
     ttl: float = REFRESH_TTL_SECONDS,
     ask: Collection[str] | None = None,
+    piles: dict | None = None,
+    read_pile: Callable[[str, dict, dt.datetime], tuple[str, dict]] | None = None,
 ) -> bool:
     """Bring ``payload`` up to date in place, asking ``read`` for each answer that aged out, and say whether it changed.
 
@@ -169,9 +177,15 @@ def refreshed(
     A failed read keeps the previous `last` and its dates and records why, so
     one logged-out app degrades that pursuit to its journal rather than
     emptying the whole document.
+
+    ``piles`` is the register's `piles:` block, each read by ``read_pile``. A
+    pile's reading is stamped with its adapter. So a reading taken through
+    another adapter is asked again rather than kept.
     """
     entries = payload.setdefault('pursuits', {})
+    readings = payload.setdefault('piles', {})
     declaring = declared(register)
+    piles = piles or {}
 
     # A pursuit that stopped declaring evidence stops carrying an answer, or a
     # register edit would silently keep an old app's verdict alive. Done before the
@@ -179,6 +193,9 @@ def refreshed(
     dropped = [name for name in entries if name not in declaring]
     for name in dropped:
         del entries[name]
+    dropped_piles = [name for name in readings if name not in piles]
+    for name in dropped_piles:
+        del readings[name]
 
     candidates = declaring if ask is None else {name: config for name, config in declaring.items() if name in ask}
     due = {
@@ -186,12 +203,24 @@ def refreshed(
         for name, config in candidates.items()
         if force or stale(entries.get(name), now, ttl) or (entries.get(name) or {}).get('declaration') != declaration(config)
     }
-    if not due and not dropped:
+    due_piles = {
+        name: config
+        for name, config in piles.items()
+        if read_pile is not None
+        and (force or stale(readings.get(name), now, ttl) or (readings.get(name) or {}).get('declaration') != config['adapter'])
+    }
+    if not due and not dropped and not due_piles and not dropped_piles:
         return False
 
-    if due:
+    if due or due_piles:
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-            answers = list(pool.map(lambda pair: read(pair[0], pair[1], now), due.items()))
+            asked = pool.map(lambda pair: read(pair[0], pair[1], now), due.items())
+            asked_piles = pool.map(lambda pair: read_pile(pair[0], pair[1], now), due_piles.items()) if read_pile is not None else []
+            answers, pile_answers = list(asked), list(asked_piles)
+        for name, entry in pile_answers:
+            previous = readings.get(name) or {}
+            same = previous.get('declaration') == due_piles[name]['adapter']
+            readings[name] = {**pile_rules.kept_reading(entry, previous if same else {}), 'declaration': due_piles[name]['adapter']}
         for name, entry in answers:
             previous = entries.get(name) or {}
             entry['declaration'] = declaration(due[name])
@@ -208,7 +237,7 @@ def refreshed(
 
 
 def answered(payload: dict, names: Collection[str]) -> dict:
-    """The cache as one caller sees it: the answers of the pursuits it asked."""
+    """The cache as one caller sees it: the answers of the pursuits it asked, and every pile's reading."""
     return {**payload, 'pursuits': {name: entry for name, entry in payload['pursuits'].items() if name in names}}
 
 
