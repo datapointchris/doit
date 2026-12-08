@@ -245,8 +245,15 @@ def create_app(*, settings: Settings, store: Store, views: Views, verifier, fore
 
     @api.put('/documents/{name}')
     def document_write(name: str, body: DocumentBody, caller: Person) -> dict:
-        """Replace a document. It is validated whole first, and a refusal names the first fault and writes nothing."""
-        return documents.save(store, name, body.text, caller.who, views.now())
+        """Replace a document. It is validated whole first, and a refusal names the first fault and writes nothing.
+
+        A pursuits save retires the standing draw, because a pace or a delay cost it changes reorders `next`.
+        """
+        now = views.now()
+        saved = documents.save(store, name, body.text, caller.who, now)
+        if name == 'pursuits':
+            views.retire_draw(now)
+        return saved
 
     @api.get('/documents/{name}/template')
     def document_template(name: str, caller: Person) -> dict:

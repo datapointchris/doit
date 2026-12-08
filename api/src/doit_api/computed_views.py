@@ -243,6 +243,7 @@ class Views:
                 Store.put_focus(connection, focus_row(ended), at)
             made = focus.Focus(journal.new_id(now), statement, until, emphasis, set_by, at)
             Store.put_focus(connection, focus_row(made), at)
+        self.retire_draw(now)
         return {
             'focus': focus.to_dict(made, today),
             'ended': None if ended is None else focus.to_dict(ended, today),
@@ -264,6 +265,7 @@ class Views:
                 raise Conflict(NO_FOCUS_TO_END)
             ended = dc.replace(latest, ended_at=at, end_reason=why)
             Store.put_focus(connection, focus_row(ended), at)
+        self.retire_draw(now)
         log.info('focus_ended', extra={'focus_id': ended.focus_id, 'ended_by': ended_by})
         return {'focus': focus.to_dict(ended, today)}
 

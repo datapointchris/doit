@@ -390,6 +390,30 @@ def test_setting_a_focus_ends_the_one_before(store):
     assert len(store.history('focuses')) == 4, 'each end keeps the version it replaced'
 
 
+def test_next_read_again_inside_the_draws_lifetime_follows_a_focus_set_or_ended_or_a_delay_cost_saved(store):
+    """`doit next`, then `doit focus set`, `focus end` or `pursuits edit`, then `doit next` within the draw's lifetime."""
+    days = [NOW]
+    client = client_for(store, clock=lambda: days[0])
+    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+
+    def leading() -> str:
+        return client.get('/api/v1/next').json()['offered'][0]
+
+    leading()
+    days[0] = NOW + dt.timedelta(days=5)
+    before = leading()
+    client.put(
+        '/api/v1/focus', json={'statement': 'Exercise first', 'until': '2026-12-31', 'emphasis': {'exercise': 10}}
+    ).raise_for_status()
+    focused = leading()
+    client.post('/api/v1/focus/end', json={'reason': 'back to normal'}).raise_for_status()
+    ended = leading()
+    costlier = FOCUS_REGISTER.replace('cadence: 3d', 'cadence: 3d\n    delay_cost: 10')
+    client.put('/api/v1/documents/pursuits', json={'text': costlier}).raise_for_status()
+
+    assert (before, focused, ended, leading()) == ('work', 'exercise', 'work', 'exercise')
+
+
 def test_focus_show_and_list_with_none_in_force_and_one_lapsed(store):
     """With nothing set, show and list say so.
 
