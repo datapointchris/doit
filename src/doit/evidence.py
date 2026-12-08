@@ -27,6 +27,11 @@ Each pile's newest reading sits beside the pursuits' answers, under `piles`. It
 refreshes on the same TTL and in the same pool, so a view waits once for both.
 A failed read keeps the previous reading, as a pursuit's failed read keeps its
 dates.
+
+A heading's items each declare their own evidence, because each is recorded by
+a different app. Each item's answer is cached under its item key,
+`<heading>/<item>`, beside the pursuits' answers. The heading reads its items'
+answers, and has none of its own.
 """
 
 import datetime as dt
@@ -56,9 +61,42 @@ def answerable(config: dict) -> bool:
     return bool(config.get('evidence') and config.get('evidence_time'))
 
 
+def heading_items(config: dict) -> dict[str, tuple[str, dict]]:
+    """Each item a heading's `groups` declares, by its id, with its group, in the order the register declares them."""
+    groups = config.get('groups') or {}
+    return {item_id: (group, item) for group, items in groups.items() for item_id, item in (items or {}).items()}
+
+
+def item_key(name: str, item_id: str) -> str:
+    """The key a heading's item is cached under, beside the pursuits' own answers."""
+    return f'{name}/{item_id}'
+
+
 def declared(pursuits: dict) -> dict[str, dict]:
-    """The pursuits that declared evidence doit can actually read."""
-    return {name: config for name, config in pursuits.items() if answerable(config)}
+    """The pursuits and heading items that declared evidence doit can actually read, each item under its item key."""
+    found = {}
+    for name, config in pursuits.items():
+        if answerable(config):
+            found[name] = config
+        for item_id, (_, item) in heading_items(config).items():
+            if answerable(item):
+                found[item_key(name, item_id)] = item
+    return found
+
+
+def reads_evidence(config: dict) -> bool:
+    """Whether a pursuit declares evidence doit can read, itself or through one of its heading's items."""
+    return answerable(config) or any(answerable(item) for _, item in heading_items(config).values())
+
+
+def item_failures(errors: dict[str, str], name: str, config: dict) -> list[str]:
+    """Each heading item whose last read failed, as `<item>: <why>`, in the register's order."""
+    return [f'{item_id}: {errors[key]}' for item_id in heading_items(config) if (key := item_key(name, item_id)) in errors]
+
+
+def keys_of(pursuits: dict, names: Collection[str]) -> set[str]:
+    """The cache keys that ``names`` own: each name, and the item key of each item of a heading among them."""
+    return {*names, *(item_key(name, item_id) for name in names for item_id in heading_items(pursuits.get(name) or {}))}
 
 
 ANSWER_FIELDS = ('evidence', 'evidence_items', 'evidence_time', 'evidence_where')
@@ -171,8 +209,9 @@ def refreshed(
 
     ``register`` is every pursuit, and it alone decides which cached answers
     survive. ``ask`` names the pursuits to bring up to date, every one by
-    default. A caller asking fewer therefore leaves the others' answers in the
-    cache rather than deleting them.
+    default, and a heading named brings each of its items. A caller asking
+    fewer therefore leaves the others' answers in the cache rather than
+    deleting them.
 
     A failed read keeps the previous `last` and its dates and records why, so
     one logged-out app degrades that pursuit to its journal rather than
@@ -197,7 +236,8 @@ def refreshed(
     for name in dropped_piles:
         del readings[name]
 
-    candidates = declaring if ask is None else {name: config for name, config in declaring.items() if name in ask}
+    asked = None if ask is None else keys_of(register, ask)
+    candidates = declaring if asked is None else {name: config for name, config in declaring.items() if name in asked}
     due = {
         name: config
         for name, config in candidates.items()
@@ -214,9 +254,9 @@ def refreshed(
 
     if due or due_piles:
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
-            asked = pool.map(lambda pair: read(pair[0], pair[1], now), due.items())
-            asked_piles = pool.map(lambda pair: read_pile(pair[0], pair[1], now), due_piles.items()) if read_pile is not None else []
-            answers, pile_answers = list(asked), list(asked_piles)
+            reads = pool.map(lambda pair: read(pair[0], pair[1], now), due.items())
+            pile_reads = pool.map(lambda pair: read_pile(pair[0], pair[1], now), due_piles.items()) if read_pile is not None else []
+            answers, pile_answers = list(reads), list(pile_reads)
         for name, entry in pile_answers:
             previous = readings.get(name) or {}
             same = previous.get('declaration') == due_piles[name]['adapter']
@@ -236,9 +276,10 @@ def refreshed(
     return True
 
 
-def answered(payload: dict, names: Collection[str]) -> dict:
-    """The cache as one caller sees it: the answers of the pursuits it asked, and every pile's reading."""
-    return {**payload, 'pursuits': {name: entry for name, entry in payload['pursuits'].items() if name in names}}
+def answered(payload: dict, register: dict, names: Collection[str]) -> dict:
+    """The cache as one caller sees it: the answers of the pursuits it asked and of their heading items, and every pile's reading."""
+    keys = keys_of(register, names)
+    return {**payload, 'pursuits': {name: entry for name, entry in payload['pursuits'].items() if name in keys}}
 
 
 def observed(payload: dict) -> dict[str, dt.datetime]:

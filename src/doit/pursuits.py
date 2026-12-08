@@ -135,7 +135,39 @@ KNOWN_FIELDS = {
     'evidence_items',
     'evidence_where',
     'weekly_minutes',
+    'groups',
 }
+
+# Fields an item under a heading's `groups` may declare. An item carries no pace, because the
+# heading's one pace says when something is due and any item done pays it.
+HEADING_ITEM_FIELDS = {'description', 'command', 'evidence', 'evidence_time', 'evidence_items', 'evidence_where'}
+
+# Fields a heading refuses. Its choices are its items, so it resolves nothing and acts on
+# nothing, and each item reads its own evidence. An app reports days and never how long, so a
+# heading counts occurrences.
+HEADING_REFUSES = (
+    'resolve',
+    'resolve_where',
+    'label',
+    'id',
+    'items',
+    'context',
+    'detail',
+    'view',
+    'on_log',
+    'evidence',
+    'evidence_time',
+    'evidence_items',
+    'evidence_where',
+    'weekly_minutes',
+)
+
+# How many of a heading's items `doit next` shows where it declares no `choices_shown`: the one
+# offered, the item of the group done longest ago that was done longest ago.
+HEADING_SHOWN = 1
+
+# What a heading's choices are read from, as a resolve's backend names its app.
+HEADING_BACKEND = 'groups'
 
 READ_KEYS = {'app', 'path', 'query'}
 READ_FORM = '{app: <name>, path: /<route>, query: {<parameter>: <value>}}'
@@ -245,6 +277,17 @@ TEMPLATE = """\
 #
 # Standing counts back to the zero point, so the read has to answer that far
 # back. A limit in its query drops the oldest days, and each one dropped is owed.
+#
+# Under `groups`, a heading holds named groups of items with one pace over them.
+# Any item done pays that pace, so no item takes a pace of its own. `doit next`
+# offers one item. It picks the group done longest ago, then the item in it done
+# longest ago. Items never done come first, in the order they are written.
+#
+#   groups       optional; group name to {item id: item}. Each item takes a
+#                description, an optional command, and evidence written as
+#                above. The heading takes no resolve, on_log, evidence or
+#                weekly_minutes of its own. `doit pursuits log --item <id>`
+#                names the item, so each id is unique across the groups
 #
 # A cycle holds a pursuit that counts occurrences to a tighter pace for a
 # stretch, and lapses by itself after its until date, so nothing has to be put
@@ -397,8 +440,10 @@ def pursuits_from_document(document: dict, where: object) -> dict:
         shown = config.get('choices_shown')
         if shown is not None and (not isinstance(shown, int) or isinstance(shown, bool) or shown <= 0):
             raise RegisterError(f'{name}: choices_shown must be a positive whole number')
-        if shown is not None and not config.get('resolve'):
-            raise RegisterError(f'{name}: choices_shown needs resolve — there are no choices to show without it')
+        if shown is not None and not config.get('resolve') and not config.get('groups'):
+            raise RegisterError(f'{name}: choices_shown needs resolve or groups — there are no choices to show without one')
+        if 'groups' in config:
+            heading_fault(name, config)
         if minutes is not None and config.get('evidence'):
             raise RegisterError(
                 f'{name}: weekly_minutes is paid by `doit pursuits log --minutes` only — an app reports days, never how long'
@@ -412,6 +457,48 @@ def pursuits_from_document(document: dict, where: object) -> dict:
         if config.get('view') and not config.get('resolve'):
             raise RegisterError(f'{name}: view needs resolve — there is no item to look at without it')
     return pursuits
+
+
+def heading_fault(name: str, config: dict) -> None:
+    """Refuse a heading whose `groups` would offer something nobody declared.
+
+    An item id is what `doit pursuits log --item` names and what the journal
+    records, so one id names one item across every group.
+    """
+    groups = config['groups']
+    if not isinstance(groups, dict) or not groups:
+        raise RegisterError(f'{name}: groups must be a mapping of group name to its items')
+    if config.get('cadence') is None:
+        raise RegisterError(f'{name}: a heading needs a cadence, its one pace, which any item done pays')
+    if refused := [field for field in HEADING_REFUSES if config.get(field) is not None]:
+        raise RegisterError(
+            f'{name}: a heading takes no {", ".join(refused)}; its choices are its items, and each item reads its own evidence'
+        )
+    seen: dict[str, str] = {}
+    for group, items in groups.items():
+        if not isinstance(items, dict) or not items:
+            raise RegisterError(f'{name}: group {group} must be a mapping of item id to its settings')
+        for item_id, item in items.items():
+            where = f'{name}: {group}.{item_id}'
+            if item_id in seen:
+                raise RegisterError(f'{where}: {seen[item_id]} already declares the item {item_id}, and --item names one item')
+            seen[item_id] = str(group)
+            if not isinstance(item, dict):
+                raise RegisterError(f'{where}: must be a mapping of settings, not {type(item).__name__}')
+            unknown = set(item) - HEADING_ITEM_FIELDS
+            if unknown:
+                raise RegisterError(
+                    f'{where}: unknown field(s) {", ".join(sorted(unknown))}. Accepted: {", ".join(sorted(HEADING_ITEM_FIELDS))}'
+                )
+            for text in ('description', 'command'):
+                if item.get(text) is not None and not isinstance(item[text], str):
+                    raise RegisterError(f'{where}: {text} must be text')
+            if not item.get('description'):
+                raise RegisterError(f'{where}: description is required, the line `doit next` shows')
+            if item.get('evidence') and (fault := read_fault(item['evidence'])):
+                raise RegisterError(f'{where}: evidence {fault}. Write it as {READ_FORM}')
+            if item.get('evidence') and not item.get('evidence_time'):
+                raise RegisterError(f'{where}: evidence needs evidence_time, the field saying when each row happened')
 
 
 def block_of(document: dict, key: str, known: set[str], where: object) -> dict:
@@ -606,6 +693,102 @@ def is_timed(config: dict) -> bool:
 def writes_through(config: dict) -> bool:
     """Whether a pursuit's log completes one of its choices in another app, so a log is about one specific choice."""
     return bool(config.get('resolve') and config.get('on_log'))
+
+
+def is_heading(config: dict) -> bool:
+    """Whether a pursuit is a heading: one pace over the items its `groups` declare, which any item done pays."""
+    return bool(config.get('groups'))
+
+
+def heading_done_at(name: str, config: dict, records: list[dict], seen: dict[str, dt.datetime]) -> dict[str, dt.datetime]:
+    """When each of a heading's items was last done: the later of the newest log naming it and its app's newest row."""
+    typed: dict[str, dt.datetime] = {}
+    for record in records:
+        named = record.get('item') if record.get('event') == journal.Event.DONE else None
+        item_id = named.get('id') if isinstance(named, dict) else None
+        when = journal.occurred(record)
+        if item_id and when is not None and (item_id not in typed or when > typed[item_id]):
+            typed[item_id] = when
+    observed = {item_id: seen[key] for item_id in evidence.heading_items(config) if (key := evidence.item_key(name, item_id)) in seen}
+    return evidence.merged(typed, observed)
+
+
+def heading_last_done(name: str, config: dict, seen: dict[str, dt.datetime]) -> dt.datetime | None:
+    """The newest row any of a heading's items' apps reported, or None where none did or it is no heading."""
+    found = [seen[key] for item_id in evidence.heading_items(config) if (key := evidence.item_key(name, item_id)) in seen]
+    return max(found, default=None)
+
+
+def heading_days(name: str, config: dict, seen_days: dict[str, list[dt.date]]) -> list[dt.date]:
+    """Every day an app reported one of a heading's items, so each such day pays the heading once."""
+    return sorted({day for item_id in evidence.heading_items(config) for day in seen_days.get(evidence.item_key(name, item_id), [])})
+
+
+def heading_choices(groups: dict, done_at: dict[str, dt.datetime]) -> list[dict]:
+    """The group done longest ago first, then within it the item done longest ago.
+
+    The heading splits its one pace level by level, as Slurm's Fair Tree splits
+    shares by usage. An item never done sorts at EARLIEST_INSTANT, and a tie
+    keeps the register's declared order, so the first never-done item is offered
+    until it is done. The order moves on what was done and never on what was
+    offered, because the heading exists to bring back what goes undone.
+    """
+
+    def last(items: dict) -> dt.datetime:
+        return max((done_at.get(item_id, EARLIEST_INSTANT) for item_id in items), default=EARLIEST_INSTANT)
+
+    ordered = sorted(groups, key=lambda group: last(groups[group]))
+    return [
+        {
+            'id': item_id,
+            'group': group,
+            'description': groups[group][item_id]['description'],
+            'command': groups[group][item_id].get('command'),
+            'done_at': done_at[item_id].isoformat() if item_id in done_at else None,
+        }
+        for group in ordered
+        for item_id in sorted(groups[group], key=lambda item_id: done_at.get(item_id, EARLIEST_INSTANT))
+    ]
+
+
+def heading_state(name: str, config: dict, records: list[dict], seen: dict[str, dt.datetime], errors: dict[str, str]) -> dict:
+    """A heading as the state carries it: the item offered, and every item in the order offered with its last done and failed read."""
+    choices = heading_choices(config['groups'], heading_done_at(name, config, records, seen))
+    items = [{**choice, 'error': errors.get(evidence.item_key(name, choice['id']))} for choice in choices]
+    return {'offered': items[0]['id'] if items else None, 'items': items}
+
+
+def heading_entry(name: str, state: dict, *, every: bool = False) -> dict:
+    """A heading's items as a resolve's entry, a choice each in the order offered, cut to what `doit next` shows unless ``every``.
+
+    `doit pursuits log --item` and a desk panel pick name a choice of this entry,
+    so the log check asks for ``every`` and any item can be logged.
+    """
+    items = ((state.get('headings') or {}).get(name) or {}).get('items') or []
+    choices = [
+        {
+            'label': item['description'],
+            'id': item['id'],
+            'context': item.get('command') or '',
+            'detail': '',
+            'view': '',
+            'raw': item,
+        }
+        for item in items
+    ]
+    shown = choices if every else choices[: (state['pursuits'].get(name) or {}).get('choices_shown') or HEADING_SHOWN]
+    return {'pursuit': name, 'candidates': len(choices), 'backend': HEADING_BACKEND, 'choices': shown}
+
+
+def heading_entries(state: dict, names: Iterable[str]) -> dict[str, dict]:
+    """The entry of each heading among ``names``, built from the state rather than read from an app."""
+    return {name: heading_entry(name, state) for name in names if name in (state.get('headings') or {})}
+
+
+def heading_failures(state: dict, name: str) -> list[str]:
+    """Each of a heading's items whose last read failed, as `<item>: <why>`, so its row shows the failure."""
+    items = ((state.get('headings') or {}).get(name) or {}).get('items') or []
+    return [f'{item["id"]}: {item["error"]}' for item in items if item.get('error')]
 
 
 def declared_minutes(register: dict) -> dict[str, float]:
@@ -1051,15 +1234,26 @@ def build_state(
     # The apps are asked before anything is scored, so a pursuit satisfied in its
     # own CLI stops being offered without anyone retyping it here.
     observations = observations or {}
-    seen = evidence.observed(observations) if observed is None else observed
-    seen_days = evidence.occurrences(observations) if observed is None else (evidence_days or {})
+    seen = dict(evidence.observed(observations) if observed is None else observed)
+    seen_days = dict(evidence.occurrences(observations) if observed is None else (evidence_days or {}))
+    errors = evidence.problems(observations)
+    mine = records_by_pursuit(records)
+    # A heading has no app of its own. Every day an app reported one of its
+    # items pays it, as a pursuit's own evidence day would.
+    headings = {}
+    for name, config in watching.items():
+        if is_heading(config):
+            headings[name] = heading_state(name, config, mine.get(name, []), seen, errors)
+            seen_days[name] = sorted({*seen_days.get(name, []), *heading_days(name, config, seen_days)})
+            newest = heading_last_done(name, config, seen)
+            if newest is not None and (name not in seen or newest > seen[name]):
+                seen[name] = newest
     last_done = evidence.merged(latest_occurrence(records, journal.Event.DONE), seen)
     elapsed = days_since(last_done, list(watching), now)
 
     # Both records feed the balance. A journal-only reading made `tasks` overdue
     # on a day eight of them were completed inside `life`, so a pursuit with a
     # backend has to count what that backend saw as well as what got retyped.
-    mine = records_by_pursuit(records)
     reset_at = zero_resets(records)
     origins = {name: zero_point(reset_at.get(name), now, intervals[name]) for name in active}
     standings: dict[str, Standing] = {}
@@ -1126,6 +1320,8 @@ def build_state(
         'evidence_errors': evidence.problems(observations),
         # Each pile as `piles.state_entry` gives it: what it declares and its newest reading.
         'piles': pile_state,
+        # Each heading as `heading_state` gives it: the item offered, and each item's last done and failed read.
+        'headings': headings,
     }
 
 
@@ -1829,7 +2025,9 @@ def offer(name: str, state: dict, resolved: dict) -> Offer:
     # beside a thirty-five-character one puts its place most of a pane away from
     # the thing it places.
     lines = choice_lines(detail.get('choices') or [])
-    return Offer(name, due, late(days), lines or [config.get('description') or ''], False, **columns)
+    # A heading's item whose read failed is named under the item offered, as `<item>: <why>`.
+    failures = heading_failures(state, name)
+    return Offer(name, due, late(days), [*(lines or [config.get('description') or '']), *failures], bool(failures), **columns)
 
 
 def score_text(state: dict, name: str) -> str:
@@ -1968,6 +2166,7 @@ def explain_payload(state: dict) -> dict:
         'term_ended': state['term_ended'],
         'tracked': sorted(state['tracked']),
         'piles': piles_of(state),
+        'headings': state.get('headings') or {},
     }
 
 
@@ -2003,6 +2202,7 @@ def standing_from(payload: dict, register: dict, now: dt.datetime) -> dict:
         'origins': {name: when for name, text in zero_points.items() if (when := journal.parse_time(text)) is not None},
         'suppressed': payload.get('suppressed') or [],
         'piles': payload.get('piles') or {},
+        'headings': payload.get('headings') or {},
     }
 
 
@@ -2067,7 +2267,8 @@ def log_choices(name: str, config: dict, item: dict, item_id: str | None) -> dic
     ask = False
     if item_id is None:
         index = 0 if settled_choice(choices) is not None else -1
-        ask = index < 0 and bool(choices) and writes_through(config)
+        # A heading's log moves its offer only by the item it names, so the person is asked which.
+        ask = index < 0 and bool(choices) and (writes_through(config) or is_heading(config))
     else:
         if item.get('error'):
             raise ItemUnreadable(f'{name} could not be read, so --item {item_id} cannot be checked: {item["error"]}')
@@ -2078,7 +2279,7 @@ def log_choices(name: str, config: dict, item: dict, item_id: str | None) -> dic
         'choices': [{'line': line, 'item': chosen_item(item, at)} for at, line in enumerate(choice_lines(choices))],
         'chosen': chosen_item(item, index) or None,
         'ask': ask,
-        'names_chosen': item_id is not None or int(item.get('candidates') or 1) == 1,
+        'names_chosen': item_id is not None or int(item.get('candidates') or 1) == 1 or is_heading(config),
     }
 
 

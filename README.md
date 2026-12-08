@@ -216,6 +216,59 @@ the desk panel shows its `command` and records nothing. `doit pursuits list` pri
 under the pursuits, with its rows against its limit and the age of its reading. The forecast
 leaves piles out, because nothing predicts a pile's depth.
 
+### `doit next` offers one item of a heading, from its stalest group
+
+Under `groups:`, a heading declares its items in named groups, with one pace over all of them.
+When any item is done, that day pays the heading's pace. No item carries a pace of its own.
+
+```yaml
+pursuits:
+  learn-the-fleet:
+    description: One thing that keeps the fleet known to me
+    cadence: 1d
+    groups:
+      know-the-fleet:
+        quiz-question:
+          description: A quiz question that fleet quiz picks
+          command: claude /quiz-on-fleet-and-work-stack
+          evidence: {app: fleet, path: /quiz/answers/}
+          evidence_items: answers
+          evidence_time: answered_at
+        sweep-repos-for-drift:
+          description: Cross-repo activity, new tools and drift
+          command: claude /sweep-repos-for-drift
+          evidence:
+            app: fleet
+            path: /warehouse/skill-runs
+            query: {skill: sweep-repos-for-drift, started_by: person, every_run: true}
+          evidence_items: runs
+          evidence_time: started_at
+      practice-tools:
+        awk-fields:
+          description: Read fields and aggregate with awk
+          command: howto labs show awk-fields
+```
+
+`doit next` offers one item, as Slurm's Fair Tree splits shares level by level.
+
+- First it compares the groups by the last day that each one was done, and picks the oldest.
+- Within that group, it picks the item that was done longest ago.
+- Items that were never done sort before every item that was done.
+- When two items tie, the order in the register decides.
+
+So the register's first never-done item stays offered until someone does it. Only what was done
+moves the offer. Offering an item moves nothing.
+
+Each item names the app that records it, in its own `evidence`, as a pursuit does. Every day that
+an app reports any item pays the heading once. When no app records an item, log it with
+`doit pursuits log learn-the-fleet --item <id>`, or pick it in the desk panel. Without `--item`,
+the log asks which item was done. When an item's read fails, the heading's row names the failure
+under the offered item.
+
+`choices_shown` shows more items than the one offered. The heading needs a `cadence`. It takes no
+`resolve`, `on_log`, `evidence` or `weekly_minutes` of its own. Each item id is unique across every
+group, because `--item` names it.
+
 ### Standing is one balance, and the screen states it as a date
 
 Standing is one balance in whichever unit applies: what the goal asked for since the pursuit's zero
@@ -416,14 +469,14 @@ moment it was taken back as its `valid_to`.
 The register's `practice:` block holds what you work through on a schedule, each entry with the same
 fields. `doit review done <id>` records one. The startup nudge leaves practice out. `doit today`
 counts it as its own checklist, so a deck of never-practiced items cannot bury the maintenance that
-is due. howto carries the Labs, and a practice entry's `command` names the howto verb that opens one.
+is due. When a howto Lab has no schedule of its own, put it under a heading in the pursuits. The
+heading offers the Lab when its group comes round.
 
 ```yaml
 practice:
-  rg-search-code:
-    description: Search code with ripgrep
+  scales:
+    description: Play the major scales in every key
     cadence: 2w
-    command: howto labs show rg-search-code
 ```
 
 ## `desk-nudge` — a nudge toward the next thing every interval at the desk

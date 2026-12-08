@@ -178,9 +178,17 @@ class Readers:
         return name, piles.reading(waiting, now)
 
     def evidence(self, name: str, config: dict, now: dt.datetime) -> tuple[str, dict]:
-        """When a pursuit last happened, by its app, as the entry `evidence.refreshed` caches."""
+        """When a pursuit or a heading's item last happened, by its app, as the entry `evidence.refreshed` caches.
+
+        A fleet read is checked for the fields that say whose it is and when each
+        row happened, so an answer that ignored the query fails the read.
+        """
+        read = config['evidence']
         try:
-            document = self.declared(config['evidence'])
+            document = self.declared(read)
+            check = fleet.EVIDENCE_CHECKS.get(str(read['path'])) if read['app'] == 'fleet' else None
+            if check is not None:
+                check(read.get('query') or {}, document)
         except ReadFailed as error:
             log.error('source_failed', extra={'source': f'{name}.evidence', 'reason': error.reason})
             return name, {'checked_at': now.isoformat(), 'error': error.reason}

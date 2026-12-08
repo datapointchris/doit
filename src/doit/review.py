@@ -15,8 +15,8 @@ with no recorded done simply shows as never done. Storing only last_done means
 there is no date to keep in sync and nothing to drift.
 
 The register holds two blocks: `items` for maintenance and `practice` for what
-you work through on a schedule. howto carries the Labs. When you practice one is
-yours, so its schedule is kept here.
+you work through on a schedule. A howto Lab with no schedule of its own is an
+item under a heading in the pursuits document instead.
 """
 
 import datetime as dt
@@ -40,8 +40,9 @@ TEMPLATE = """\
 #                the item's name alone does not say enough to act on
 #
 # `practice:` holds what you work through on a schedule, with the same fields.
-# For a howto Lab, key it by the Lab's id and set `command: howto labs show <id>`.
-# An id names one item across both blocks.
+# A howto Lab with no schedule of its own goes under a heading in the pursuits
+# document instead, which offers it when its group comes round. An id names one
+# item across both blocks.
 
 items:
   prune-docker:
@@ -67,7 +68,7 @@ DEFAULT_NUDGE_MINUTES = 240
 # otherwise be ignored and the item would lose its schedule with nothing printed.
 ITEM_FIELDS = {'description', 'cadence', 'command', 'show'}
 
-# The register's blocks: maintenance, then the Labs practiced on a schedule.
+# The register's blocks: maintenance, then what is practiced on a schedule.
 BLOCKS = ('items', 'practice')
 
 
@@ -148,7 +149,7 @@ def statuses_of(register: dict[str, dict], state: dict[str, str], today: dt.date
 
 
 # Each block's heading in the browse views. Practice prints after maintenance,
-# because a deck of never-practiced Labs would otherwise push it off the screen.
+# because a deck of never-practiced entries would otherwise push it off the screen.
 BLOCK_TITLES = {'items': 'Review', 'practice': 'Practice'}
 
 

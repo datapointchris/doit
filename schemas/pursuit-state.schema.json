@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:pursuit-state:v1",
   "title": "doit pursuit state",
-  "description": "The state behind doit next --json and doit pursuits list --json, under their state key. This describes the keys that order the rows, each keyed by active pursuit and by pile, and each pile's newest reading. The state's other keys stay open.",
+  "description": "The state behind doit next --json and doit pursuits list --json, under their state key. This describes the keys that order the rows, each keyed by active pursuit and by pile, each pile's newest reading, and each heading's items in the order offered. The state's other keys stay open.",
   "type": "object",
   "required": [
     "days_overdue",
@@ -131,6 +131,77 @@
               "null"
             ],
             "description": "Why its newest read failed, or null where it succeeded."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "headings": {
+      "type": "object",
+      "description": "Each watched pursuit that declares groups, by name: the item offered, and every item in the order offered. The group done longest ago comes first, then its item done longest ago.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "offered",
+          "items"
+        ],
+        "properties": {
+          "offered": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The id of the item doit next offers, the first of items."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "group",
+                "description",
+                "command",
+                "done_at",
+                "error"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The item's id, unique across the heading's groups, which doit pursuits log --item names."
+                },
+                "group": {
+                  "type": "string",
+                  "description": "The group that declares the item."
+                },
+                "description": {
+                  "type": "string"
+                },
+                "command": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The command the register gives for doing the item, shown and never run."
+                },
+                "done_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "The later of the newest log naming the item and its app's newest row, or null where neither exists."
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why the item's last evidence read failed, or null where it succeeded or the item declares none."
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false

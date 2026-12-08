@@ -21,6 +21,7 @@ from doit_api.readers.declared_reads import Readers
 from doit_api.readers.github import GitHub
 from doit_api.settings import ClickHouseSettings
 from doit_api.settings import GitHubSettings
+from doit_api.store import Store
 
 SOURCES = 'sources:\n  life:\n    adapter: life\n  prs:\n    adapter: prs\n'
 
@@ -573,3 +574,108 @@ def test_a_pile_is_refused_by_log_reset_drift_and_dormant(store):
     assert resumed.json()['resumed'] == ['clear-the-inbox']
     assert 'clear-the-inbox' in after['offered']
     assert [record['event'] for record in store.journal() if record['pursuit'] == 'clear-the-inbox'] == ['skip', 'skip']
+
+
+HEADING_FIXTURES = Path(__file__).resolve().parents[2] / 'tests' / 'fixtures' / 'heading'
+# fleet's skill runs as its routes answered on 8 Dec, with the login in paths written as "person". The quiz route
+# answered no answers that day, so its one row is built from fleet's QuizAnswer schema with its text left blank.
+QUIZ_ANSWERS = json.loads((HEADING_FIXTURES / 'fleet-quiz-answers.json').read_text())
+RETRO_RUNS = json.loads((HEADING_FIXTURES / 'fleet-skill-runs-every-run.json').read_text())
+NO_RUNS = json.loads((HEADING_FIXTURES / 'fleet-skill-runs-none.json').read_text())
+RETRO_SUMMARY_ONLY = json.loads((HEADING_FIXTURES / 'fleet-skill-runs-without-every-run.json').read_text())
+HEADING_NOW = dt.datetime(2026, 11, 16, 12, tzinfo=dt.UTC)
+HEADING_REGISTER = """pursuits:
+  learn-the-fleet:
+    description: One thing that keeps the fleet known
+    cadence: 1d
+    groups:
+      know-the-fleet:
+        quiz-question:
+          description: A quiz question
+          evidence: {app: fleet, path: /quiz/answers/}
+          evidence_items: answers
+          evidence_time: answered_at
+        sweep-repos-for-drift:
+          description: Sweep the repos for drift
+          evidence: {app: fleet, path: /warehouse/skill-runs, query: {skill: sweep-repos-for-drift, started_by: person, every_run: true}}
+          evidence_items: runs
+          evidence_time: started_at
+      review-what-was-built:
+        initiative-retro:
+          description: Look back at an initiative
+          evidence: {app: fleet, path: /warehouse/skill-runs, query: {skill: initiative-retro, started_by: person, every_run: true}}
+          evidence_items: runs
+          evidence_time: started_at
+      practice-tools:
+        awk-fields: {description: Read fields with awk, command: howto labs show awk-fields}
+"""
+
+
+def heading_client(store, retro_answer: dict, asked: list[dict] | None = None):
+    """The service over a fleet answering the quiz and each skill's runs, as its routes answered."""
+
+    def skill_runs(request):
+        params = dict(request.url.params)
+        if asked is not None:
+            asked.append(params)
+        return retro_answer if params.get('skill') == 'initiative-retro' else NO_RUNS
+
+    fleet = stand_in('fleet', {'/quiz/answers/': lambda request: QUIZ_ANSWERS, '/warehouse/skill-runs': skill_runs})
+    client = client_for(store, apps={'fleet': fleet}, clock=lambda: HEADING_NOW)
+    client.put('/api/v1/documents/pursuits', json={'text': HEADING_REGISTER}).raise_for_status()
+    return client
+
+
+def heading_items(answer: dict) -> dict[str, dict]:
+    return {item['id']: item for item in answer['state']['headings']['learn-the-fleet']['items']}
+
+
+def test_a_quiz_answer_or_a_skill_run_pays_the_heading(store):
+    """Each item reads its own app, and a fleet that ignores `every_run` answers no runs, which reads as a failed read."""
+    asked: list[dict] = []
+    client = heading_client(store, RETRO_RUNS, asked)
+
+    answer = client.get('/api/v1/next').json()
+    evidence = client.get('/api/v1/pursuits/evidence').json()
+
+    items = heading_items(answer)
+    assert {name: item['done_at'] for name, item in items.items()} == {
+        'awk-fields': None,
+        'sweep-repos-for-drift': None,
+        'quiz-question': '2026-11-14T15:00:00+00:00',
+        'initiative-retro': '2026-11-15T01:35:28.373000+00:00',
+    }
+    assert list(items) == ['awk-fields', 'sweep-repos-for-drift', 'quiz-question', 'initiative-retro']
+    assert row_named(answer, 'learn-the-fleet')['choices'] == ['Read fields with awk · howto labs show awk-fields']
+    assert evidence['observed']['learn-the-fleet'] == '2026-11-15T01:35:28.373000+00:00'
+    assert (evidence['errors'], evidence['undeclared']) == ({}, [])
+    assert {'skill': 'initiative-retro', 'started_by': 'person', 'every_run': 'true'} in asked
+
+    older = heading_client(Store(store.path.with_name('older.db')), RETRO_SUMMARY_ONLY).get('/api/v1/next').json()
+
+    failed = heading_items(older)['initiative-retro']
+    assert (failed['done_at'], 'runs' in failed['error']) == (None, True)
+    assert heading_items(older)['quiz-question']['done_at'] == '2026-11-14T15:00:00+00:00'
+    row = row_named(older, 'learn-the-fleet')
+    assert row['failed'] is True
+    assert row['choices'][1] == f'initiative-retro: {failed["error"]}'
+
+
+def test_log_learn_the_fleet_names_its_item(store):
+    """A log without an item asks which; a named item is the one recorded, and it moves the offer to another group."""
+    client = heading_client(store, NO_RUNS)
+    before = client.get('/api/v1/next').json()
+
+    unnamed = client.post('/api/v1/journal/done', json={'pursuit': 'learn', 'check': True}).json()
+    unknown = client.post('/api/v1/journal/done', json={'pursuit': 'learn-the-fleet', 'check': True, 'item_id': 'nope'})
+    named = client.post('/api/v1/journal/done', json={'pursuit': 'learn-the-fleet', 'check': True, 'item_id': 'initiative-retro'}).json()
+    logged = client.post('/api/v1/journal/done', json={'pursuit': 'learn-the-fleet', 'item': named['chosen']})
+    after = client.get('/api/v1/next', params={'reroll': 'true'}).json()
+
+    assert before['state']['headings']['learn-the-fleet']['offered'] == 'initiative-retro'
+    assert (unnamed['ask'], unnamed['chosen'], len(unnamed['choices'])) == (True, None, 4)
+    assert unknown.status_code == 422
+    assert (named['chosen']['id'], named['chosen']['backend'], named['names_chosen']) == ('initiative-retro', 'groups', True)
+    assert logged.json()['entry']['item']['id'] == 'initiative-retro'
+    assert heading_items(after)['initiative-retro']['done_at'] == HEADING_NOW.isoformat()
+    assert after['state']['headings']['learn-the-fleet']['offered'] == 'awk-fields'

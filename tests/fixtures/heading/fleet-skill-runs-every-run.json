@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "skills": [],
+  "runs": [
+    {
+      "line_uuid": "6cd41e4d-ee8d-49c3-893b-75889f649060",
+      "skill": "initiative-retro",
+      "started_by": "person",
+      "started_at": "2026-11-15T01:35:28.373Z",
+      "session_id": "b2d9d11e-3088-4d8e-afaf-3bf0d04d5e0f",
+      "session_ids": [
+        "b2d9d11e-3088-4d8e-afaf-3bf0d04d5e0f"
+      ],
+      "in_subagent": false,
+      "project": "-home-person-tools-fleet",
+      "cwd": "/home/person/tools/fleet",
+      "git_branch": "main",
+      "claude_code_version": "2.1.325",
+      "directory": "/home/person/.claude/skills/initiative-retro"
+    },
+    {
+      "line_uuid": "2d110216-80b5-42dd-8756-b069f531a38b",
+      "skill": "initiative-retro",
+      "started_by": "person",
+      "started_at": "2026-11-15T00:22:39.046Z",
+      "session_id": "1a4e34f0-3a98-4a90-a10a-136a392708ea",
+      "session_ids": [
+        "1a4e34f0-3a98-4a90-a10a-136a392708ea"
+      ],
+      "in_subagent": false,
+      "project": "-home-person-tools-fleet",
+      "cwd": "/home/person/tools/fleet",
+      "git_branch": "main",
+      "claude_code_version": "2.1.325",
+      "directory": "/home/person/.claude/skills/initiative-retro"
+    }
+  ]
+}

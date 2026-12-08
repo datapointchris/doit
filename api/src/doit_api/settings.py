@@ -158,7 +158,7 @@ NOMAD_SCOPES = ('nomad.overview.read',)
 PROJECTS_SCOPES = ('projects.items.read',)
 SLATE_SCOPES = ('slate.records.read',)
 INGESTION_SCOPES = ('ingestion.review.read', 'ingestion.review.place')
-FLEET_SCOPES = ('fleet.inbox.counts.read',)
+FLEET_SCOPES = ('fleet.inbox.counts.read', 'fleet.quiz-answers.read', 'fleet.warehouse.skill-runs.read')
 
 
 @dataclass(frozen=True)

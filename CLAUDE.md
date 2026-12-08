@@ -6,14 +6,15 @@ The layer that decides what to attend to and drives it. It stewards no records o
 per-domain CLIs do that — so a change that has `doit` deciding a domain rule belongs in the CLI
 that owns the domain, not here.
 
-doit covers what a person does themselves, and that includes the person's own review of the fleet,
-so the review register's fleet-maintenance items stay. Engineering work that agents do is tracked by
-slate and fleet, and no pursuit or daily list carries it. Chris: "doit is more for personal life
-stuff", and of the register's fleet items, "They are personal review things that I personally have
-to do, not build tasks that claude is going to do".
+doit covers what a person does themselves, and that includes the person's own review of the fleet.
+The `learn-the-fleet` heading offers that review one item a day. The review register keeps
+`align-notes-and-obsession-with-fleet`. Slate and fleet track the engineering work that agents do,
+so no pursuit or daily list carries it. When a fleet job files inbox rows, doit sees them as the
+inbox pile, never as a register item.
 
-howto carries the cards, the Labs and the tool registry, and doit reads nothing from it. A practice
-entry's `command` is text in the review document, which doit shows and never runs.
+howto carries the cards, the Labs and the tool registry, and doit reads nothing from it. The
+`command` of a practice entry or a heading item is text in its document. doit shows that text and
+never runs it.
 
 ## `doit` is the Go binary, and runs every command line
 

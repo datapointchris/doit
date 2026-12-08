@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "skills": [
+    {
+      "skill": "initiative-retro",
+      "started_by": "person",
+      "last_ran_at": "2026-11-15T01:35:28.373Z",
+      "first_ran_at": "2026-11-15T00:22:39.046Z",
+      "runs_last_7_days": 0,
+      "runs_last_30_days": 2,
+      "runs": 2,
+      "runs_in_subagents": 0,
+      "sessions": 2,
+      "last_session_id": "b2d9d11e-3088-4d8e-afaf-3bf0d04d5e0f",
+      "last_project": "-home-person-tools-fleet",
+      "last_cwd": "/home/person/tools/fleet",
+      "last_git_branch": "main",
+      "last_claude_code_version": "2.1.325",
+      "last_directory": "/home/person/.claude/skills/initiative-retro"
+    }
+  ]
+}

@@ -323,6 +323,53 @@ def test_dig_dead_ends_rather_than_raising_on_a_bad_list_key(path):
     assert pursuits.dig({'projects': [{'name': 'First'}]}, path) is None
 
 
+HEADING = """pursuits:
+  learn-the-fleet:
+    description: One thing that keeps the fleet known
+    cadence: 1d
+    groups:
+      know-the-fleet:
+        quiz-question: {description: A quiz question}
+        sweep-repos-for-drift: {description: Sweep the repos for drift, command: claude /sweep-repos-for-drift}
+      review-what-was-built:
+        explain-code-changes: {description: Explain what changed}
+      practice-tools:
+        awk-fields: {description: Read fields with awk, command: howto labs show awk-fields}
+        sed-substitute: {description: Substitute with sed}
+"""
+
+
+def test_the_heading_offers_the_group_done_longest_ago():
+    """Never-done items tie at the earliest instant and keep the register's order; a log or an app's row moves its group back."""
+    register = parsed(HEADING)
+
+    def offered(records: list[dict], observed: dict[str, dt.datetime]) -> list[str]:
+        state = built(records, register, observed=observed, evidence_days={})
+        assert state['headings']['learn-the-fleet']['offered'] == state['headings']['learn-the-fleet']['items'][0]['id']
+        return [item['id'] for item in state['headings']['learn-the-fleet']['items']]
+
+    def logged(item_id: str, days_ago: float) -> dict:
+        at = (NOW - dt.timedelta(days=days_ago)).isoformat()
+        return {'pursuit': 'learn-the-fleet', 'event': 'done', 'occurred_at': at, 'item': {'id': item_id}}
+
+    quiz_logged = [logged('quiz-question', 1)]
+    explained_in_its_app = {'learn-the-fleet/explain-code-changes': NOW - dt.timedelta(days=3)}
+
+    assert offered([], {}) == ['quiz-question', 'sweep-repos-for-drift', 'explain-code-changes', 'awk-fields', 'sed-substitute']
+    assert offered(quiz_logged, {}) == ['explain-code-changes', 'awk-fields', 'sed-substitute', 'sweep-repos-for-drift', 'quiz-question']
+    assert offered([*quiz_logged, logged('awk-fields', 2)], explained_in_its_app) == [
+        'explain-code-changes',
+        'sed-substitute',
+        'awk-fields',
+        'sweep-repos-for-drift',
+        'quiz-question',
+    ]
+    state = built(quiz_logged, register, observed={}, evidence_days={})
+    entry = pursuits.heading_entry('learn-the-fleet', state)
+    assert [(choice['id'], choice['label']) for choice in entry['choices']] == [('explain-code-changes', 'Explain what changed')]
+    assert (entry['candidates'], len(pursuits.heading_entry('learn-the-fleet', state, every=True)['choices'])) == (5, 5)
+
+
 def test_a_resolve_maps_json_fields():
     resolved = resolution('chores', {'label': 'name', 'id': 'id'}, [{'name': 'Trim Dingo Nails', 'id': 422}])
     assert resolved['choices'][0]['label'] == 'Trim Dingo Nails'

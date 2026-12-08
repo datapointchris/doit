@@ -175,7 +175,7 @@ class Views:
             payload, register, now, self.readers.evidence, force=force, ask=watching, piles=piles or {}, read_pile=self.readers.pile
         ):
             self.store.save_evidence_cache(payload, now)
-        return evidence.answered(payload, watching)
+        return evidence.answered(payload, register, watching)
 
     def state(self, config: documents.Config, now: dt.datetime, *, force: bool = False) -> dict:
         """The pursuit state, with any sighting or pace it finds appended to the journal."""
@@ -359,7 +359,10 @@ class Views:
             standing = shown if shown['offered'] else None
         if standing is None:
             selection = pursuits.compute_draw(state)
-            selection['resolved'] = self.readers.resolve_all(selection['offered'], config.pursuits)
+            selection['resolved'] = {
+                **self.readers.resolve_all(selection['offered'], config.pursuits),
+                **pursuits.heading_entries(state, selection['offered']),
+            }
             self.store.save_draw(selection)
             # A pile is offered by its depth, which an offer count cannot explain, so it is counted nowhere.
             offered = [name for name in selection['offered'] if name not in config.piles]
@@ -396,6 +399,8 @@ class Views:
         entry = (standing.get('resolved') or {}).get(name) or {}
         if entry.get('error') or entry.get('candidates') == 0:
             entry = {}
+        if not entry and pursuits.is_heading(config.pursuits[name]):
+            entry = pursuits.heading_entry(name, self.state(config, now))
         if not entry:
             entry = self.readers.resolve(name, config.pursuits[name]) or {}
         return {'pursuit': name, 'resolved': entry, 'draw_id': standing.get('draw_id')}
@@ -410,7 +415,7 @@ class Views:
         if body.get('check'):
             if refusal and minutes is not None:
                 raise BadRequest(refusal)
-            checked = self.log_check(name, config.pursuits[name], refusal, body.get('item_id'))
+            checked = self.log_check(name, config, refusal, body.get('item_id'))
             return {**checked, 'occurred_at': occurred.isoformat()}
         if refusal:
             raise BadRequest(refusal)
@@ -436,12 +441,16 @@ class Views:
         days = pursuits.due_with(state, name, entry)
         return {'entry': entry, 'due_in_days': days, 'due': None if days is None else pursuits.format_due(days)}
 
-    def log_check(self, name: str, declared: dict, minutes_refusal: str | None, item_id: str | None) -> dict:
+    def log_check(self, name: str, config: documents.Config, minutes_refusal: str | None, item_id: str | None) -> dict:
         """What a log of `name` would record, checked and written nowhere: the choice it is about, and its on_log.
 
-        `minutes_refusal` is why the log still needs minutes, where it does.
+        `minutes_refusal` is why the log still needs minutes, where it does. A
+        heading's log may name any of its items, so its check reads every one.
         """
+        declared = config.pursuits[name]
         item = self.item(name)['resolved'] if declared.get('resolve') else {}
+        if pursuits.is_heading(declared):
+            item = pursuits.heading_entry(name, self.state(config, self.now()), every=True)
         try:
             choices = pursuits.log_choices(name, declared, item, item_id)
         except pursuits.ItemUnreadable as error:
@@ -539,7 +548,13 @@ class Views:
         watched = [name for name, _ in pursuits.by_delay_cost(watching)]
         observed = evidence.observed(observations)
         errors = evidence.problems(observations)
-        undeclared = set(watching) - set(evidence.declared(watching))
+        for name, declared in watching.items():
+            heading = pursuits.heading_last_done(name, declared, observed)
+            if heading is not None:
+                observed[name] = heading
+            if failures := evidence.item_failures(errors, name, declared):
+                errors[name] = '; '.join(failures)
+        undeclared = {name for name, declared in watching.items() if not evidence.reads_evidence(declared)}
         return {
             'watched': watched,
             'observed': {name: when.isoformat() for name, when in observed.items()},
