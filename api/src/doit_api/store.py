@@ -133,13 +133,21 @@ TABLE_COLUMNS = {
     # `until` is the last day the focus holds, in the service's zone. `emphasis`
     # maps each pursuit it names to its multiplier.
     'focuses': """
+        -- A UUIDv7 the service makes as the focus is set.
         focus_id TEXT PRIMARY KEY,
+        -- Where attention goes until the last day, in the person's words.
         statement TEXT NOT NULL,
+        -- The last day the focus holds, as YYYY-MM-DD in the service's zone. It lapses the day after.
         until TEXT NOT NULL CHECK (until GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+        -- Each named pursuit's factor on its score, as a JSON object. A pursuit left out reads 1.
         emphasis TEXT NOT NULL CHECK (json_valid(emphasis)),
+        -- The login that set it.
         set_by TEXT NOT NULL,
+        -- When it was set, ISO 8601 with an offset.
         set_at TEXT NOT NULL,
+        -- When a later set or `doit focus end` ended it. Null for a focus in force or lapsed.
         ended_at TEXT,
+        -- Why it ended: replaced where a later set ended it, or the reason given. Null while ended_at is.
         end_reason TEXT,
     """,
 }
