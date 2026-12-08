@@ -429,7 +429,7 @@ def test_focus_show_and_list_with_none_in_force_and_one_lapsed(store):
     days[0] = NOW + dt.timedelta(days=2)
     lapsed = (client.get('/api/v1/focus').json(), client.get('/api/v1/next').json())
 
-    assert empty == ({'in_force': None, 'latest': None}, [])
+    assert empty == ({'schema_version': 1, 'in_force': None, 'latest': None}, [])
     assert (holding[0]['in_force']['statement'], holding[1]['focus']['until'], holding[1]['state']['emphasis']) == (
         'Work first',
         '2026-11-03',

@@ -33,6 +33,9 @@ REPLACED = 'replaced'
 
 SET_USAGE = 'doit focus set --statement <text> --until <YYYY-MM-DD> [--emphasis <pursuit>=<factor>]...'
 
+# The shape of `GET /focus`, which schemas/focus-standing.schema.json describes.
+STANDING_SCHEMA_VERSION = 1
+
 
 @dataclass(frozen=True)
 class Focus:

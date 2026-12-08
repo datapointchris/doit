@@ -198,12 +198,16 @@ class Views:
         return latest if latest is not None and latest.ended_at is None else None
 
     def focus_show(self) -> dict:
-        """`doit focus show --json`: the focus in force, or null, and the latest focus set, whatever it stands at."""
+        """`doit focus show --json`: the focus in force, or null, and the latest focus set, whatever it stands at.
+
+        schemas/focus-standing.schema.json describes it.
+        """
         today = self.now().date()
         held = self.store.focuses()
         latest = focus_of(held[0]) if held else None
         in_force = latest if latest is not None and focus.holds_on(latest, today) else None
         return {
+            'schema_version': focus.STANDING_SCHEMA_VERSION,
             'in_force': None if in_force is None else focus.to_dict(in_force, today),
             'latest': None if latest is None else focus.to_dict(latest, today),
         }

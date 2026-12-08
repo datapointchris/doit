@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:focus-standing:v1",
+  "title": "doit focus show",
+  "description": "The focus in force, and the latest focus set whatever it stands at, as doit focus show --json prints them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "in_force",
+    "latest"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "in_force": {
+      "anyOf": [
+        {
+          "$ref": "urn:doit:focus:v1"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The focus that orders doit next today, or null where none holds."
+    },
+    "latest": {
+      "anyOf": [
+        {
+          "$ref": "urn:doit:focus:v1"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The focus set most recently, lapsed or ended included, or null where none was ever set."
+    }
+  }
+}
