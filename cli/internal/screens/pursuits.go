@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/datapointchris/gotermboard/printedtable"
 	"github.com/datapointchris/gotermstyle"
@@ -139,11 +138,11 @@ func Drift(w io.Writer, drift service.Drift, untilNow bool, widths Widths, p got
 	return pr.written
 }
 
-// instantText is an RFC 3339 instant in layout, read in the offset it carries.
-func instantText(instant, layout string) string {
-	at, err := time.Parse(time.RFC3339Nano, instant)
-	if err != nil {
-		return instant
+// instantText is an instant in layout, read in the desk's zone, or the text as sent where it is not one.
+func instantText(text, layout string) string {
+	at, ok := instant(text)
+	if !ok {
+		return text
 	}
 	return at.Format(layout)
 }

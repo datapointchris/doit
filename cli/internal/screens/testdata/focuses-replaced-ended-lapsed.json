@@ -5,7 +5,7 @@
     "until": "2027-01-31",
     "emphasis": {"read": 1.5, "art": 2},
     "set_by": "chris",
-    "set_at": "2027-01-03T08:00:00.000-05:00",
+    "set_at": "2027-01-03T13:00:00.000Z",
     "ended_at": null,
     "end_reason": null,
     "standing": "in force"
@@ -16,7 +16,7 @@
     "until": "2027-01-02",
     "emphasis": {},
     "set_by": "chris",
-    "set_at": "2026-12-27T10:00:00.000-05:00",
+    "set_at": "2026-12-27T15:00:00.000Z",
     "ended_at": null,
     "end_reason": null,
     "standing": "lapsed"
@@ -27,8 +27,8 @@
     "until": "2026-12-31",
     "emphasis": {"work": 1.5, "exercise": 1.5},
     "set_by": "chris",
-    "set_at": "2026-12-07T21:15:00.000-05:00",
-    "ended_at": "2026-12-20T18:00:00.000-05:00",
+    "set_at": "2026-12-08T02:15:00.000Z",
+    "ended_at": "2026-12-20T23:00:00.000Z",
     "end_reason": "the projects shipped early",
     "standing": "ended"
   },
@@ -38,8 +38,8 @@
     "until": "2026-12-14",
     "emphasis": {"exercise": 2},
     "set_by": "chris",
-    "set_at": "2026-12-01T07:00:00.000-05:00",
-    "ended_at": "2026-12-07T21:15:00.000-05:00",
+    "set_at": "2026-12-01T12:00:00.000Z",
+    "ended_at": "2026-12-08T02:15:00.000Z",
     "end_reason": "replaced",
     "standing": "ended"
   }

@@ -106,12 +106,5 @@ func emphasisLine(emphasis map[string]float64) string {
 // factorText is a factor as it was written, 1.5 rather than 1.500000.
 func factorText(factor float64) string { return strconv.FormatFloat(factor, 'g', -1, 64) }
 
-// instantDay is the day of an instant in the zone the service stamped it in,
-// which is the person's, or the text as sent where it is not one.
-func instantDay(text string) string {
-	at, ok := instant(text)
-	if !ok {
-		return text
-	}
-	return at.Format("02 Jan")
-}
+// instantDay is the day of an instant in the desk's zone, or the text as sent where it is not one.
+func instantDay(text string) string { return instantText(text, "02 Jan") }
