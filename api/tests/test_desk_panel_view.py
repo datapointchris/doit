@@ -129,8 +129,8 @@ def test_a_read_without_draw_saves_no_draw_and_bumps_no_offer_and_nothing_to_dra
     assert standing['draw_id'] == drawn['draw_id'] == store.newest_draw()['draw_id'], 'a read without draw shows the standing draw'
     assert store.offer_counts() == {'desk': {'read': 1, 'tasks': 1}}, 'and counts no offer'
 
-    paused = (RECORDED / 'pursuits.yml').read_text().replace('    weight: 40\n', '    weight: 40\n    paused: true\n')
-    paused = paused.replace('    weight: 30\n', '    weight: 30\n    paused: true\n')
+    paused = (RECORDED / 'pursuits.yml').read_text().replace('    cadence: 1d\n', '    cadence: 1d\n    paused: true\n')
+    paused = paused.replace('    weekly_minutes: 180\n', '    weekly_minutes: 180\n    paused: true\n')
     client.put('/api/v1/documents/pursuits', json={'text': paused}).raise_for_status()
     nothing = panel(client, draw='true', machine='desk')
     assert (nothing['suggestion'], nothing['suggestion_reason']) == (None, NOTHING_TO_DRAW)

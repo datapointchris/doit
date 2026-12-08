@@ -70,7 +70,7 @@ def test_a_weekly_goal_is_never_read_as_the_length_of_a_sitting():
 
 
 def test_the_journal_outranks_the_fallback_once_it_has_enough_samples():
-    register = {'a': {'weight': 5, 'weekly_minutes': 30}}
+    register = {'a': {'weekly_minutes': 30}}
     records = [done('a', 60), done('a', 90), done('a', 120)]
     measured = forecast.durations(register, records)['a']
     assert measured.source == 'measured'
@@ -80,18 +80,18 @@ def test_the_journal_outranks_the_fallback_once_it_has_enough_samples():
 
 def test_the_median_is_taken_rather_than_the_mean():
     # One evening that ran long is the shape of outlier a small journal holds.
-    register = {'a': {'weight': 5}}
+    register = {'a': {'cadence': '3d'}}
     records = [done('a', 20), done('a', 25), done('a', 600)]
     assert forecast.durations(register, records)['a'].minutes == 25.0
 
 
 def test_a_pursuit_declaring_nothing_falls_back_rather_than_costing_nothing():
-    assert forecast.durations({'a': {'weight': 5}}, [])['a'] == forecast.Duration(float(forecast.FALLBACK_MINUTES), 'default', 0)
+    assert forecast.durations({'a': {'cadence': '3d'}}, [])['a'] == forecast.Duration(float(forecast.FALLBACK_MINUTES), 'default', 0)
 
 
 @pytest.mark.parametrize('bad', [0, -10, None, True])
 def test_a_duration_that_is_not_a_positive_number_is_not_a_sample(bad):
-    register = {'a': {'weight': 5, 'weekly_minutes': 30}}
+    register = {'a': {'weekly_minutes': 30}}
     records = [done('a', bad), done('a', bad), done('a', bad)]
     assert forecast.durations(register, records)['a'].source == 'default'
 
@@ -312,12 +312,12 @@ def test_a_retired_pursuit_is_not_graded():
 
 
 def test_the_forecast_reads_the_budget_from_the_register():
-    document = parsed('forecast:\n  budget_minutes: 90\npursuits:\n  a:\n    weight: 5\n')
+    document = parsed('forecast:\n  budget_minutes: 90\npursuits:\n  a:\n    cadence: 3d\n')
     assert pursuits.settings_from_document(document, 'pursuits.yml') == {'budget_minutes': 90}
 
 
 @pytest.mark.parametrize('bad', ['0', '-1', 'true', 'lots'])
 def test_a_budget_that_is_not_a_positive_whole_number_is_refused(bad):
-    document = parsed(f'forecast:\n  budget_minutes: {bad}\npursuits:\n  a:\n    weight: 5\n')
+    document = parsed(f'forecast:\n  budget_minutes: {bad}\npursuits:\n  a:\n    cadence: 3d\n')
     with pytest.raises(pursuits.RegisterError, match='budget_minutes'):
         pursuits.settings_from_document(document, 'pursuits.yml')

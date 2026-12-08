@@ -306,7 +306,7 @@ def test_a_sources_yml_without_life_habits_says_so_rather_than_losing_the_habit_
 
 def test_a_group_that_could_not_be_read_is_said_once_in_the_due_list(frozen):
     """The fold lists it as unavailable too, and the screen would print the same failure in both lists."""
-    day = assembled(happened.Kept(state_error='pursuits.yml: weight must be a number'))
+    day = assembled(happened.Kept(state_error='pursuits.yml: delay_cost must be a number above 0'))
 
     assert 'pursuits' not in [lane.name for lane in day.done]
     assert [(lane.name, lane.available) for lane in day.due][:2] == [('upcoming', True), ('pursuits', False)]

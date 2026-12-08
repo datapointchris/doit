@@ -158,8 +158,8 @@ costs and however much else got logged that week.
 A delay cost is set by hand, 1 where none is declared, and `reason:` says why it is what it is. It
 must be above 0, because a pursuit wanted out of the order is paused. `doit pursuits list` and `doit
 next --explain` print it, and `doit pursuits drift --json` carries it. Nothing reads it to adjust
-anything. `weight:` is accepted and read by nothing, so a CLI that requires it keeps loading the
-register.
+anything. The register refuses `weight:`. Its refusal names `delay_cost` as the field that took its
+place.
 
 A pursuit declaring no pace is tracked. It asks for nothing, so it is never due, never offered, and
 takes no delay cost. Its logs and its app's evidence are read all the same, so `doit today` lists it as

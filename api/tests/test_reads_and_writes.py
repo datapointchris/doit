@@ -175,8 +175,8 @@ def test_open_pull_requests_come_from_one_search_per_installation_and_are_kept_f
 
 def test_a_logged_pursuit_counts_toward_its_standing_and_names_who_logged_it(store):
     client = client_for(store)
-    register = 'pursuits:\n  walk:\n    description: Walk\n    cadence: 1d\n    weight: 1\n'
-    register += '  run:\n    description: Run\n    weekly_minutes: 60\n    weight: 1\n'
+    register = 'pursuits:\n  walk:\n    description: Walk\n    cadence: 1d\n'
+    register += '  run:\n    description: Run\n    weekly_minutes: 60\n'
     client.put('/api/v1/documents/pursuits', json={'text': register})
 
     logged = client.post('/api/v1/journal/done', json={'pursuit': 'wa', 'note': 'around the block', 'machine': 'Desk.local'})
@@ -202,8 +202,8 @@ def test_the_standing_draw_retries_a_failed_resolve_and_drops_each_logged_pursui
     answer = [{'name': 'Trim Dingo Nails', 'id': 4}]
     tasks = stand_in('life', {'/tasks': lambda request: httpx2.Response(500, json={'message': 'down'}) if down[0] else answer})
     client = client_for(store, apps={'life': tasks})
-    register = 'pursuits:\n  chores:\n    weight: 5\n    cadence: 1d\n    resolve: {app: life, path: /tasks}\n    label: name\n    id: id\n'
-    register += '  walk:\n    weight: 1\n    cadence: 1d\n'
+    register = 'pursuits:\n  chores:\n    cadence: 1d\n    resolve: {app: life, path: /tasks}\n    label: name\n    id: id\n'
+    register += '  walk:\n    cadence: 1d\n'
     client.put('/api/v1/documents/pursuits', json={'text': register})
 
     first = client.get('/api/v1/next').json()
@@ -234,7 +234,7 @@ def test_a_log_check_resolves_again_past_a_draw_whose_read_failed(store):
         return httpx2.Response(500, json={'message': 'down'}) if down[0] else [{'name': 'Water the plants', 'id': 501}]
 
     client = client_for(store, apps={'life': stand_in('life', {'/tasks': tasks})})
-    register = 'pursuits:\n  chores:\n    weight: 25\n    cadence: 3d\n    resolve: {app: life, path: /tasks}\n'
+    register = 'pursuits:\n  chores:\n    cadence: 3d\n    resolve: {app: life, path: /tasks}\n'
     register += '    label: name\n    id: id\n    on_log: tick {id}\n'
     client.put('/api/v1/documents/pursuits', json={'text': register}).raise_for_status()
     client.get('/api/v1/next').raise_for_status()
@@ -260,14 +260,14 @@ def test_a_review_completion_taken_back_stays_in_history(store):
     assert all(row['valid_to'] for row in history)
 
 
-def test_a_reason_reaches_every_read_of_a_pursuit_and_a_tracked_one_has_no_weight_or_due_date(api):
+def test_a_reason_reaches_every_read_of_a_pursuit_and_a_tracked_one_has_no_delay_cost_or_due_date(api):
     reason = 'It keeps the [house] standing, per chores.md'
-    register = f'pursuits:\n  build:\n    description: Engineering\n  chores:\n    weight: 25\n    cadence: 3d\n    reason: {reason}\n'
+    register = f'pursuits:\n  build:\n    description: Engineering\n  chores:\n    cadence: 3d\n    reason: {reason}\n'
     api.put('/api/v1/documents/pursuits', json={'text': register}).raise_for_status()
 
     rows = {row['name']: row for row in api.get('/api/v1/pursuits').json()['rows']}
     assert (rows['chores']['reason'], rows['build']['reason']) == (reason, '')
-    assert (rows['build']['paced'], rows['build']['weight'], rows['build']['due']) == (False, '', '')
+    assert (rows['build']['paced'], rows['build']['delay_cost'], rows['build']['due']) == (False, '', '')
     drift = api.get('/api/v1/pursuits/drift').json()
     assert [row['reason'] for row in drift['printed_rows'] if row['pursuit'] == 'chores'] == [reason]
     assert [row['reason'] for row in api.get('/api/v1/pursuits/dormant').json()['dormant'] if row['pursuit'] == 'chores'] == [reason]
@@ -279,9 +279,9 @@ def test_an_offer_count_whose_pursuit_left_the_register_is_stranded_until_it_age
     """Counts are keyed by name, so a rename strands counts that drift, which walks the register, never shows again."""
     moments = [NOW]
     client = client_for(store, clock=lambda: moments[0])
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    weight: 1\n    cadence: 1d\n'})
+    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    cadence: 1d\n'})
     client.get('/api/v1/next', params={'machine': 'desk'})
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  run:\n    weight: 1\n    cadence: 1d\n'})
+    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  run:\n    cadence: 1d\n'})
 
     offers = client.get('/api/v1/pursuits/offers').json()
     assert (offers['counts'], offers['recent'], offers['stranded']) == ({'desk': {'walk': 1}}, {'desk': {'walk': 1}}, ['walk'])
@@ -294,7 +294,7 @@ def test_an_offer_count_whose_pursuit_left_the_register_is_stranded_until_it_age
 def test_drift_counts_only_the_offers_inside_its_window(store):
     moments = [NOW - dt.timedelta(days=30)]
     client = client_for(store, clock=lambda: moments[0])
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    weight: 1\n    cadence: 1d\n'})
+    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    cadence: 1d\n'})
     client.get('/api/v1/next', params={'machine': 'desk'})
     moments[0] = NOW - dt.timedelta(days=1)
     client.get('/api/v1/next', params={'machine': 'laptop'})
@@ -332,7 +332,7 @@ def test_only_happened_asks_for_closed_issues(store):
 def test_a_tracked_pursuit_cannot_be_passed_or_returned_to_and_a_paced_one_can(store):
     """A skip on a pursuit with no pace would read in drift as `passed 1` against a draw it never had."""
     client = client_for(store)
-    register = 'pursuits:\n  build:\n    description: Engineering\n  chores:\n    weight: 25\n    cadence: 3d\n'
+    register = 'pursuits:\n  build:\n    description: Engineering\n  chores:\n    cadence: 3d\n'
     client.put('/api/v1/documents/pursuits', json={'text': register}).raise_for_status()
 
     refused = [client.post(f'/api/v1/journal/{verb}', json={'pursuit': 'build'}).status_code for verb in ('skip', 'resume')]

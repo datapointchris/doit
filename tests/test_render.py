@@ -47,8 +47,7 @@ def test_a_span_rounds_rather_than_truncating():
 
 
 def test_a_span_below_its_smallest_unit_is_one_of_it_rather_than_none():
-    """A weight-implied interval goes sub-day at ordinary logging rates, and
-    `every 0d` reads as a schedule that asks for nothing."""
+    """A span under a day would print `every 0d`, which reads as a schedule that asks for nothing."""
     assert render.span_text(0.67) == '1d'
     assert render.span_text(0.04) == '1d'
 

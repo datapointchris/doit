@@ -52,11 +52,9 @@ type OfferRow struct {
 	Emphasis string `json:"emphasis"`
 	// Score is days overdue × delay cost × emphasis on an owed row, or "".
 	Score string `json:"score"`
-	// Weight is answered empty for a doit released before the score. Nothing here reads it.
-	Weight string `json:"weight,omitempty"`
-	Goal   string `json:"goal"`
-	Tally  string `json:"tally"`
-	Due    string `json:"due"`
+	Goal  string `json:"goal"`
+	Tally string `json:"tally"`
+	Due   string `json:"due"`
 	// Late is a pursuit past its due date by a day or more.
 	Late bool `json:"late"`
 	// Choices are what an offered pursuit could be, a line each.
@@ -82,9 +80,6 @@ type ExplainRow struct {
 	Goal      string `json:"goal"`
 	Last      string `json:"last"`
 	Due       string `json:"due"`
-	// Weight and Pick are answered for a doit released before the score. Nothing here reads them.
-	Weight string `json:"weight,omitempty"`
-	Pick   string `json:"pick,omitempty"`
 	// Reason is the register's reason for the pursuit, or "".
 	Reason string `json:"reason"`
 }

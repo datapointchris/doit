@@ -96,14 +96,9 @@ func TestFocusVerbsRoundTripThroughTheService(t *testing.T) {
 	var next struct {
 		Focus     *focusAnswer `json:"focus"`
 		OfferRows []struct {
-			Name     string  `json:"name"`
-			Emphasis string  `json:"emphasis"`
-			Score    *string `json:"score"`
-			Weight   *string `json:"weight"`
+			Name     string `json:"name"`
+			Emphasis string `json:"emphasis"`
 		} `json:"offer_rows"`
-		ExplainRows []struct {
-			Pick *string `json:"pick"`
-		} `json:"explain_rows"`
 	}
 	answered := read(&next, "next")
 	matches(t, schemas, "urn:doit:pursuit-state:v1", "next's state", answered.(map[string]any)["state"])
@@ -111,16 +106,8 @@ func TestFocusVerbsRoundTripThroughTheService(t *testing.T) {
 		t.Fatalf("doit next --json answered focus %+v, wanting %s", next.Focus, first.Focus.FocusID)
 	}
 	for _, row := range next.OfferRows {
-		if row.Score == nil || row.Weight == nil {
-			t.Errorf("next's row for %s carries no score or no weight, which a doit released before the score requires", row.Name)
-		}
 		if row.Name == "study-computer-science" && row.Emphasis != "2" {
 			t.Errorf("next's row for study-computer-science reads emphasis %q under a focus of 2", row.Emphasis)
-		}
-	}
-	for _, row := range next.ExplainRows {
-		if row.Pick == nil {
-			t.Error("an explain row carries no pick, which a doit released before the score requires")
 		}
 	}
 	if printed, stderr, exit := on.run(t, "next"); exit != 0 || !strings.Contains(printed, "study computer science first") {

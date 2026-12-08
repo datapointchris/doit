@@ -37,7 +37,7 @@ def test_an_app_that_saw_it_counts_as_done_with_nothing_typed():
     Nothing was logged by hand. The app answered, so the pursuit has a last-done.
     """
     yesterday = (NOW - dt.timedelta(days=1)).isoformat()
-    register = {'tasks': {'weight': 25, 'evidence': 'tasks', 'evidence_time': 'complete_date'}}
+    register = {'tasks': {'evidence': 'tasks', 'evidence_time': 'complete_date'}}
     seen = evidence.observed(refresh({}, register, App([{'complete_date': yesterday}])))
     assert 'tasks' in seen
     assert evidence.merged({}, seen)['tasks'] == seen['tasks']
@@ -88,7 +88,7 @@ def test_nested_rows_and_a_lone_object_both_read():
 def test_a_failed_read_keeps_the_previous_answer_and_its_days_and_says_why():
     """A logged-out app degrades that pursuit to its journal, not to a wrong zero."""
     rows = [{'at': (NOW - dt.timedelta(days=1)).isoformat()}, {'at': (NOW - dt.timedelta(days=4)).isoformat()}]
-    register = {'train': {'weight': 25, 'evidence': 'train', 'evidence_time': 'at'}}
+    register = {'train': {'evidence': 'train', 'evidence_time': 'at'}}
     payload = refresh({}, register, App(rows))
 
     refresh(payload, register, App('not logged in'), force=True)
@@ -99,7 +99,7 @@ def test_a_failed_read_keeps_the_previous_answer_and_its_days_and_says_why():
 
 
 def test_an_answer_is_asked_for_again_only_once_it_ages_out():
-    register = {'tasks': {'weight': 25, 'evidence': 'tasks', 'evidence_time': 'at'}}
+    register = {'tasks': {'evidence': 'tasks', 'evidence_time': 'at'}}
     payload = refresh({}, register, App([{'at': NOW.isoformat()}]))
 
     refresh(payload, register, App('should not run'), NOW + dt.timedelta(seconds=60))
@@ -144,10 +144,10 @@ def test_an_answer_cached_with_no_declaration_survives_a_failed_read():
 
 
 def test_dropping_evidence_from_a_pursuit_drops_its_answer():
-    """A weight edit must not leave an old app's verdict alive."""
-    payload = refresh({}, {'tasks': {'weight': 25, 'evidence': 'tasks', 'evidence_time': 'at'}}, App([{'at': NOW.isoformat()}]))
+    """An edit that removes evidence must not leave an old app's verdict alive."""
+    payload = refresh({}, {'tasks': {'evidence': 'tasks', 'evidence_time': 'at'}}, App([{'at': NOW.isoformat()}]))
 
-    refresh(payload, {'tasks': {'weight': 25}}, App('never asked'), force=True)
+    refresh(payload, {'tasks': {'cadence': '1d'}}, App('never asked'), force=True)
     assert evidence.observed(payload) == {}
 
 
@@ -163,7 +163,7 @@ def test_every_day_the_app_reported_survives_the_read():
         {'at': (NOW - dt.timedelta(days=3)).isoformat()},
         {'at': (NOW - dt.timedelta(days=11)).isoformat()},
     ]
-    payload = refresh({}, {'build': {'weight': 35, 'evidence': 'build', 'evidence_time': 'at'}}, App(rows))
+    payload = refresh({}, {'build': {'evidence': 'build', 'evidence_time': 'at'}}, App(rows))
 
     assert evidence.occurrences(payload)['build'] == [
         (NOW - dt.timedelta(days=11)).date(),

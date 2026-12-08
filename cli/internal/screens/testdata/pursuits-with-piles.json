@@ -3,7 +3,7 @@
   "list": {
     "pursuits": {"chores": {"description": "The maintenance list"}},
     "rows": [
-      {"name": "chores", "paced": true, "delay_cost": "1.5", "weight": "", "goal": "every 7d", "last": "9d ago", "due": "due today", "late": true, "standing": "", "reason": ""}
+      {"name": "chores", "paced": true, "delay_cost": "1.5", "goal": "every 7d", "last": "9d ago", "due": "due today", "late": true, "standing": "", "reason": ""}
     ],
     "pile_rows": [
       {"name": "clear-the-inbox", "delay_cost": "1.5", "goal": "394 waiting, limit 100", "due": "3w over", "late": true, "read": "read 4m ago", "error": "", "standing": "", "command": "claude /answer-waiting"},

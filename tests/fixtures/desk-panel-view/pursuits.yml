@@ -3,7 +3,6 @@
 pursuits:
   tasks:
     description: The top of the task list
-    weight: 40
     cadence: 1d
     resolve: {app: life, path: /tasks}
     label: name
@@ -13,5 +12,4 @@ pursuits:
 
   read:
     description: A book already on the shelf
-    weight: 30
     weekly_minutes: 180

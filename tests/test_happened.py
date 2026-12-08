@@ -249,7 +249,7 @@ def test_a_source_that_produced_no_group_is_still_counted_among_those_asked():
 
 
 def test_a_pursuits_register_that_will_not_load_costs_its_group_and_nothing_else():
-    groups = happened.fold(sources.Registry(), {}, happened.Kept(state_error='pursuits.yml: weight must be a number'), DAY, NOW)
+    groups = happened.fold(sources.Registry(), {}, happened.Kept(state_error='pursuits.yml: delay_cost must be a number above 0'), DAY, NOW)
 
     assert [(lane.name, lane.available) for lane in groups] == [('pursuits', False), ('review', True), ('practice', True)]
 

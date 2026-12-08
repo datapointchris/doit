@@ -222,7 +222,6 @@
       "delay_cost": "1.5",
       "emphasis": "2",
       "score": "15.0",
-      "weight": "",
       "goal": "every 1d",
       "tally": "1 of 7 in 7d",
       "due": "5d overdue",
@@ -238,7 +237,6 @@
       "delay_cost": "2",
       "emphasis": "",
       "score": "4.0",
-      "weight": "",
       "goal": "every 2d",
       "tally": "2 of 4 in 8d",
       "due": "2d overdue",
@@ -256,7 +254,6 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "0.0",
-      "weight": "",
       "goal": "1h 30m a week",
       "tally": "1h 5m of 2h 47m in 13d",
       "due": "due today",
@@ -272,7 +269,6 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 7d",
       "tally": "1 of 1 in 13d",
       "due": "due in 1d",
@@ -288,7 +284,6 @@
       "delay_cost": "3",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "2h a week",
       "tally": "2h 15m of 3h 43m in 13d",
       "due": "due in 2d",
@@ -304,7 +299,6 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 3d",
       "tally": "3 of 3 in 9d",
       "due": "due in 3d",
@@ -318,7 +312,6 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 1d",
       "tally": "7 of 7 in 7d",
       "due": "due in 4d",
@@ -332,7 +325,6 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 5d",
       "tally": "1 of 2 in 11d",
       "due": "skipped",
@@ -349,11 +341,9 @@
       "delay_cost": "1.5",
       "emphasis": "2",
       "score": "15.0",
-      "weight": "",
       "goal": "every 1d",
       "last": "today",
       "due": "5d overdue",
-      "pick": "owed",
       "reason": ""
     },
     {
@@ -363,11 +353,9 @@
       "delay_cost": "2",
       "emphasis": "",
       "score": "4.0",
-      "weight": "",
       "goal": "every 2d",
       "last": "4d ago",
       "due": "2d overdue",
-      "pick": "owed",
       "reason": ""
     },
     {
@@ -377,11 +365,9 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "0.0",
-      "weight": "",
       "goal": "1h 30m a week",
       "last": "2d ago",
       "due": "due today",
-      "pick": "owed",
       "reason": ""
     },
     {
@@ -391,11 +377,9 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 5d",
       "last": "3d ago",
       "due": "due today",
-      "pick": "",
       "reason": ""
     },
     {
@@ -405,11 +389,9 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 7d",
       "last": "3d ago",
       "due": "due in 1d",
-      "pick": "",
       "reason": ""
     },
     {
@@ -419,11 +401,9 @@
       "delay_cost": "3",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "2h a week",
       "last": "1d ago",
       "due": "due in 2d",
-      "pick": "",
       "reason": "Lessons resume in the spring"
     },
     {
@@ -433,11 +413,9 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 3d",
       "last": "1d ago",
       "due": "due in 3d",
-      "pick": "",
       "reason": "The beds dry out after three days of sun, and the seedlings go first"
     },
     {
@@ -447,11 +425,9 @@
       "delay_cost": "",
       "emphasis": "",
       "score": "",
-      "weight": "",
       "goal": "every 1d",
       "last": "today",
       "due": "due in 4d",
-      "pick": "",
       "reason": ""
     }
   ],
@@ -474,18 +450,16 @@
   "pursuits": {
     "garden": {
       "description": "Weed and water the raised beds",
-      "weight": 2.5,
       "cadence": "3d",
       "reason": "The beds dry out after three days of sun, and the seedlings go first"
     },
     "sketch": {
       "description": "Draw something from life",
-      "weight": 10,
       "weekly_minutes": 90
     },
     "errands": {
       "description": "Clear the errand list",
-      "weight": 4,
+      "delay_cost": 2,
       "cadence": "2d",
       "resolve": {
         "app": "life",
@@ -499,7 +473,7 @@
     },
     "novel": {
       "description": "Read the novel on the nightstand",
-      "weight": 6,
+      "delay_cost": 1.5,
       "cadence": "1d",
       "resolve": {
         "app": "life",
@@ -509,7 +483,6 @@
     },
     "letters": {
       "description": "Answer one letter",
-      "weight": 3,
       "cadence": "7d",
       "resolve": {
         "app": "life",
@@ -519,23 +492,20 @@
     },
     "stretch": {
       "description": "Ten minutes of stretching",
-      "weight": 1,
       "cadence": "1d"
     },
     "piano": {
       "description": "Practise scales and one piece",
-      "weight": 8,
+      "delay_cost": 3,
       "weekly_minutes": 120,
       "reason": "Lessons resume in the spring"
     },
     "bike": {
       "description": "Ride the long loop",
-      "weight": 0.5,
       "cadence": "5d"
     },
     "pottery": {
       "description": "Throw a bowl at the studio",
-      "weight": 5,
       "cadence": "14d",
       "paused": true
     }

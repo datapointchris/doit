@@ -115,7 +115,6 @@ DRIFT_SINCE = '90d'
 KNOWN_FIELDS = {
     'description',
     'delay_cost',
-    'weight',
     'reason',
     'cadence',
     'until',
@@ -186,7 +185,6 @@ TEMPLATE = """\
 #   delay_cost   optional; what falling behind on this costs against the rest,
 #                a number above 0, and 1 where it is left out. A pursuit you
 #                want out of the order is paused rather than costed at 0
-#   weight       accepted for older releases and read by nothing; use delay_cost
 #   reason       optional; why it costs what it does. `doit pursuits list`,
 #                `drift`, `dormant` and `doit next --explain` print it, and
 #                nothing reads it to adjust anything
@@ -390,10 +388,6 @@ def pursuits_from_document(document: dict, where: object) -> dict:
     cost of 0 would drop a pursuit from the order with nobody told, a misspelled
     field would be ignored, and either way the tool would confidently offer the
     wrong things for months. The register has to be right or refuse to run.
-
-    `weight` is accepted and read by nothing, so a register that declares it
-    loads. It must be a number where it is written, because an older CLI on a
-    desk still reads it.
     """
     pursuits = document.get('pursuits') or {}
     if not isinstance(pursuits, dict):
@@ -402,6 +396,11 @@ def pursuits_from_document(document: dict, where: object) -> dict:
     for name, config in pursuits.items():
         if not isinstance(config, dict):
             raise RegisterError(f'{name}: must be a mapping of settings, not {type(config).__name__}')
+        if 'weight' in config:
+            raise RegisterError(
+                f'{name}: weight is replaced by delay_cost, what falling behind on this costs against the rest. '
+                'It is a number above 0, and 1 where it is left out'
+            )
         unknown = set(config) - KNOWN_FIELDS
         if unknown:
             # The accepted set is named because this is the one error a register
@@ -417,17 +416,13 @@ def pursuits_from_document(document: dict, where: object) -> dict:
         minutes = config.get('weekly_minutes')
         if cadence is not None and minutes is not None:
             raise RegisterError(f'{name}: declare cadence or weekly_minutes, not both — a pace is one or the other')
-        for ordering in ('delay_cost', 'weight'):
-            if not paced(config) and config.get(ordering) is not None:
-                # A forgotten pace leaves exactly this shape. Read as tracked, the
-                # pursuit would leave the order and nothing would say so.
-                raise RegisterError(
-                    f'{name}: with no pace this is tracked and never offered, so it takes no {ordering}. '
-                    f'Add a pace (cadence: 3d or weekly_minutes: 120), or remove the {ordering}'
-                )
-        weight = config.get('weight')
-        if weight is not None and (not isinstance(weight, int | float) or isinstance(weight, bool) or weight < 0):
-            raise RegisterError(f'{name}: weight must be a non-negative number')
+        if not paced(config) and config.get('delay_cost') is not None:
+            # A forgotten pace leaves exactly this shape. Read as tracked, the
+            # pursuit would leave the order and nothing would say so.
+            raise RegisterError(
+                f'{name}: with no pace this is tracked and never offered, so it takes no delay_cost. '
+                'Add a pace (cadence: 3d or weekly_minutes: 120), or remove the delay_cost'
+            )
         cost = config.get('delay_cost')
         if cost is not None and (not isinstance(cost, int | float) or isinstance(cost, bool) or not math.isfinite(cost) or cost <= 0):
             raise RegisterError(f'{name}: delay_cost must be a number above 0; a pursuit wanted out of the order is paused')
@@ -1563,10 +1558,6 @@ def list_rows(state: dict, register: dict) -> list[dict]:
     ``state`` is what :func:`standing_from` rebuilt from the answered payload, so
     a row's due date agrees with the state beside it. A tracked pursuit has no
     delay cost and no due date. `standing` is why a pursuit sits out of the order.
-
-    `weight` reads empty, as it reads for a tracked pursuit. A CLI released
-    before `delay_cost` requires the key, and then draws a blank column rather
-    than a number it would label a weight.
     """
     rows = []
     for name, config in by_delay_cost(register):
@@ -1583,7 +1574,6 @@ def list_rows(state: dict, register: dict) -> list[dict]:
                 'name': name,
                 'paced': paced(config),
                 'delay_cost': f'{delay_cost(config):g}' if paced(config) else '',
-                'weight': '',
                 'goal': goal_text(config),
                 'last': format_elapsed(state['days_since'].get(name)),
                 'due': format_due(days) if paced(config) else '',
@@ -2057,7 +2047,6 @@ def unoffered(name: str, state: dict) -> Offer:
 def offer_row(row: Offer, offered: bool) -> dict:
     """One row of the `offer_rows` field, each cell the text `doit next` prints.
 
-    `weight` reads empty, for a CLI released before `delay_cost`, which requires the key.
     A pile's row alone carries `kind` and `command`.
     """
     pile = {'kind': row.kind, 'command': row.command or None} if row.kind else {}
@@ -2067,7 +2056,6 @@ def offer_row(row: Offer, offered: bool) -> dict:
         'delay_cost': row.delay_cost,
         'emphasis': row.emphasis,
         'score': row.score,
-        'weight': '',
         'goal': row.goal,
         'tally': row.tally,
         'due': row.due,
@@ -2094,14 +2082,8 @@ def offer_rows(state: dict, selection: dict) -> list[dict]:
 
 
 def explain_rows(state: dict, selection: dict) -> list[dict]:
-    """Every row `doit next --explain` prints, owed first by score, with the reason the register gives each.
-
-    `weight` reads empty and `pick` reads `owed` or nothing, for a CLI released
-    before the score, which requires both keys. Nothing is drawn by chance, so
-    no row has odds to give.
-    """
+    """Every row `doit next --explain` prints, owed first by score, with the reason the register gives each."""
     passed = set(state['suppressed'])
-    pins = set(selection.get('pinned') or [])
     piles = piles_of(state)
 
     def described(name: str) -> dict:
@@ -2124,8 +2106,6 @@ def explain_rows(state: dict, selection: dict) -> list[dict]:
             'delay_cost': factor_text(state['delay_costs'].get(name)),
             'emphasis': factor_text(state['emphasis'].get(name)),
             'score': score_text(state, name),
-            'weight': '',
-            'pick': 'owed' if name in pins else '',
             **described(name),
         }
         for name in offered_order(state, ordered_rows(state))

@@ -139,13 +139,6 @@ def test_a_delay_cost_that_is_not_above_zero_is_refused(tmp_path, value):
         load(path)
 
 
-def test_a_boolean_weight_is_refused(tmp_path):
-    # bool is an int in Python, so `weight: true` would otherwise pass as 1.
-    path = write_register(tmp_path, 'pursuits:\n  a:\n    weight: true\n')
-    with pytest.raises(pursuits.RegisterError, match='weight'):
-        load(path)
-
-
 def test_a_nonsense_cadence_is_refused(tmp_path):
     path = write_register(tmp_path, 'pursuits:\n  a:\n    cadence: soon\n')
     with pytest.raises(pursuits.RegisterError, match='cadence'):
@@ -179,12 +172,11 @@ def test_a_cadence_that_is_not_whole_days_is_refused(tmp_path, token):
         load(path)
 
 
-@pytest.mark.parametrize('field', ['delay_cost', 'weight'])
-def test_an_ordering_field_with_no_pace_is_refused(tmp_path, field):
+def test_a_delay_cost_with_no_pace_is_refused(tmp_path):
     # A forgotten pace leaves exactly this shape. Read as tracked, the pursuit
     # would leave the order with nobody told.
-    path = write_register(tmp_path, f'pursuits:\n  a:\n    {field}: 5\n')
-    with pytest.raises(pursuits.RegisterError, match=f'takes no {field}'):
+    path = write_register(tmp_path, 'pursuits:\n  a:\n    delay_cost: 5\n')
+    with pytest.raises(pursuits.RegisterError, match='takes no delay_cost'):
         load(path)
 
 

@@ -72,7 +72,8 @@ FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'forecast_s
 
 # A pursuit's settings are the mapping the pursuits document declares, held as JSON so a
 # pursuit reads back exactly as it was written. The facts a question about the
-# pursuits over time asks of are columns derived from it.
+# pursuits over time asks of are columns derived from it. The first migration
+# builds from this text, so it keeps `weight`, which a later migration drops.
 PURSUIT_COLUMNS = """
     settings TEXT NOT NULL CHECK (json_valid(settings)),
     description TEXT GENERATED ALWAYS AS (json_extract(settings, '$.description')) VIRTUAL,
@@ -321,6 +322,13 @@ CREATE INDEX focuses_by_set_at ON focuses (set_at);
 # Each pile the pursuits document declares, kept in history once an edit replaces it.
 PILES_SCHEMA = versioned_schema('piles')
 
+# The pursuits document refuses `weight`, and `delay_cost` orders the rows, so
+# the column derived from it goes. A past row's settings still hold the value.
+WEIGHT_DROPPED_SCHEMA = """
+ALTER TABLE pursuits DROP COLUMN weight;
+ALTER TABLE pursuits_history DROP COLUMN weight;
+"""
+
 # Applied in order, each once. `PRAGMA user_version` holds how many have run. A
 # change to the schema is appended here, never made to an entry a database has run.
 MIGRATIONS = (
@@ -331,6 +339,7 @@ MIGRATIONS = (
     DESK_NUDGE_ANSWER_HISTORY_SCHEMA,
     DELAY_COST_AND_FOCUSES_SCHEMA,
     PILES_SCHEMA,
+    WEIGHT_DROPPED_SCHEMA,
 )
 
 
