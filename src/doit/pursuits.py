@@ -265,7 +265,7 @@ TEMPLATE = """\
 # `doit pursuits skip` and `resume` take a pile, and every other pursuit verb
 # refuses one.
 #
-#   adapter      the read the service makes: fleet-inbox or ingestion-review
+#   adapter      the read the service makes; the register refuses an unknown one and names those it reads
 #   limit        how many rows may wait before the pile is owed, 0 or more
 #   delay_cost   optional, as a pursuit's, 1 where it is left out
 #   command      optional; what to run to work the pile down, shown on its row
@@ -1137,6 +1137,15 @@ def piles_of(state: dict) -> dict:
 def ordered_rows(state: dict) -> list[str]:
     """Every name the order places: the active pursuits, then the piles."""
     return [*state['active'], *piles_of(state)]
+
+
+# The verbs that take a pile's name as they take a pursuit's. A pile's depth is read live, so no other verb moves it.
+VERBS_NAMING_PILES = frozenset({'skip', 'resume', 'focus'})
+
+
+def rows_named_by(verb: str, pursuits: dict, piles: dict) -> dict:
+    """The register's rows that `verb` takes by name: every pursuit, and every pile where the verb takes one."""
+    return {**pursuits, **piles} if verb in VERBS_NAMING_PILES else pursuits
 
 
 def owes(state: dict, name: str) -> bool:

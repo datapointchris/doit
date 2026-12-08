@@ -103,6 +103,18 @@ def figures(pursuit: dict | None) -> dict:
     return {'need': found.get('need'), 'done': found.get('done'), 'behind': found.get('behind')}
 
 
+def shown_draw(selection: dict | None, piles: dict, shows_piles: bool) -> dict | None:
+    """The draw as a watch sees it: without the piles where the watch did not ask for them.
+
+    A watch released before piles completes any kind it does not know as a
+    review entry. Suggested a pile, it fails each pick, so it is suggested the
+    first pursuit instead.
+    """
+    if selection is None or shows_piles:
+        return selection
+    return {**selection, 'offered': [name for name in selection.get('offered') or [] if name not in piles]}
+
+
 def pile_suggestion(selection: dict, name: str, entry: dict, now: dt.datetime) -> dict:
     """A pile drawn first: its row's text, and its command, which a pick on it shows to run."""
     return {

@@ -69,6 +69,8 @@ func (c *Client) Log(ctx context.Context, body map[string]any) (Logged, error) {
 type Skipped struct {
 	Days  int    `json:"days"`
 	Until string `json:"until"`
+	// Kind is `pile` where the skip passed a pile, whose rows keep waiting through it.
+	Kind  string `json:"kind,omitempty"`
 	Entry struct {
 		Pursuit string `json:"pursuit"`
 	} `json:"entry"`

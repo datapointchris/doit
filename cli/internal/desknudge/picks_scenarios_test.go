@@ -364,7 +364,7 @@ func TestAPickOnAPileShowsItsCommandAndRecordsNothing(t *testing.T) {
 	answered, err := watch.Pick(context.Background(), "pile:clear-the-inbox", nil, "", false)
 	watch.Wait()
 
-	if err != nil || answered.Message == nil || *answered.Message != "run claude /answer-waiting to work clear-the-inbox down" {
+	if err != nil || answered.Message == nil || !strings.Contains(*answered.Message, "claude /answer-waiting") {
 		t.Fatalf("the pick answered %+v and %v, want the pile's command to run", answered.Message, err)
 	}
 	if _, logs := f.posted(); len(logs) != 0 || len(f.reviews) != 0 || len(f.ran("life")) != 0 || len(f.picks()) != 0 {

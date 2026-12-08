@@ -409,9 +409,18 @@ def create_app(*, settings: Settings, store: Store, views: Views, verifier, fore
                 )
             ),
         ] = False,
+        piles: Annotated[
+            bool,
+            Query(
+                description=(
+                    'Suggest a pile where the draw puts one first. '
+                    'Without it the first pursuit is suggested, as a watch released before piles reads the view.'
+                )
+            ),
+        ] = False,
     ) -> dict:
         """The desk nudge panel's parts, each computed by doit's rules, as `schemas/desk-panel-view.schema.json` describes."""
-        return views.desk_panel_view(machine, draw)
+        return views.desk_panel_view(machine, draw, piles)
 
     @api.get('/dashboard')
     def dashboard(caller: Person, lane: Annotated[list[str] | None, Query(description='Only these lanes.')] = None) -> dict:

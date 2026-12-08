@@ -2,8 +2,7 @@
 
 A pile is declared beside the pursuits, in the register's `piles:` block, and
 joins `doit next` as a row. It has no pace and no balance. Its depth is read
-live from the app that holds the rows, so nothing is logged against it, and a
-skip is the one verb that takes it.
+live from the app that holds the rows, so nothing is logged against it.
 
 A row counts while the person can see it waiting, and nothing else counts. Each
 reading keeps when each waiting row began to wait. A row already answered is

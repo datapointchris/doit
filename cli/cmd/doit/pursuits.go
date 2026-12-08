@@ -457,8 +457,12 @@ func newPursuitsSkipCommand() *cobra.Command {
 			}
 			palette := gotermstyle.PaletteFor(os.Stdout)
 			matched := terminalcontrol.Strip(passed.Entry.Pursuit)
-			_, _ = fmt.Fprintf(out, "%s %s — out of the draw for %dd, until %s. Owes nothing meanwhile.\n",
-				palette.Paint(gotermstyle.CodeYellow, "Passed"), matched, passed.Days, until)
+			meanwhile := "Owes nothing meanwhile."
+			if passed.Kind == "pile" {
+				meanwhile = "Its rows keep waiting."
+			}
+			_, _ = fmt.Fprintf(out, "%s %s — out of the draw for %dd, until %s. %s\n",
+				palette.Paint(gotermstyle.CodeYellow, "Passed"), matched, passed.Days, until, meanwhile)
 			_, _ = fmt.Fprintf(out, "  Back sooner:  %s\n", palette.Paint(gotermstyle.CodeCyan, "doit pursuits resume "+matched))
 			return nil
 		},

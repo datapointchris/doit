@@ -235,7 +235,7 @@ class Views:
             raise BadRequest('statement is required: where attention should go, in your words')
         try:
             until = focus.checked_until(str(body.get('until') or ''), today)
-            emphasis = focus.checked_emphasis(body.get('emphasis') or {}, {*config.pursuits, *config.piles})
+            emphasis = focus.checked_emphasis(body.get('emphasis') or {}, pursuits.rows_named_by('focus', config.pursuits, config.piles))
         except ValueError as error:
             raise BadRequest(str(error)) from error
         at = stamp(now)
@@ -302,11 +302,12 @@ class Views:
             raise NotFound(pursuits.unmatched(needle, matches))
         return matches[0]
 
-    def pursuit_named(self, needle: str, config: documents.Config, verb: str) -> str:
-        """The one pursuit ``needle`` names, refused where it names a pile, whose depth no ``verb`` can move."""
-        if not pursuits.pursuit_matches(needle, config.pursuits) and len(piles := pursuits.pursuit_matches(needle, config.piles)) == 1:
+    def row_named(self, needle: str, config: documents.Config, verb: str) -> str:
+        """The one row ``needle`` names among those ``verb`` takes, refused where it names a pile that ``verb`` cannot move."""
+        taken = pursuits.rows_named_by(verb, config.pursuits, config.piles)
+        if not pursuits.pursuit_matches(needle, taken) and len(piles := pursuits.pursuit_matches(needle, config.piles)) == 1:
             raise Conflict(f'{piles[0]} {pile_rules.READ_LIVE}, so there is nothing to {verb}')
-        return self.matched(needle, config.pursuits)
+        return self.matched(needle, taken)
 
     def standing_draw(self, now: dt.datetime) -> dict | None:
         """The draw from the last few minutes, or None once it has aged out or nothing is left of it."""
@@ -322,7 +323,7 @@ class Views:
         """`doit next --json`: what to do now, the state behind the draw, each row the screen prints, and today's events above it."""
         config, now = self.registered(), self.now()
         state = self.state(config, now)
-        if not state['active'] and not state['piles']:
+        if not pursuits.ordered_rows(state):
             raise Conflict(NOTHING_TO_DRAW)
         selection = self.drawn(config, state, now, machine, reroll)
         context, context_error = self.context(now)
@@ -402,7 +403,7 @@ class Views:
     def log(self, body: dict, recorded_by: str) -> dict:
         """Record having done a pursuit, as `doit pursuits log` records it, and say when it next comes due."""
         config, now = self.registered(), self.now()
-        name = self.pursuit_named(str(body['pursuit']), config, 'log')
+        name = self.row_named(str(body['pursuit']), config, 'log')
         minutes = body.get('duration_minutes')
         refusal = pursuits.minutes_refusal(name, config.pursuits[name], minutes)
         occurred = occurred_at(body, now)
@@ -452,7 +453,7 @@ class Views:
     def skip(self, body: dict, recorded_by: str) -> dict:
         """Pass on a pursuit or a pile for a span, as `doit pursuits skip` does."""
         config, now = self.registered(), self.now()
-        name = self.matched(str(body['pursuit']), {**config.pursuits, **config.piles})
+        name = self.row_named(str(body['pursuit']), config, 'skip')
         state = self.state(config, now)
         if refusal := pursuits.outside_draw(state, name):
             raise Conflict(f'{refusal}, so there is nothing to pass')
@@ -468,13 +469,15 @@ class Views:
         )
         self.store.append([entry], recorded_by, now)
         self.retire_draw(now)
-        return {'entry': entry, 'days': days, 'until': expires.isoformat()}
+        # A pile's skip says so, because its rows keep waiting through it.
+        kind = {'kind': pile_rules.KIND} if name in config.piles else {}
+        return {'entry': entry, 'days': days, 'until': expires.isoformat(), **kind}
 
     def resume(self, body: dict, recorded_by: str) -> dict:
         """End a standing skip now, for one pursuit or pile, or every skipped one."""
         config, now = self.registered(), self.now()
         state = self.state(config, now)
-        name = self.matched(str(body['pursuit']), {**config.pursuits, **config.piles}) if body.get('pursuit') else None
+        name = self.row_named(str(body['pursuit']), config, 'resume') if body.get('pursuit') else None
         if name and (refusal := pursuits.outside_draw(state, name)):
             raise Conflict(f'{refusal}, so there is nothing to return it to')
         chosen = pursuits.resumed(state, name)
@@ -491,7 +494,7 @@ class Views:
         """Start balances again from now: the pursuits named, or every one when none is."""
         config, now = self.registered(), self.now()
         named = body.get('pursuits')
-        chosen = sorted(config.pursuits) if not named else [self.pursuit_named(str(name), config, 'reset') for name in named]
+        chosen = sorted(config.pursuits) if not named else [self.row_named(str(name), config, 'reset') for name in named]
         entries = pursuits.reset_records(chosen, self.state(config, now), now, **self.author(body, recorded_by))
         self.store.append(entries, recorded_by, now)
         self.retire_draw(now)
@@ -725,23 +728,26 @@ class Views:
             'problems': config.registry.problems,
         }
 
-    def desk_panel_view(self, machine: str | None, draw: bool) -> dict:
+    def desk_panel_view(self, machine: str | None, draw: bool, shows_piles: bool = False) -> dict:
         """The desk panel view, which `schemas/desk-panel-view.schema.json` describes.
 
         With `draw` it draws as `/next` does, so a draw that aged out is replaced,
         saved and counted as offered to `machine`. Without it, it reads the
-        standing draw, and saves no draw and counts no offer.
+        standing draw, and saves no draw and counts no offer. A pile is
+        suggested only where `shows_piles` asks for one.
         """
         config, now = self.config(), self.now()
         day, results, kept = self.day(config, now)
+        piles = (kept.state or {}).get('piles') or {}
         selection, reason = self.panel_draw(config, kept.state, now, machine, draw)
+        selection = desk_panel.shown_draw(selection, piles, shows_piles)
         suggested = ((selection or {}).get('offered') or [])[:1]
         items = self.choices(list(dict.fromkeys([*desk_panel.item_pursuits(day, config.pursuits), *suggested])), config, selection)
         life_source = next((source.id for source in config.registry.sources.values() if source.adapter == 'life'), None)
         return desk_panel.view(
             now=now,
             register=config.pursuits,
-            piles=(kept.state or {}).get('piles') or {},
+            piles=piles,
             usual=pursuits.usual_minutes(config.pursuits, kept.state['records']) if kept.state else {},
             day=day,
             selection=selection,
@@ -758,7 +764,7 @@ class Views:
         if not config.pursuits or state is None:
             return None, NO_PURSUITS
         if draw:
-            if not state['active'] and not state['piles']:
+            if not pursuits.ordered_rows(state):
                 return None, NOTHING_TO_DRAW
             return self.drawn(config, state, now, machine, reroll=False), None
         standing = self.standing_draw(now)

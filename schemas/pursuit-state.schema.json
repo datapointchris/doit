@@ -20,7 +20,7 @@
           "null"
         ]
       },
-      "description": "Days since each pursuit came due, negative before it does, or null where it has no due date. A pile's is its rows over its limit in days of arrivals, negative under it, and null where no read reached it or no row arrived in 28 days."
+      "description": "Days since each pursuit came due, negative before it does, or null where it has no due date. A pile's is how far over its limit it is, in days of arrivals, while it is over. While it is under, it is its rows of room, negated. It is null where no read reached the pile, or where it is over its limit and no waiting row arrived in 28 days."
     },
     "delay_costs": {
       "type": "object",
@@ -73,11 +73,7 @@
         "properties": {
           "adapter": {
             "type": "string",
-            "enum": [
-              "fleet-inbox",
-              "ingestion-review"
-            ],
-            "description": "The service read that counts its rows."
+            "description": "The service read that counts its rows, one of those the register accepts."
           },
           "limit": {
             "type": "integer",
@@ -115,7 +111,7 @@
               "number",
               "null"
             ],
-            "description": "Rows over the limit divided by arrivals a day, to two places."
+            "description": "Rows over the limit divided by arrivals a day, to two places. Under the limit, the rows of room, negated."
           },
           "owed": {
             "type": "boolean",

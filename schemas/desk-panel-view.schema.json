@@ -8,7 +8,7 @@
   "required": ["schema_version", "generated_at", "suggestion", "suggestion_reason", "answers", "totals", "pursuits", "habits", "lanes", "problems"],
   "definitions": {
     "nullable_number": {"type": ["number", "null"]},
-    "completion_kind": {"enum": ["pursuit", "habit", "review", "practice", "pile"], "description": "Which owner completes a row: a pursuit, a habit, or the entry of a review register. A pile completes nothing, because its depth is read live, so a pick on one shows its command. doit's CompletionKind holds the same set, and the desk nudge's records and panel refer here."},
+    "completion_kind": {"enum": ["pursuit", "habit", "review", "practice", "pile"], "description": "Which owner completes a row: a pursuit, a habit, or the entry of a review register. A pile completes nothing, because its depth is read live, so a pick on one shows its command. Only a view asked for with piles=true suggests a pile. doit's CompletionKind holds the same set, and the desk nudge's records and panel refer here."},
     "key": {
       "type": ["string", "null"],
       "description": "What a pick names, such as `pursuit:tasks:532`, `habit:7` or `review:prune-images`. Null on an entry that completes nothing."
@@ -100,7 +100,7 @@
     "schema_version": {"const": 1},
     "generated_at": {"type": "string", "format": "date-time", "description": "When the service computed it, with the service's offset."},
     "suggestion": {
-      "description": "The draw's first row, a pursuit or a pile, as `doit next` offers it. Null where nothing was drawn, and `suggestion_reason` says why.",
+      "description": "The draw's first row, a pursuit or a pile, as `doit next` offers it. Without piles=true it is the draw's first pursuit. Null where nothing was drawn, and `suggestion_reason` says why.",
       "oneOf": [
         {"type": "null"},
         {

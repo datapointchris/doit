@@ -154,7 +154,7 @@ def test_a_pile_drawn_first_is_suggested_with_its_command_and_is_neither_counted
     client = client_for(store, {'life': life(), 'fleet': stand_in('fleet', {'/inbox/status-counts': lambda request: counts})})
     client.put('/api/v1/documents/pursuits', json={'text': (RECORDED / 'pursuits.yml').read_text() + INBOX_PILE}).raise_for_status()
 
-    suggestion = panel(client, draw='true', machine='desk')['suggestion']
+    suggestion = panel(client, draw='true', machine='desk', piles='true')['suggestion']
 
     drawn = store.newest_draw()
     assert drawn['offered'][0] == 'clear-the-inbox'
@@ -168,3 +168,5 @@ def test_a_pile_drawn_first_is_suggested_with_its_command_and_is_neither_counted
     assert 'clear-the-inbox' not in drawn['resolved']
     assert 'clear-the-inbox' not in store.offer_counts()['desk']
     assert set(drawn['offered'][1:]) <= set(store.offer_counts()['desk']), 'every pursuit drawn beside it counts its offer'
+    # A watch released before piles asks without the flag, and is suggested the first pursuit it can complete.
+    assert panel(client, machine='desk')['suggestion']['pursuit'] == drawn['offered'][1]

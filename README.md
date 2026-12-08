@@ -207,8 +207,8 @@ Over its limit with no arrival in 28 days, a pile stays owed and unpriced. It fo
 rows with a blank score. Until a read reaches it, a pile stays owed after the scored rows, and its
 row shows the read's refusal in red.
 
-The service reads each pile beside the evidence, at most every half hour. When a read fails, the
-pile keeps its newest reading. Its row then names the failure and the reading's age.
+The service reads each pile when it refreshes the pursuits' evidence. When a read fails, the pile
+keeps its newest reading. Its row then names the failure and the reading's age.
 
 Nothing logs a pile, because its depth is read live. Its row falls as rows leave the app.
 `doit pursuits skip` and `resume` take a pile, and `log` and `reset` refuse one. Picking a pile in
