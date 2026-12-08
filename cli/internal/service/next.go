@@ -38,7 +38,7 @@ type OfferRow struct {
 	Emphasis string `json:"emphasis"`
 	// Score is days overdue × delay cost × emphasis on an owed row, or "".
 	Score string `json:"score"`
-	// Weight carries the delay cost for a doit released before it. Nothing here reads it.
+	// Weight is answered empty for a doit released before the score. Nothing here reads it.
 	Weight string `json:"weight,omitempty"`
 	Goal   string `json:"goal"`
 	Tally  string `json:"tally"`

@@ -20,7 +20,7 @@ type PursuitRow struct {
 	Paced bool `json:"paced"`
 	// DelayCost is the pursuit's declared delay cost, 1 where it declares none, or "" where it is tracked.
 	DelayCost string `json:"delay_cost"`
-	// Weight carries the delay cost for a doit released before it. Nothing here reads it.
+	// Weight is answered empty for a doit released before the delay cost. Nothing here reads it.
 	Weight string `json:"weight,omitempty"`
 	Goal   string `json:"goal"`
 	Last   string `json:"last"`

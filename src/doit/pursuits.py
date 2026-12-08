@@ -1259,7 +1259,9 @@ def list_rows(state: dict, register: dict) -> list[dict]:
     a row's due date agrees with the state beside it. A tracked pursuit has no
     delay cost and no due date. `standing` is why a pursuit sits out of the order.
 
-    `weight` carries the delay cost, for a CLI released before `delay_cost`.
+    `weight` reads empty, as it reads for a tracked pursuit. A CLI released
+    before `delay_cost` requires the key, and then draws a blank column rather
+    than a number it would label a weight.
     """
     rows = []
     for name, config in by_delay_cost(register):
@@ -1276,7 +1278,7 @@ def list_rows(state: dict, register: dict) -> list[dict]:
                 'name': name,
                 'paced': paced(config),
                 'delay_cost': f'{delay_cost(config):g}' if paced(config) else '',
-                'weight': f'{delay_cost(config):g}' if paced(config) else '',
+                'weight': '',
                 'goal': goal_text(config),
                 'last': format_elapsed(state['days_since'].get(name)),
                 'due': format_due(days) if paced(config) else '',
@@ -1695,7 +1697,7 @@ def unoffered(name: str, state: dict) -> Offer:
 def offer_row(row: Offer, offered: bool) -> dict:
     """One row of the `offer_rows` field, each cell the text `doit next` prints.
 
-    `weight` carries the delay cost, for a CLI released before `delay_cost`.
+    `weight` reads empty, for a CLI released before `delay_cost`, which requires the key.
     """
     return {
         'name': row.name,
@@ -1703,7 +1705,7 @@ def offer_row(row: Offer, offered: bool) -> dict:
         'delay_cost': row.delay_cost,
         'emphasis': row.emphasis,
         'score': row.score,
-        'weight': row.delay_cost or '1',
+        'weight': '',
         'goal': row.goal,
         'tally': row.tally,
         'due': row.due,
@@ -1731,8 +1733,9 @@ def offer_rows(state: dict, selection: dict) -> list[dict]:
 def explain_rows(state: dict, selection: dict) -> list[dict]:
     """Every row `doit next --explain` prints, owed first by score, with the reason the register gives each.
 
-    `weight` carries the delay cost and `pick` reads `owed` or nothing, for a CLI
-    released before the score.
+    `weight` reads empty and `pick` reads `owed` or nothing, for a CLI released
+    before the score, which requires both keys. Nothing is drawn by chance, so
+    no row has odds to give.
     """
     passed = set(state['suppressed'])
     pins = set(selection.get('pinned') or [])
@@ -1744,7 +1747,7 @@ def explain_rows(state: dict, selection: dict) -> list[dict]:
             'delay_cost': factor_text(state['delay_costs'].get(name)),
             'emphasis': factor_text(state['emphasis'].get(name)),
             'score': score_text(state, name),
-            'weight': f'{state["delay_costs"].get(name, 1.0):g}',
+            'weight': '',
             'goal': goal_text(state['active'][name]),
             'last': format_elapsed(state['days_since'][name]),
             'due': format_due(due_in_days(state, name)),
