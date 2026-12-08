@@ -5,6 +5,8 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/datapointchris/gotermboard/printedtable"
 	"github.com/datapointchris/gotermstyle"
@@ -34,14 +36,23 @@ type offerColumn struct {
 	dropOrder int
 }
 
-// The name and the date are what the screen is read for, so they never give way.
+// The name, the date and the score are what the screen is read for, so they
+// never give way. A factor of 1 is blank, so a factor shows only where it weighs.
 var offerColumns = []offerColumn{
 	{heading: "pursuit", cell: func(r service.OfferRow) string { return r.Name }, code: gotermstyle.CodeWhite},
-	{heading: "wt", cell: func(r service.OfferRow) string { return r.Weight }, right: true, dropOrder: 1},
-	{heading: "goal", cell: func(r service.OfferRow) string { return r.Goal }, dropOrder: 2},
-	{heading: "done", cell: func(r service.OfferRow) string { return r.Tally }, dropOrder: 3},
 	{heading: "due", cell: func(r service.OfferRow) string { return r.Due }, marksLate: true},
+	{heading: "× cost", cell: func(r service.OfferRow) string { return r.DelayCost }, right: true, dropOrder: 2},
+	{heading: "× focus", cell: func(r service.OfferRow) string { return r.Emphasis }, right: true, dropOrder: 1},
+	{heading: "score", cell: func(r service.OfferRow) string { return r.Score }, right: true},
+	{heading: "goal", cell: func(r service.OfferRow) string { return r.Goal }, dropOrder: 3},
+	{heading: "done", cell: func(r service.OfferRow) string { return r.Tally }, dropOrder: 4},
 }
+
+// orderLegend says how `doit next` orders its rows, under the table and under `--explain`.
+const orderLegend = "owed rows by score: days overdue × cost × focus · the rest by when each comes due"
+
+// offeredMark stands in the gutter of an offered row, and is as wide as the gutter.
+const offeredMark = "●  "
 
 // lastDrop is the highest dropOrder in offerColumns.
 func lastDrop() int {
@@ -52,11 +63,15 @@ func lastDrop() int {
 	return last
 }
 
-// Next prints what to do now: today's events, then every pursuit, the offered
-// ones first in the draw's order, and the rest dimmed under them.
+// Next prints what to do now: the focus in force, today's events, then every
+// pursuit, the offered ones first in the draw's order, and the rest dimmed
+// under them.
 func Next(w io.Writer, answer service.Next, now time.Time, widths Widths, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: widths}
 	pr.rule(line{}.add("What now", gotermstyle.CodeCyan).add(" · "+now.Format("Mon 02 Jan"), ""))
+	if answer.Focus != nil {
+		pr.cut(line{}.add(gutter+focusLine(*answer.Focus), gotermstyle.CodeBold))
+	}
 	// One per line. Joined on one line, two dates read as one event.
 	for _, event := range answer.Context {
 		pr.cut(line{}.add(gutter+event, gotermstyle.CodeMagenta))
@@ -67,7 +82,31 @@ func Next(w io.Writer, answer service.Next, now time.Time, widths Widths, p gote
 	}
 	pr.blank()
 	offers(pr, answer.OfferRows)
+	if len(answer.OfferRows) > 0 {
+		pr.blank()
+		pr.wrap(line{}.add("  "+orderLegend, codeDim))
+	}
 	return pr.written
+}
+
+// focusLine is the focus in force as `doit next` heads its table with it:
+// its last day, then its statement as the rest of the sentence.
+func focusLine(held service.Focus) string {
+	statement := strings.TrimSuffix(strings.TrimSpace(held.Statement), ".")
+	if first, size := utf8.DecodeRuneInString(statement); size > 0 {
+		statement = string(unicode.ToLower(first)) + statement[size:]
+	}
+	return "focus through " + dayOf(held.Until) + ": " + statement
+}
+
+// dayOf is a YYYY-MM-DD date as the screens print a day, or the text as sent
+// where it is not one.
+func dayOf(date string) string {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return date
+	}
+	return day.Format("02 Jan")
 }
 
 // offers prints every pursuit as a row. The standing columns come first at
@@ -142,6 +181,9 @@ func offers(pr *printer, rows []service.OfferRow) {
 		}
 		for choiceIndex, choice := range row.Choices {
 			printed := line{}.add(gutter, "")
+			if choiceIndex == 0 {
+				printed = line{}.add(offeredMark, gotermstyle.CodeGreen)
+			}
 			// The standing is the pursuit's, not each choice's, so it is said once.
 			for _, index := range shown {
 				text := strings.Repeat(" ", widths[index])
@@ -181,8 +223,8 @@ func offers(pr *printer, rows []service.OfferRow) {
 	}
 }
 
-// Explain prints the draw with every number behind it: each pursuit owed
-// first, then the reasons the register gives, then how to read the table.
+// Explain prints the order with every number behind it: each pursuit owed
+// first by score, then the reasons the register gives, then how to read the table.
 func Explain(w io.Writer, answer service.Next, widths Widths, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: widths}
 	pr.rule(line{}.add("Why these", gotermstyle.CodeCyan))
@@ -197,11 +239,12 @@ func Explain(w io.Writer, answer service.Next, widths Widths, p gotermstyle.Pale
 		Columns: []printedtable.Column{
 			{},
 			{Title: "pursuit"},
-			{Title: "wt", Right: true},
+			{Title: "due", Right: true},
+			{Title: "× cost", Right: true},
+			{Title: "× focus", Right: true},
+			{Title: "score", Right: true},
 			{Title: "goal", Right: true},
 			{Title: "last", Right: true},
-			{Title: "due", Right: true},
-			{Title: "pick", Right: true},
 		},
 		Width: widths.Console,
 		Gap:   2,
@@ -216,7 +259,7 @@ func Explain(w io.Writer, answer service.Next, widths Widths, p gotermstyle.Pale
 			name.Code = gotermstyle.CodeYellow
 		}
 		table.Rows = append(table.Rows, []printedtable.Cell{
-			chosen, name, {Text: row.Weight}, {Text: row.Goal}, {Text: row.Last}, {Text: row.Due}, {Text: row.Pick},
+			chosen, name, {Text: row.Due}, {Text: row.DelayCost}, {Text: row.Emphasis}, {Text: row.Score}, {Text: row.Goal}, {Text: row.Last},
 		})
 	}
 	for _, drawn := range table.Lines(p) {
@@ -228,8 +271,9 @@ func Explain(w io.Writer, answer service.Next, widths Widths, p gotermstyle.Pale
 	}
 	reasons(pr, named)
 	pr.blank()
-	pr.wrap(line{}.add(fmt.Sprintf("  every owed row is shown, heaviest first · the rest is drawn by weight to fill %d rows", answer.DrawSize), ""))
-	pr.wrap(line{}.add("  pick is the chance of being drawn ", "").add("first", gotermstyle.CodeBold).
+	pr.wrap(line{}.add("  "+orderLegend, ""))
+	pr.wrap(line{}.add("  ", "").add("●", gotermstyle.CodeGreen).
+		add(fmt.Sprintf(" is offered: every owed row, then the soonest due, to fill %d rows", answer.DrawSize), "").
 		add(" · ", "").add("yellow", gotermstyle.CodeYellow).add(" is skipped", ""))
 	pr.wrap(line{}.add("  ", "").add("doit next --json", gotermstyle.CodeCyan).
 		add(" carries the raw balance every column here is derived from", ""))

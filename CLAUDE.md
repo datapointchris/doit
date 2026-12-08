@@ -62,6 +62,12 @@ register alone reprices every past day whenever it is edited, and bills a pause 
 ends. A build writes a `pace` record wherever the register disagrees with the newest one, and
 `asked_since` prices each span at the pace recorded over it.
 
+**Keep `weight` and `pick` in the answers of `GET /next` and `GET /pursuits`, though nothing here
+reads them.** Each CLI released before the score declares both without `omitempty`. That CLI
+refuses an answer lacking either, on every desk still running it. `weight` carries the delay cost,
+and `pick` reads `owed` or nothing. The register still accepts `weight:` for the same reason, and
+reads it for nothing. Both leave together, once no desk runs a CLI that requires them.
+
 **Keep evidence as a list of dates, never a count of rows, and age none of them out.** Row counts
 do not compare across apps: a habits backend answers with hundreds and a books backend with one. A
 date either carries evidence or does not, whichever app was asked. Standing counts back to a

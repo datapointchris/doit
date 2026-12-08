@@ -55,8 +55,8 @@ doit sources list            # every configured source, and whether the service'
 doit dashboard               # every lane, each ordered by the app that owns it
 
 doit pursuits edit           # the pursuits in your editor, starting from an annotated template where none are written
-doit pursuits list           # proves the register parsed: each pursuit, its weight, its goal, when it is due
-doit next                    # everything owed, then the rest of the screen drawn by weight
+doit pursuits list           # proves the register parsed: each pursuit, its delay cost, its goal, when it is due
+doit next                    # everything owed by score, then the rest of the screen by when each comes due
 doit pursuits log            # record one; whatever you leave out is asked for
 
 doit review edit             # the review register in your editor, starting from a one-item template
@@ -114,20 +114,23 @@ the lanes, naming the pursuits that are behind.
 ## `next` — the one ranked list, because you declared the ranking
 
 ```bash
-doit next                                     # everything owed, heaviest first, then the rest drawn by weight
-doit next --explain                           # the same draw with every number behind it
+doit next                                     # everything owed by score, then the rest by when each comes due
+doit next --explain                           # the same draw with every factor behind each score
+doit focus set --statement "Finish the work projects" --until 2026-12-31 --emphasis work=1.5
+                                              # bring work forward while it is owed, through the year's end
+doit focus show                               # the focus in force and each pursuit's emphasis
 doit pursuits log read-library --minutes 40   # record a 40-minute sitting of a timed pursuit
 doit pursuits skip chores --for 2w            # out of the draw until it expires, owing nothing meanwhile
 doit pursuits resume chores                   # end that skip early
 doit pursuits reset chores                    # move the zero point to now, which forgives what it owed
 doit pursuits drift                           # what each goal asked for against what got done
-doit forecast run                             # the register run forward through the real draw
+doit forecast run                             # the register run forward through the real order
 doit forecast trend                           # what earlier forecasts predicted, against what got logged
 ```
 
 A pursuit is a strand of life you want to spend attention on. It declares two separate things:
-its pace, which is how much of it you want, and its weight, which is how much it matters against
-the others. The annotated template `doit pursuits edit` starts from explains every field.
+its pace, which is how much of it you want, and its delay cost, which is what falling behind on it
+costs against the others. The annotated template `doit pursuits edit` starts from explains every field.
 
 `doit pursuits log` writes through to the app that owns the item. It offers to run the pursuit's
 `on_log` command on this machine, such as completing the task it resolved to. The template is split
@@ -136,7 +139,7 @@ label holding a space or a quote stays one argument, as the desk nudge's pick ru
 without asking, and `--no-write` logs only. The service records the log and what the command did,
 and never runs one itself.
 
-### A pursuit declares its goal, and its weight only orders
+### A pursuit declares its goal, and its delay cost only orders
 
 A pursuit declares at most one pace. `cadence: 3d` asks for one occurrence every three days, in
 whole days only, so twice a week is `3d` or `4d`. `weekly_minutes: 240` asks for four hours a week
@@ -146,19 +149,34 @@ sitting took. A timed pursuit is paid only by what is logged that way. An app re
 something happened and never how long, so the register refuses `evidence` on a pursuit measured in
 minutes.
 
-A weight never moves a pace. It orders what is owed, heaviest first, and when less than a screen is
-owed it draws the rest. So whether a pursuit is getting enough is answered by its own goal alone,
-whatever the rest of the register weighs and however much else got logged that week.
+A delay cost never moves a pace. It orders what is owed and nothing else. An owed row's score is
+its days overdue, times its delay cost, times the emphasis that the focus in force gives it. That
+is cost of delay, as Reinertsen and SAFe's weighted shortest job first weigh work. So whether a
+pursuit is getting enough is answered by its own goal alone, whatever the rest of the register
+costs and however much else got logged that week.
 
-A weight is set by hand, and `reason:` says why it is what it is. `doit pursuits list`, `drift`,
-`dormant` and `doit next --explain` print it, and the `--json` of those that have one carries it. Nothing reads
-it to adjust anything.
+A delay cost is set by hand, 1 where none is declared, and `reason:` says why it is what it is. It
+must be above 0, because a pursuit wanted out of the order is paused. `doit pursuits list` and `doit
+next --explain` print it, and `doit pursuits drift --json` carries it. Nothing reads it to adjust
+anything. `weight:` is still accepted and read by nothing.
 
-A pursuit declaring no pace is tracked. It asks for nothing, so it is never due, never drawn, and
-takes no weight. Its logs and its app's evidence are read all the same, so `doit today` lists it as
+A pursuit declaring no pace is tracked. It asks for nothing, so it is never due, never offered, and
+takes no delay cost. Its logs and its app's evidence are read all the same, so `doit today` lists it as
 done and `doit pursuits drift` counts it. That suits something already done plenty of, whose time
 you want to see. `doit pursuits log --minutes` records how long a sitting took when given, and nothing asks
-for it. A weight with no pace is refused, because a forgotten pace leaves exactly that shape.
+for it. A delay cost with no pace is refused, because a forgotten pace leaves exactly that shape.
+
+### A focus brings named pursuits forward until its last day
+
+`doit focus set` records where attention goes until a last day, in your words, with an emphasis
+for each pursuit it names. An owed pursuit's score is multiplied by its emphasis, which is 1 for
+every pursuit that the focus does not name. A focus counts through its last day and lapses after
+it, with every emphasis back at 1.
+
+One focus is in force at a time. Setting one ends the one before it as replaced, and `doit focus
+end --reason` ends one early. Every focus stays in the store, so `doit focus list` reads past ones,
+and the forecast applies each on the days it held. An emphasis never moves a pace, so a focus
+changes which owed row comes first and never what any pursuit owes.
 
 ### Standing is one balance, and the screen states it as a date
 
@@ -170,8 +188,7 @@ forgives a debt.
 
 Each day is asked for at the pace in force that day. doit journals a pursuit's pace whenever the
 register says something the journal has not recorded, so editing one never reprices the days before
-the edit. A span the register took a pursuit out of asks for nothing: paused, past its `until`, or
-weighing nothing. Moving a pursuit between a cadence and `weekly_minutes` starts its balance again,
+the edit. A span the register took a pursuit out of asks for nothing: paused or past its `until`. Moving a pursuit between a cadence and `weekly_minutes` starts its balance again,
 because a count and a number of minutes do not add.
 
 The zero point is written the first time doit reads a pursuit, one interval back. So a pursuit just
@@ -190,14 +207,14 @@ happened.
 ### The screen is one list in one order
 
 Every pursuit owing a whole checkoff is shown, however many there are. When less than a screen is
-owed, the rest is drawn by weight from what is current. A register with nothing outstanding says
-what there is rather than going blank. A pursuit you are a whole checkoff ahead on stays out of the
-draw, unless leaving it out would empty the screen.
+owed, the pursuits due soonest fill the rest. A register with nothing outstanding says what there
+is rather than going blank.
 
-The offered list is one list. What is owed comes first, heaviest first and then latest first. What
-was drawn follows, soonest due first. That one order is what the screen shows, what the forecast
-walks top-down, and what `rank_offered` counts in a journal entry. The draw is cached for fifteen
-minutes, so running `next` again while deciding does not reshuffle the list underneath you.
+The offered list is one list. What is owed comes first, highest score first, then soonest due. What
+fills the rest follows, soonest due first. Nothing in it is sampled, so one journal gives one list.
+That one order is what the screen shows, what the forecast walks top-down, and what `rank_offered`
+counts in a journal entry. The draw is cached for fifteen minutes, so running `next` again while
+deciding shows the same rows and the same choices.
 
 A pursuit whose `resolve` read matches several rows offers the first three, stacked under its
 name. Its `choices_shown` raises or lowers that count, so `choices_shown: 5` with
@@ -206,14 +223,17 @@ choice you make, so `doit pursuits log` asks which one wherever the pursuit's `o
 complete it. Enter names none, and so does a log with nobody there to ask. `--item <id>` names one
 without asking, and is refused, naming the ids it holds, where no current choice carries that id.
 
-`doit next` is one table with a row for every active pursuit. Each row states the weight, the goal,
-what was done of what the goal asked since its zero point and over how many days, and when it next
-comes due. The offered rows come first and carry what to do. Every other pursuit follows, dimmed,
-with its standing and nothing to do. A skipped one says `skipped` in place of a date. A narrow pane
-gives up the weight, then the goal, then the tally, and keeps the name and the date.
+`doit next` is one table with a row for every active pursuit. Each row states when it next comes
+due, its delay cost and its emphasis where either is not 1, an owed row's score, the goal, and what
+was done of what the goal asked since its zero point and over how many days. The focus in force
+heads the table, and nothing stands there when none holds. The offered rows come first, marked `●`,
+and carry what to do. Every other pursuit follows, dimmed, with its standing and nothing to do. A
+skipped one says `skipped` in place of a date. A narrow pane gives up the emphasis, then the delay
+cost, then the goal, then the tally, and keeps the name, the date and the score.
 
-The forecast runs the real draw against a journal it builds as it goes, over a week, two weeks and a
-month. A day's budget is `forecast.budget_minutes` in the register, or `--budget` on the command.
+The forecast walks the real order against a journal it builds as it goes, over a week, two weeks and
+a month. Nothing in the order is sampled, so one walk is the reading. Each simulated day applies the
+focus in force that day, so a focus lapses inside the walk. A day's budget is `forecast.budget_minutes` in the register, or `--budget` on the command.
 The forecast simulates the competition for that budget, because whether a register's goals fit in its
 days cannot be read off the page.
 
@@ -650,7 +670,7 @@ is one copy of each.
 - **History is kept on every edit.** A document is stored as its text, comments included, and each
   entry in it is also a row of its own table. An update keeps the row it replaced, with when it
   held, in the table's `_history` twin: the SQL:2011 system-versioned temporal-table pattern, done
-  with triggers. `GET /api/v1/history/pursuits?key=read` is every weight the pursuit ever had.
+  with triggers. `GET /api/v1/history/pursuits?key=read` is every pace and delay cost the pursuit ever had.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a

@@ -22,6 +22,7 @@ from doit import dashboard
 from doit import desk_nudge
 from doit import desk_panel
 from doit import evidence
+from doit import focus
 from doit import forecast
 from doit import happened
 from doit import journal
@@ -59,6 +60,7 @@ FUTURE_SKEW = dt.timedelta(minutes=1)
 FURTHEST_AHEAD_ZONE = dt.timezone(dt.timedelta(hours=14))
 
 NO_PURSUITS = 'no pursuits yet: `doit pursuits edit` writes them'
+NO_FOCUS_TO_END = 'No focus is in force, so there is nothing to end'
 NOTHING_TO_DRAW = 'nothing to draw: every pursuit is paused, past its term, or tracked'
 
 
@@ -120,6 +122,25 @@ def refusal_of(error: AppFailed) -> RequestFailed:
     return Conflict(reason)
 
 
+def focus_of(row: dict) -> focus.Focus:
+    """A focus as the store holds it."""
+    return focus.Focus(
+        focus_id=row['focus_id'],
+        statement=row['statement'],
+        until=dt.date.fromisoformat(row['until']),
+        emphasis={name: float(factor) for name, factor in row['emphasis'].items()},
+        set_by=row['set_by'],
+        set_at=row['set_at'],
+        ended_at=row['ended_at'],
+        end_reason=row['end_reason'],
+    )
+
+
+def focus_row(held: focus.Focus) -> dict:
+    """A focus as the store writes it."""
+    return {**dc.asdict(held), 'until': held.until.isoformat()}
+
+
 def registered_entry(config: documents.Config, entry: str) -> bool:
     return any(entry in entries for entries in config.review.values())
 
@@ -167,7 +188,84 @@ class Views:
             append=append,
             machine=MACHINE,
             observations=self.observations(config.pursuits, now, force=force),
+            focus_in_force=self.current_focus(),
         )
+
+    def current_focus(self) -> focus.Focus | None:
+        """The latest focus set, where nothing ended it. It holds through its last day, which each reader judges by its own day."""
+        held = self.store.focuses()
+        latest = focus_of(held[0]) if held else None
+        return latest if latest is not None and latest.ended_at is None else None
+
+    def focus_show(self) -> dict:
+        """`doit focus show --json`: the focus in force, or null, and the latest focus set, whatever it stands at."""
+        today = self.now().date()
+        held = self.store.focuses()
+        latest = focus_of(held[0]) if held else None
+        in_force = latest if latest is not None and focus.holds_on(latest, today) else None
+        return {
+            'in_force': None if in_force is None else focus.to_dict(in_force, today),
+            'latest': None if latest is None else focus.to_dict(latest, today),
+        }
+
+    def focus_history(self) -> list[dict]:
+        """`doit focus list --json`: every focus, the latest set first, each with how it stands today."""
+        today = self.now().date()
+        return [focus.to_dict(focus_of(row), today) for row in self.store.focuses()]
+
+    def set_focus(self, body: dict, set_by: str) -> dict:
+        """Set a focus from now, ending the one in force as replaced, in one transaction.
+
+        Two sets at once queue on the store's write lock, so the later one is in
+        force. A set naming what the focus in force already holds writes nothing,
+        so a set sent again is stored once.
+        """
+        config, now = self.config(), self.now()
+        today = now.date()
+        statement = str(body.get('statement') or '').strip()
+        if not statement:
+            raise BadRequest('statement is required: where attention should go, in your words')
+        try:
+            until = focus.checked_until(str(body.get('until') or ''), today)
+            emphasis = focus.checked_emphasis(body.get('emphasis') or {}, config.pursuits)
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        at = stamp(now)
+        with self.store.write() as connection:
+            held = Store.focuses_in(connection)
+            latest = focus_of(held[0]) if held else None
+            in_force = latest if latest is not None and focus.holds_on(latest, today) else None
+            if in_force is not None and (in_force.statement, in_force.until, in_force.emphasis) == (statement, until, emphasis):
+                return {'focus': focus.to_dict(in_force, today), 'ended': None, 'changed': False}
+            ended = None
+            if in_force is not None:
+                ended = dc.replace(in_force, ended_at=at, end_reason=focus.REPLACED)
+                Store.put_focus(connection, focus_row(ended), at)
+            made = focus.Focus(journal.new_id(now), statement, until, emphasis, set_by, at)
+            Store.put_focus(connection, focus_row(made), at)
+        return {
+            'focus': focus.to_dict(made, today),
+            'ended': None if ended is None else focus.to_dict(ended, today),
+            'changed': True,
+        }
+
+    def end_focus(self, reason: str, ended_by: str) -> dict:
+        """End the focus in force now, with why. Refused where none is in force."""
+        now = self.now()
+        today = now.date()
+        why = reason.strip()
+        if not why:
+            raise BadRequest('reason is required: why the focus ends before its last day')
+        at = stamp(now)
+        with self.store.write() as connection:
+            held = Store.focuses_in(connection)
+            latest = focus_of(held[0]) if held else None
+            if latest is None or not focus.holds_on(latest, today):
+                raise Conflict(NO_FOCUS_TO_END)
+            ended = dc.replace(latest, ended_at=at, end_reason=why)
+            Store.put_focus(connection, focus_row(ended), at)
+        log.info('focus_ended', extra={'focus_id': ended.focus_id, 'ended_by': ended_by})
+        return {'focus': focus.to_dict(ended, today)}
 
     def registered(self) -> documents.Config:
         found = self.config()
@@ -215,9 +313,11 @@ class Views:
         # Priced from the rounded payload rather than the state behind it, so a
         # row never says `due today` beside a `due` of 1.0 in the same answer.
         published = pursuits.standing_from(payload, config.pursuits, now)
+        in_force = self.current_focus()
         return {
             **selection,
             'state': payload,
+            'focus': focus.to_dict(in_force, now.date()) if in_force is not None and focus.holds_on(in_force, now.date()) else None,
             'offer_rows': pursuits.offer_rows(published, selection),
             'explain_rows': pursuits.explain_rows(published, selection),
             'draw_size': pursuits.DRAW_SIZE,
@@ -414,7 +514,7 @@ class Views:
         config, now = self.registered(), self.now()
         watching = pursuits.watched(config.pursuits, now.date())
         observations = self.observations(config.pursuits, now, force=True)
-        watched = sorted(watching, key=lambda name: -watching[name].get('weight', 0))
+        watched = [name for name, _ in pursuits.by_delay_cost(watching)]
         observed = evidence.observed(observations)
         errors = evidence.problems(observations)
         undeclared = set(watching) - set(evidence.declared(watching))
@@ -709,13 +809,13 @@ class Views:
         except AppFailed as error:
             raise refusal_of(error) from error
 
-    def take_forecast(self, budget: int | None = None, replicates: int = forecast.REPLICATES) -> dict:
-        """Take a forecast from the register as it stands, and store it."""
+    def take_forecast(self, budget: int | None = None) -> dict:
+        """Take a forecast from the register and the focus as they stand, and store it."""
         config, now = self.registered(), self.now()
         minutes = budget or config.forecast.get('budget_minutes') or forecast.DEFAULT_BUDGET_MINUTES
         live = self.state(config, now)
         reading = forecast.forecast_from(
-            config.pursuits, now, float(minutes), live, self.store.journal(), config.cycles, replicates, machine=MACHINE
+            config.pursuits, now, float(minutes), live, self.store.journal(), config.cycles, self.current_focus(), machine=MACHINE
         )
         with self.store.write() as connection:
             self.store.add_reading(connection, dc.asdict(reading), stamp(now))

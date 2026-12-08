@@ -1,22 +1,25 @@
-"""What to do now, from the pace you declared and the order you said matters. Invoked as `doit next`.
+"""What to do now, from the pace you declared, what falling behind costs, and what you said matters now. Invoked as `doit next`.
 
 The one place in doit that holds an opinion, and the opinion is yours. Every other
 view is a renderer: `doit dashboard` shows independent lanes and deliberately
 refuses to rank across them, because an ordering it invented over unlike things
 would be meaningless. This ranks across everything — legitimately, because it is
-not inventing the ordering. You declare it, as a weight per pursuit.
+not inventing the ordering. You declare what falling behind on each pursuit
+costs, and a focus says what matters for a while.
 
-A *pursuit* is a named strand of life you want to spend attention on, and it
-declares two separate things. Its **pace** is how much of it you want: one
-occurrence every so many days (`cadence: 3d`), or so many minutes a week
-(`weekly_minutes: 240`). Its **weight** is how much it matters against the
-others: what is owed is shown heaviest first, and when less than a screen is
-owed the rest is drawn by weight. A weight never moves a pace, so whether a
-pursuit is getting enough is answered by its own two numbers alone.
+A *pursuit* is a named strand of life you want to spend attention on. Its
+**pace** is how much of it you want: one occurrence every so many days
+(`cadence: 3d`), or so many minutes a week (`weekly_minutes: 240`). Its
+**delay cost** is what falling behind on it costs against the others, 1 where it
+declares none. An owed row scores its days overdue times its delay cost times
+the focus's emphasis on it, and the owed rows are shown highest score first. The
+rows not owed fill the rest of the screen soonest due first. Neither the delay
+cost nor the focus moves a pace, so whether a pursuit is getting enough is
+answered by its own two numbers alone.
 
-A pursuit declaring neither is *tracked*. It asks for nothing, so it is never
-due and never drawn, and it takes no weight. Its logs and evidence are still
-read, so `doit today` and `drift` show where the time went.
+A pursuit declaring no pace is *tracked*. It asks for nothing, so it is never
+due and never offered, and it takes no delay cost. Its logs and evidence are
+still read, so `doit today` and `drift` show where the time went.
 
 Standing is one balance in the pursuit's own unit: what its pace asked for since
 the pursuit's zero point, less what was done since. Positive is owed. Nothing
@@ -35,10 +38,11 @@ each pursuit was offered each day, so `drift` can tell "never comes up" apart fr
 and the service runs them. The commands here ask the service and render what it
 answers.
 
-The draw is fresh every run, not a queue — but it stands for 15 minutes, because
-running it three times while deciding must not reshuffle the list underneath you.
-The standing draw also carries which concrete item each pursuit resolved to, which
-is what lets `doit pursuits log` write through to the CLI that owns it.
+The offered list is called the draw, as the list drawn up. It is ordered fresh
+on each read once it lapses, and it stands for 15 minutes, because running
+`doit next` three times while deciding must not reorder the list underneath you.
+The standing draw also carries which concrete item each pursuit resolved to,
+which is what lets `doit pursuits log` write through to the CLI that owns it.
 
 What a pursuit resolves to is never doit's business. The service reads it from
 whichever app owns that domain, exactly as the dashboard delegates its lanes.
@@ -46,7 +50,6 @@ whichever app owns that domain, exactly as the dashboard delegates its lanes.
 
 import datetime as dt
 import math
-import random
 import re
 from collections.abc import Callable
 from collections.abc import Iterable
@@ -54,14 +57,13 @@ from typing import NamedTuple
 
 import yaml
 
+from doit import allocate
 from doit import evidence
+from doit import focus
 from doit import journal
 from doit.actor import machine_name
 from doit.allocate import WEEK_DAYS
 from doit.allocate import balance
-from doit.allocate import candidates
-from doit.allocate import draw
-from doit.allocate import first_draw_probabilities
 from doit.allocate import projected_days_until_due
 from doit.cadence import parse_cadence
 from doit.journal import checkoff_equivalent
@@ -107,10 +109,11 @@ CANDIDATE_ROWS = 3
 # The window `pursuits drift` reads when given neither --since nor --until.
 DRIFT_SINCE = '90d'
 
-# Fields a pursuit may declare. Anything else is a typo, and a typo in a weight
+# Fields a pursuit may declare. Anything else is a typo, and a typo in this
 # file fails silently, allocating attention by a number nobody wrote.
 KNOWN_FIELDS = {
     'description',
+    'delay_cost',
     'weight',
     'reason',
     'cadence',
@@ -140,17 +143,18 @@ TEMPLATE = """\
 # Pursuits, read by `doit next`. Hand-edit freely — this tool only reads.
 #
 # A pursuit is a strand of life you want to spend attention on. It declares how
-# much of it you want — its pace — and how much it matters against the others —
-# its weight. The two never touch: a weight orders what is owed and picks what
-# fills the rest of the screen, and it never moves a pace.
+# much of it you want — its pace — and what falling behind on it costs against
+# the others — its delay cost. The two never touch: an owed row scores its days
+# overdue times its delay cost times the focus's emphasis, the owed rows are
+# shown highest score first, and nothing here moves a pace.
 #
 #   description  the thing itself, in a few plain words. It is the row's title
 #                for a pursuit with no resolve, so it names what you would do
-#   weight       how much this matters against the rest, required with a pace.
-#                What is owed is shown heaviest first, and when less than a
-#                screen is owed the rest is drawn by weight. Relative
-#                magnitudes, so nothing adds up
-#   reason       optional; why it weighs what it does. `doit pursuits list`,
+#   delay_cost   optional; what falling behind on this costs against the rest,
+#                a number above 0, and 1 where it is left out. A pursuit you
+#                want out of the order is paused rather than costed at 0
+#   weight       accepted and read by nothing; delay_cost orders the rows now
+#   reason       optional; why it costs what it does. `doit pursuits list`,
 #                `drift`, `dormant` and `doit next --explain` print it, and
 #                nothing reads it to adjust anything
 #
@@ -160,14 +164,14 @@ TEMPLATE = """\
 #   weekly_minutes  this many minutes a week, which makes the pursuit measured in
 #                   time: `doit pursuits log` asks how long each sitting took
 #
-# One declaring neither is tracked. It is never due and never drawn, so it takes
-# no weight. It is still logged, read from its evidence, and counted in `doit
+# One declaring neither is tracked. It is never due and never offered, so it
+# takes no delay cost. It is still logged, read from its evidence, and counted in `doit
 # today` and `drift`. That suits something you already do plenty of and want to
 # see the time of. `doit pursuits log --minutes` records how long a sitting took when you
 # give it, and nothing asks.
 #
 #   until        optional end date; after it the pursuit pauses and says so
-#   paused       optional; keeps it in the file but out of the draw, and the days
+#   paused       optional; keeps it in the file but out of the order, and the days
 #                it spends paused ask for nothing
 #   resolve      optional read answering "specifically what?" — see below
 #   on_log       optional command run after logging, e.g. completing the task
@@ -190,8 +194,8 @@ TEMPLATE = """\
 # when the list is nested inside the document.
 #
 # How many rows come back is the register saying whether it means one thing or
-# several. One row is a decision, so the draw shows it and `doit pursuits log` records it.
-# Several are choices: the draw shows the first three under the pursuit, and
+# several. One row is a decision, so `doit next` shows it and `doit pursuits log` records it.
+# Several are choices: `doit next` shows the first three under the pursuit, and
 # `doit pursuits log` asks which one you did wherever `on_log` would act on it. Enter, or
 # nobody there to ask, names none — an hour of reading is not a claim about
 # which book. Narrow the read to one where you mean one.
@@ -216,7 +220,7 @@ TEMPLATE = """\
 #
 #   context      where it lives — one path or several, joined
 #
-# Two more fields are recorded rather than displayed. A drawn row is one line, so
+# Two more fields are recorded rather than displayed. An offered row is one line, so
 # neither a paragraph nor a command fits on it, and both reach `doit next --json`
 # and the journal entry the log writes:
 #
@@ -241,26 +245,21 @@ TEMPLATE = """\
 # Standing counts back to the zero point, so the read has to answer that far
 # back. A limit in its query drops the oldest days, and each one dropped is owed.
 #
-# A cycle leans the draw for a stretch and lapses by itself after its until
-# date, so nothing has to be put back by hand. Cycles sit in a list beside
-# pursuits, which stay as declared. `multiply` scales a weight, and the
-# multipliers of running cycles compound. `cadence` holds a pursuit that counts
-# occurrences to a tighter pace. It is a floor, so where two running cycles hold
-# one pursuit the shorter cadence wins. A cycle sets no target and keeps no count.
+# A cycle holds a pursuit that counts occurrences to a tighter pace for a
+# stretch, and lapses by itself after its until date, so nothing has to be put
+# back by hand. Cycles sit in a list beside pursuits, which stay as declared.
+# `cadence` is a floor, so where two running cycles hold one pursuit the shorter
+# cadence wins. A cycle sets no target and keeps no count. What matters for a
+# while is a focus, set with `doit focus set`, rather than a cycle.
 #
 #  cycles:
-#    - name: read-more
-#      until: 2026-09-20
-#      multiply: {read-library: 2.4}
-#    - name: hold
+#    - name: tidy-up
 #      until: 2026-09-05
-#      multiply: {study-computer-science: 0.3}
 #      cadence: {chores: 2d}
 
 pursuits:
   chores:
     description: The next thing on the task list
-    weight: 25
     cadence: 3d
     resolve: {app: life, path: /tasks, query: {limit: 3}}
     label: name
@@ -273,7 +272,6 @@ pursuits:
 
   read-library:
     description: A book already on the shelf
-    weight: 30
     weekly_minutes: 120
     resolve: {app: life, path: /books, query: {progress: reading}}
     label: title
@@ -281,7 +279,7 @@ pursuits:
 
   study-computer-science:
     description: The current section of the CS track
-    weight: 35
+    delay_cost: 1.5
     weekly_minutes: 180
     resolve: {app: learning, path: /overview}
     items: in_progress_resources
@@ -324,10 +322,14 @@ def read_fault(declaration: object) -> str:
 def pursuits_from_document(document: dict, where: object) -> dict:
     """The `pursuits:` block of a parsed register, validated. Raises rather than guessing at a malformed entry.
 
-    Every failure here is silent misallocation if it were tolerated: a missing
-    weight would default to something nobody chose, a misspelled field would be
-    ignored, and either way the tool would confidently offer the wrong things for
-    months. A weight file has to be right or refuse to run.
+    Every failure here is silent misallocation if it were tolerated: a delay
+    cost of 0 would drop a pursuit from the order with nobody told, a misspelled
+    field would be ignored, and either way the tool would confidently offer the
+    wrong things for months. The register has to be right or refuse to run.
+
+    `weight` is still accepted and read by nothing, so a register written before
+    `delay_cost` loads unchanged. A weight still has to be a number where it is
+    written, because the release before this one reads it.
     """
     pursuits = document.get('pursuits') or {}
     if not isinstance(pursuits, dict):
@@ -351,16 +353,20 @@ def pursuits_from_document(document: dict, where: object) -> dict:
         minutes = config.get('weekly_minutes')
         if cadence is not None and minutes is not None:
             raise RegisterError(f'{name}: declare cadence or weekly_minutes, not both — a pace is one or the other')
+        for ordering in ('delay_cost', 'weight'):
+            if not paced(config) and config.get(ordering) is not None:
+                # A forgotten pace leaves exactly this shape. Read as tracked, the
+                # pursuit would leave the order and nothing would say so.
+                raise RegisterError(
+                    f'{name}: with no pace this is tracked and never offered, so it takes no {ordering}. '
+                    f'Add a pace (cadence: 3d or weekly_minutes: 120), or remove the {ordering}'
+                )
         weight = config.get('weight')
-        if not paced(config) and weight is not None:
-            # A forgotten pace leaves a weight with no pace. Read as tracked, the
-            # pursuit would leave the draw and nothing would say so.
-            raise RegisterError(
-                f'{name}: with no pace this is tracked and never drawn, so it takes no weight. '
-                'Add a pace (cadence: 3d or weekly_minutes: 120), or remove the weight'
-            )
-        if paced(config) and (not isinstance(weight, int | float) or isinstance(weight, bool) or weight < 0):
+        if weight is not None and (not isinstance(weight, int | float) or isinstance(weight, bool) or weight < 0):
             raise RegisterError(f'{name}: weight must be a non-negative number')
+        cost = config.get('delay_cost')
+        if cost is not None and (not isinstance(cost, int | float) or isinstance(cost, bool) or not math.isfinite(cost) or cost <= 0):
+            raise RegisterError(f'{name}: delay_cost must be a number above 0; a pursuit wanted out of the order is paused')
         if config.get('reason') is not None and not isinstance(config['reason'], str):
             raise RegisterError(f'{name}: reason must be text')
         if cadence is not None and not DAYS_CADENCE.fullmatch(str(cadence).strip()):
@@ -398,7 +404,7 @@ def block_of(document: dict, key: str, known: set[str], where: object) -> dict:
     file that turns one typo away silently and refuses another teaches the reader
     it is strict, and they stop proofreading the half that is not. `budget_minute:
     90` reverting to a default nobody chose is the same silent misallocation a
-    misspelled `weight` would be.
+    misspelled `delay_cost` would be.
     """
     block = document.get(key) or {}
     if not isinstance(block, dict):
@@ -419,30 +425,29 @@ def settings_from_document(document: dict, where: object) -> dict:
 
 
 # Keys a cycle may declare. Refused otherwise, for the reason a pursuit's are.
-CYCLE_FIELDS = {'name', 'until', 'multiply', 'cadence'}
+CYCLE_FIELDS = {'name', 'until', 'cadence'}
 
 
 class Cycle(NamedTuple):
-    """A stretch of time that leans the draw one way, through its last day."""
+    """A stretch of time that holds some pursuits to a tighter cadence, through its last day."""
 
     name: str
     until: dt.date
-    multiply: dict[str, float]
     cadence: dict[str, str]
 
 
 def cycles_from_document(document: dict, pursuits: dict, where: object) -> list[Cycle]:
     """The register's `cycles:` list, validated against the pursuits it names.
 
-    A cycle scales weights and tightens cadences until its `until` date, then
-    lapses by itself. Nothing in `pursuits:` is edited to start one or put back to
-    end one, so the base register stands throughout. It carries no target and no
-    count against one: it changes what is offered, never what is measured.
+    A cycle tightens cadences until its `until` date, then lapses by itself.
+    Nothing in `pursuits:` is edited to start one or put back to end one, so the
+    base register stands throughout. It carries no target and no count against
+    one.
 
-    A multiplier is positive, because a pursuit wanted out of the draw is paused,
-    and a zero weight would stop its pace from asking anything. A cadence
-    override needs a pursuit that already counts occurrences. Moving a timed
-    pursuit onto a cadence changes its unit, and that restarts its balance.
+    A cadence override needs a pursuit that already counts occurrences. Moving a
+    timed pursuit onto a cadence changes its unit, and that restarts its balance.
+    A `multiply` is refused with the verb that replaced it, because the focus
+    carries what matters for a while.
     """
     declared = document.get('cycles') or []
     if not isinstance(declared, list):
@@ -452,35 +457,25 @@ def cycles_from_document(document: dict, pursuits: dict, where: object) -> list[
         if not isinstance(entry, dict) or not isinstance(entry.get('name'), str) or not entry['name']:
             raise RegisterError(f'{where}: every cycle is a mapping with a name')
         name = entry['name']
+        if 'multiply' in entry:
+            raise RegisterError(f'cycle {name}: a cycle no longer multiplies; a focus sets each emphasis with `{focus.SET_USAGE}`')
         unknown = set(entry) - CYCLE_FIELDS
         if unknown:
             raise RegisterError(f'cycle {name}: unknown key(s) {", ".join(sorted(unknown))}. Accepted: {", ".join(sorted(CYCLE_FIELDS))}')
         until = entry.get('until')
         if not isinstance(until, dt.date) or isinstance(until, dt.datetime):
             raise RegisterError(f'cycle {name}: until must be a date (YYYY-MM-DD), the last day the cycle runs')
-        multiply = entry.get('multiply') or {}
         cadence = entry.get('cadence') or {}
-        if not isinstance(multiply, dict) or not isinstance(cadence, dict):
-            raise RegisterError(f'cycle {name}: multiply and cadence are each a mapping of pursuit to value')
-        for pursuit in [*multiply, *cadence]:
+        if not isinstance(cadence, dict):
+            raise RegisterError(f'cycle {name}: cadence is a mapping of pursuit to value')
+        for pursuit, days in cadence.items():
             if pursuit not in pursuits:
                 raise RegisterError(f'cycle {name}: {pursuit} is not a pursuit in the register')
-        for pursuit, factor in multiply.items():
-            if not isinstance(factor, int | float) or isinstance(factor, bool) or factor <= 0:
-                raise RegisterError(f'cycle {name}: multiply.{pursuit} must be a positive number')
-        for pursuit, days in cadence.items():
             if pursuits[pursuit].get('cadence') is None:
                 raise RegisterError(f'cycle {name}: cadence.{pursuit} overrides a cadence, and {pursuit} declares none')
             if not DAYS_CADENCE.fullmatch(str(days).strip()):
                 raise RegisterError(f'cycle {name}: cadence.{pursuit} is a whole number of days, like 3d or 9d')
-        cycles.append(
-            Cycle(
-                name,
-                until,
-                {pursuit: float(factor) for pursuit, factor in multiply.items()},
-                {pursuit: str(days).strip() for pursuit, days in cadence.items()},
-            )
-        )
+        cycles.append(Cycle(name, until, {pursuit: str(days).strip() for pursuit, days in cadence.items()}))
     return cycles
 
 
@@ -489,9 +484,9 @@ def running_cycles(cycles: list[Cycle], today: dt.date) -> list[Cycle]:
     return [cycle for cycle in cycles if today <= cycle.until]
 
 
-def cycle_weight(name: str, config: dict, running: list[Cycle]) -> float:
-    """A pursuit's declared weight, times every running cycle's multiplier for it."""
-    return float(config['weight']) * math.prod(cycle.multiply.get(name, 1.0) for cycle in running)
+def delay_cost(config: dict) -> float:
+    """What falling behind on a pursuit costs against the others: its declared delay cost, or 1."""
+    return float(config.get('delay_cost') or 1.0)
 
 
 def cycle_paced(name: str, config: dict, running: list[Cycle]) -> dict:
@@ -520,8 +515,8 @@ def term_ended(config: dict, today: dt.date) -> bool:
 
 
 def is_active(config: dict, today: dt.date) -> bool:
-    """Paused, term-ended, and zero-weight pursuits stay in the file but out of the draw."""
-    return not config.get('paused') and not term_ended(config, today) and config.get('weight', 0) > 0
+    """A paced pursuit, unpaused and in its term. Paused, term-ended and tracked ones stay in the file but out of the order."""
+    return paced(config) and not config.get('paused') and not term_ended(config, today)
 
 
 def paced(config: dict) -> bool:
@@ -530,7 +525,7 @@ def paced(config: dict) -> bool:
 
 
 def is_tracked(config: dict, today: dt.date) -> bool:
-    """A pursuit with no pace, unpaused and in its term: read and shown as done, never due or drawn."""
+    """A pursuit with no pace, unpaused and in its term: read and shown as done, never due or offered."""
     return not paced(config) and not config.get('paused') and not term_ended(config, today)
 
 
@@ -668,7 +663,7 @@ def pace_changes(pursuits: dict, active: dict, records: list[dict], now: dt.date
     reprices every day back to the zero point whenever it is edited. Recording
     each pace as doit first reads it keeps every span at the pace that was in
     force over it. A pursuit outside the active set — paused, past its term,
-    weightless, tracked or gone from the register — is recorded as asking
+    tracked or gone from the register — is recorded as asking
     nothing, which is what keeps a pause from being billed when it ends.
 
     A change is written only where the register disagrees with the newest record
@@ -924,28 +919,28 @@ def build_state(
     append: Callable[[list[dict]], None] | None = None,
     machine: str = '',
     observations: dict | None = None,
+    focus_in_force: focus.Focus | None = None,
 ) -> dict:
-    """Everything the draw and every view need: intervals, balances, weights, the pool.
+    """Everything the order and every view need: intervals, balances, delay costs, emphases and scores.
 
     Assembled in one place and passed around, because the same numbers are what
-    gets drawn on, what gets displayed by `--explain`, and what gets recorded into
-    the journal as the state at the moment of a log. Recomputing them per view is
-    how those three drift apart. The draw pool is here for that reason and not
-    because the draw needs it assembled: a renderer that reaches past this to the
+    gets ordered on, what gets displayed by `--explain`, and what gets recorded
+    into the journal as the state at the moment of a log. Recomputing them per
+    view is how those three drift apart. A renderer that reaches past this to the
     register reads a file a simulated day was never running against.
 
     Every interval and size comes from the pursuit's own declared pace, and
     nothing here reads one pursuit's numbers to set another's. Logging a long
     week of one thing moves that one balance and no other. A tracked pursuit
     declares no pace, so its app is asked and its last occurrence found, and it
-    gets no interval, balance or place in the pool.
+    gets no interval, balance or score.
 
     ``records`` is the journal. ``append`` writes the start of any pursuit it has
     never zeroed, through :func:`first_sightings`, and any pace it has not
     recorded, through :func:`pace_changes`, as ``machine``. Without ``append``
     nothing is written, which is how :mod:`doit.forecast` runs a simulated day
     through this function rather than a second copy of the model — a copy is the
-    only way the forecast could come to disagree with the draw it claims to
+    only way the forecast could come to disagree with the order it claims to
     predict.
 
     ``observations`` is an evidence refresh the caller already made.
@@ -953,16 +948,23 @@ def build_state(
     reported, which keeps a thirty-day simulation from asking any app at all.
 
     ``cycles`` are the register's `cycles:` list. Those running on ``now``'s date
-    scale the weights and hold cadences tighter. The held cadence is what gets
-    journaled as the pace, so the days a cycle runs are priced at it and the days
-    after at the register's own.
+    hold cadences tighter. The held cadence is what gets journaled as the pace, so
+    the days a cycle runs are priced at it and the days after at the register's
+    own.
+
+    ``focus_in_force`` is the focus the store holds as current. Through its last
+    day it sets the emphasis on each pursuit it names, and every other emphasis
+    is 1. From the day after, every emphasis is 1, so a forecast walking past that
+    day sees the focus lapse.
     """
     today = now.date()
     active = {name: config for name, config in pursuits.items() if is_active(config, today)}
     watching = watched(pursuits, today)
     tracked = {name: config for name, config in watching.items() if name not in active}
     running = running_cycles(cycles or [], today)
-    weights = {name: cycle_weight(name, config, running) for name, config in active.items()}
+    delay_costs = {name: delay_cost(config) for name, config in active.items()}
+    named = focus.emphasis_on(focus_in_force, today)
+    emphasis = {name: named.get(name, 1.0) for name in active}
     weekly_minutes = declared_minutes(pursuits)
     held = {name: cycle_paced(name, config, running) for name, config in active.items()}
     paces = {name: pace(config) for name, config in held.items()}
@@ -978,7 +980,7 @@ def build_state(
         append(changed)
         records = [*records, *changed]
 
-    # The apps are asked before the draw is weighed, so a pursuit satisfied in its
+    # The apps are asked before anything is scored, so a pursuit satisfied in its
     # own CLI stops being offered without anyone retyping it here.
     observations = observations or {}
     seen = evidence.observed(observations) if observed is None else observed
@@ -1002,16 +1004,10 @@ def build_state(
             suppressed.add(name)
 
     balances = {name: found.balance for name, found in standings.items()}
-    # Resolved here rather than at the renderer, so `--explain` and every journal
-    # entry report the pool the draw actually samples.
-    ratios = {name: balances[name] / sizes[name] for name in active}
-    pool = candidates(weights, ratios, suppressed)
-    # Over every active pursuit rather than over the pool's own members, because
-    # a row absent from the pool has a real answer — zero — and every view here
-    # walks the active set. Reporting only the members leaves the others unpriced
-    # on a table that has a column for it.
-    odds = first_draw_probabilities(pool)
-    probability = {name: odds.get(name, 0.0) for name in active}
+    # Scored here rather than at the renderer, so `--explain` and every journal
+    # entry report the score the order ran on.
+    days_overdue = {name: None if found.due is None else -found.due for name, found in standings.items()}
+    scores = {name: allocate.score(days_overdue[name], delay_costs[name], emphasis[name]) for name in active}
 
     return {
         'now': now,
@@ -1024,7 +1020,11 @@ def build_state(
         'tracked': tracked,
         'watched': watching,
         'cycles': [cycle.name for cycle in running],
-        'weights': weights,
+        'focus_id': focus_in_force.focus_id if focus_in_force is not None and focus.holds_on(focus_in_force, today) else None,
+        'delay_costs': delay_costs,
+        'emphasis': emphasis,
+        'days_overdue': days_overdue,
+        'scores': scores,
         'intervals': intervals,
         'days_since': elapsed,
         'balance': balances,
@@ -1035,13 +1035,11 @@ def build_state(
         'weekly_minutes': weekly_minutes,
         'origins': origins,
         'suppressed': sorted(suppressed),
-        'pool': pool,
-        'probability': probability,
         'last_done': {name: when.isoformat() for name, when in last_done.items()},
         'records': records,
         'observed': seen,
-        # Folded from the refresh above rather than re-read, so `drift` and the
-        # draw can never disagree about which days an app reported.
+        # Taken from the refresh above rather than re-read, so `drift` and the
+        # order can never disagree about which days an app reported.
         'evidence_days': seen_days,
         'evidence_errors': evidence.problems(observations),
     }
@@ -1061,28 +1059,26 @@ def owes(state: dict, name: str) -> bool:
 def pinned(state: dict) -> list[str]:
     """Every pursuit owing a checkoff, in the order :func:`offered_order` gives them.
 
-    Shown outright rather than sampled, and every one of them rather than a
-    screenful. A weighted draw makes an overdue thing likely, and likely is not
-    good enough for the case this tool exists for — the chore that has been at
-    the top of the task list for a year does not need better odds, it needs to
-    stop being optional. Capping the list at a screen would hide exactly the rows
-    furthest behind on a light pursuit.
+    Every one of them rather than a screenful. Capping the list at a screen would
+    hide exactly the rows furthest behind on a pursuit that costs little.
 
-    A standing skip reaches a pin as it reaches the pool. A skip names the span
-    it covers, so honoring it in both halves is what makes it a decision rather
-    than a reroll.
+    A standing skip keeps a pursuit off this list as it keeps it off the rest of
+    the screen. A skip names the span it covers, so honoring it in both halves is
+    what makes it a decision rather than a reroll.
     """
     passed = set(state['suppressed'])
     return offered_order(state, [name for name in state['active'] if name not in passed and owes(state, name)])
 
 
 def offered_order(state: dict, names: Iterable[str]) -> list[str]:
-    """``names`` with what is owed first, heaviest first, then the rest soonest due.
+    """``names`` with what is owed first, highest score first, then the rest soonest due.
 
-    Weight decides among owed rows because that is the one thing a weight says:
-    which of two things you would rather catch up on. Lateness breaks a tie
-    between equal weights. What is not owed is ordered by when it next comes due,
-    with anything unpriced last.
+    An owed row's score is its days overdue times its delay cost times the
+    focus's emphasis on it, so the most overdue stays on top until enough of it
+    is done, and what costs more to leave falls behind slower on screen. Lateness
+    breaks a tie between equal scores, which happens at zero: a row owing exactly
+    one checkoff is due today. What is not owed is ordered by when it next comes
+    due, with anything unpriced last.
 
     The one place the offered list is ordered. Every consumer reads the list this
     produced — the screen, the forecast walking it top-down, and the rank recorded
@@ -1093,30 +1089,31 @@ def offered_order(state: dict, names: Iterable[str]) -> list[str]:
     def key(name: str) -> tuple:
         due = due_in_days(state, name)
         if owes(state, name):
-            return (0, -state['weights'].get(name, 0.0), due)
+            return (0, -state['scores'].get(name, 0.0), due)
         return (1, due is None, due or 0.0)
 
     return sorted(names, key=key)
 
 
-def compute_draw(state: dict, seed: int | None = None) -> dict:
-    """Show everything owed, and draw enough of the rest by weight to fill the screen.
+def compute_draw(state: dict) -> dict:
+    """Every owed row by score, then the soonest due of the rest to fill the screen.
 
-    One ordered list: the owed rows heaviest first, then what was drawn, soonest
-    due first. Nothing owed is left to chance, and nothing drawn outranks
-    something owed.
+    Nothing is sampled, so the same state always draws up the same list. The rows
+    not owed fill what the owed rows leave of :data:`DRAW_SIZE`, soonest due
+    first, so the next thing coming due is the next thing shown. A skip keeps a
+    pursuit off the list until it lapses.
 
-    `pinned` rides along as provenance: which of the offered names were owed
-    rather than drawn. Nothing reads it for order.
+    `pinned` rides along as provenance: which of the offered names were owed.
+    Nothing reads it for order.
     """
-    pins = pinned(state)
-    rng = random.Random(seed) if seed is not None else random.Random()
-    drawn = draw(state['pool'], max(DRAW_SIZE - len(pins), 0), rng)
+    owed = pinned(state)
+    passed = set(state['suppressed'])
+    rest = offered_order(state, [name for name in state['active'] if name not in passed and name not in owed])
     return {
         'draw_id': new_id(state['now']),
         'created_at': state['now'].isoformat(),
-        'pinned': pins,
-        'offered': offered_order(state, pins + drawn),
+        'pinned': owed,
+        'offered': owed + rest[: max(DRAW_SIZE - len(owed), 0)],
     }
 
 
@@ -1232,20 +1229,27 @@ def dormant_rows(state: dict) -> list[dict]:
     return sorted(rows, key=lambda row: -(math.inf if row['days_since'] is None else row['days_since']))
 
 
-def by_weight(register: dict) -> list[tuple[str, dict]]:
-    """The register's pursuits, heaviest first."""
-    return sorted(register.items(), key=lambda row: -row[1].get('weight', 0))
+def by_delay_cost(register: dict) -> list[tuple[str, dict]]:
+    """The register's pursuits, costliest first, a tracked one after every paced one, each tie in the register's order."""
+    return sorted(register.items(), key=lambda row: -delay_cost(row[1]) if paced(row[1]) else 0.0)
+
+
+def factor_text(value: float | None) -> str:
+    """A delay cost or an emphasis as a column prints it: blank at 1, so a factor shows only where it weighs."""
+    return '' if value is None or value == 1.0 else f'{value:g}'
 
 
 def list_rows(state: dict, register: dict) -> list[dict]:
-    """Every row `doit pursuits list` prints, heaviest first, each cell as it prints.
+    """Every row `doit pursuits list` prints, costliest first, each cell as it prints.
 
     ``state`` is what :func:`standing_from` rebuilt from the answered payload, so
     a row's due date agrees with the state beside it. A tracked pursuit has no
-    weight and no due date. `standing` is why a pursuit sits out of the draw.
+    delay cost and no due date. `standing` is why a pursuit sits out of the order.
+
+    `weight` carries the delay cost, for a CLI released before `delay_cost`.
     """
     rows = []
-    for name, config in by_weight(register):
+    for name, config in by_delay_cost(register):
         days = due_in_days(state, name) if paced(config) else None
         standing = ''
         if config.get('paused'):
@@ -1258,7 +1262,8 @@ def list_rows(state: dict, register: dict) -> list[dict]:
             {
                 'name': name,
                 'paced': paced(config),
-                'weight': str(int(config.get('weight', 0))) if paced(config) else '',
+                'delay_cost': f'{delay_cost(config):g}' if paced(config) else '',
+                'weight': f'{delay_cost(config):g}' if paced(config) else '',
                 'goal': goal_text(config),
                 'last': format_elapsed(state['days_since'].get(name)),
                 'due': format_due(days) if paced(config) else '',
@@ -1271,8 +1276,8 @@ def list_rows(state: dict, register: dict) -> list[dict]:
 
 
 def prompt_rows(register: dict) -> list[dict]:
-    """Each pursuit as a log lists it when asking which, heaviest first, with its description's first sentence."""
-    return [{'name': name, 'summary': first_sentence(config.get('description', ''))} for name, config in by_weight(register)]
+    """Each pursuit as a log lists it when asking which, costliest first, with its description's first sentence."""
+    return [{'name': name, 'summary': first_sentence(config.get('description', ''))} for name, config in by_delay_cost(register)]
 
 
 def evidence_rows(
@@ -1527,7 +1532,7 @@ def format_due(days: float | None) -> str:
 
 
 def why_unpriced(state: dict, name: str) -> str:
-    """Why a drawn pursuit has no due date, in the words the column would show.
+    """Why an offered pursuit has no due date, in the words the column would show.
 
     Several different facts otherwise arrive as one dash. The one worth telling
     apart is a name the register no longer holds: the draw outlives the register
@@ -1543,7 +1548,7 @@ def why_unpriced(state: dict, name: str) -> str:
         return 'term ended'
     if not paced(config):
         return 'tracked'
-    return 'weight 0'
+    return 'not in the order'
 
 
 def late(days: float | None) -> bool:
@@ -1606,25 +1611,28 @@ class Offer(NamedTuple):
     late: bool
     choices: list[str]
     failed: bool
-    weight: str = ''
+    delay_cost: str = ''
+    emphasis: str = ''
+    score: str = ''
     goal: str = ''
     tally: str = ''
 
 
 def offer(name: str, state: dict, resolved: dict) -> Offer:
-    """What one drawn pursuit says: its standing, and what it could be.
+    """What one offered pursuit says: its standing, its score, and what it could be.
 
     Every read of the state is guarded, because the draw outlives the register by
-    up to a quarter of an hour. Pausing a drawn pursuit, or an `until` that passes
+    up to a quarter of an hour. Pausing an offered pursuit, or an `until` that passes
     at midnight, leaves a cached row naming something outside the active set — and
     a row that cannot be priced still has to render, saying why rather than a dash.
     """
     config = state['active'].get(name, {})
     days = due_in_days(state, name)
     due = format_due(days) if days is not None else why_unpriced(state, name)
-    weight = state['weights'].get(name)
     columns = {
-        'weight': '' if weight is None else f'{weight:g}',
+        'delay_cost': factor_text(state['delay_costs'].get(name)),
+        'emphasis': factor_text(state['emphasis'].get(name)),
+        'score': score_text(state, name),
         'goal': goal_text(state['pursuits'][name]) if name in state['pursuits'] else '—',
         'tally': tally_text(state, name),
     }
@@ -1649,6 +1657,11 @@ def offer(name: str, state: dict, resolved: dict) -> Offer:
     return Offer(name, due, late(days), lines or [config.get('description') or ''], False, **columns)
 
 
+def score_text(state: dict, name: str) -> str:
+    """An owed row's score to a tenth, and blank on a row not owed, which the order places by when it comes due."""
+    return f'{state["scores"].get(name, 0.0):.1f}' if owes(state, name) else ''
+
+
 def choice_lines(choices: list[dict]) -> list[str]:
     """Each resolved choice as `doit next` shows it: its title, then its place."""
     return [join_context([choice.get('label'), choice.get('context')]) for choice in choices]
@@ -1667,11 +1680,17 @@ def unoffered(name: str, state: dict) -> Offer:
 
 
 def offer_row(row: Offer, offered: bool) -> dict:
-    """One row of the `offer_rows` field, each cell the text `doit next` prints."""
+    """One row of the `offer_rows` field, each cell the text `doit next` prints.
+
+    `weight` carries the delay cost, for a CLI released before `delay_cost`.
+    """
     return {
         'name': row.name,
         'offered': offered,
-        'weight': row.weight,
+        'delay_cost': row.delay_cost,
+        'emphasis': row.emphasis,
+        'score': row.score,
+        'weight': row.delay_cost or '1',
         'goal': row.goal,
         'tally': row.tally,
         'due': row.due,
@@ -1682,7 +1701,7 @@ def offer_row(row: Offer, offered: bool) -> dict:
 
 
 def offer_rows(state: dict, selection: dict) -> list[dict]:
-    """Every row `doit next` prints: the offered pursuits in the draw's order, then each other active one, owed first.
+    """Every row `doit next` prints: the offered pursuits in the draw's order, then each other active one, owed first by score.
 
     The service answers these beside the state, so a client draws the screen
     without ordering or pricing a pursuit itself.
@@ -1697,7 +1716,11 @@ def offer_rows(state: dict, selection: dict) -> list[dict]:
 
 
 def explain_rows(state: dict, selection: dict) -> list[dict]:
-    """Every row `doit next --explain` prints, owed first, with the reason the register gives each."""
+    """Every row `doit next --explain` prints, owed first by score, with the reason the register gives each.
+
+    `weight` carries the delay cost and `pick` reads `owed` or nothing, for a CLI
+    released before the score.
+    """
     passed = set(state['suppressed'])
     pins = set(selection.get('pinned') or [])
     return [
@@ -1705,11 +1728,14 @@ def explain_rows(state: dict, selection: dict) -> list[dict]:
             'name': name,
             'offered': name in selection['offered'],
             'skipped': name in passed,
-            'weight': f'{state["weights"][name]:g}',
+            'delay_cost': factor_text(state['delay_costs'].get(name)),
+            'emphasis': factor_text(state['emphasis'].get(name)),
+            'score': score_text(state, name),
+            'weight': f'{state["delay_costs"].get(name, 1.0):g}',
             'goal': goal_text(state['active'][name]),
             'last': format_elapsed(state['days_since'][name]),
             'due': format_due(due_in_days(state, name)),
-            'pick': 'owed' if name in pins else f'{state["probability"][name] * 100:.1f}%',
+            'pick': 'owed' if name in pins else '',
             'reason': state['active'][name].get('reason') or '',
         }
         for name in offered_order(state, state['active'])
@@ -1719,12 +1745,17 @@ def explain_rows(state: dict, selection: dict) -> list[dict]:
 def explain_payload(state: dict) -> dict:
     """The full numeric state, the same shape recorded into every journal entry."""
     return {
-        # The weights are already scaled by these cycles. Naming them beside the
-        # weights lets a past day be read under the cycles in force that day,
+        # The cadences are already held by these cycles. Naming them beside the
+        # intervals lets a past day be read under the cycles in force that day,
         # rather than under whatever the register declares when it is read.
         'cycles': state['cycles'],
         'active': sorted(state['active']),
-        'weights': state['weights'],
+        # The focus whose emphasis the scores ran on, or None where none held.
+        'focus_id': state['focus_id'],
+        'delay_costs': state['delay_costs'],
+        'emphasis': state['emphasis'],
+        'days_overdue': {name: None if value is None else round(value, 2) for name, value in state['days_overdue'].items()},
+        'scores': {name: round(value, 2) for name, value in state['scores'].items()},
         'intervals': {name: round(value, 2) for name, value in state['intervals'].items() if not math.isinf(value)},
         'days_since': {name: None if value is None else round(value, 2) for name, value in state['days_since'].items()},
         'balance': {name: round(value, 2) for name, value in state['balance'].items()},
@@ -1741,8 +1772,6 @@ def explain_payload(state: dict) -> dict:
         # that moment with nothing else in the entry saying so.
         'zero_points': {name: when.isoformat() for name, when in state['origins'].items()},
         'suppressed': state['suppressed'],
-        'pool': {name: round(value, 3) for name, value in state['pool'].items()},
-        'probability': {name: round(value, 4) for name, value in state['probability'].items()},
         'paused': [name for name, config in state['pursuits'].items() if config.get('paused')],
         'term_ended': state['term_ended'],
         'tracked': sorted(state['tracked']),
@@ -1756,7 +1785,6 @@ def standing_from(payload: dict, register: dict, now: dt.datetime) -> dict:
     nothing here decides which pursuits are active, tracked or ended. An interval
     the payload leaves out is infinite, as :func:`explain_payload` drops it.
     """
-    weights = payload.get('weights') or {}
     intervals = payload.get('intervals') or {}
     zero_points = payload.get('zero_points') or {}
     return {
@@ -1766,8 +1794,12 @@ def standing_from(payload: dict, register: dict, now: dt.datetime) -> dict:
         'term_ended': set(payload['term_ended']),
         'tracked': set(payload.get('tracked') or []),
         'cycles': payload.get('cycles') or [],
-        'weights': weights,
-        'intervals': {name: float(intervals.get(name, math.inf)) for name in weights},
+        'focus_id': payload.get('focus_id'),
+        'delay_costs': payload.get('delay_costs') or {},
+        'emphasis': payload.get('emphasis') or {},
+        'days_overdue': payload.get('days_overdue') or {},
+        'scores': payload.get('scores') or {},
+        'intervals': {name: float(intervals.get(name, math.inf)) for name in payload['active']},
         'checkoff_size': payload.get('checkoff_size') or {},
         'days_since': payload.get('days_since') or {},
         'balance': payload.get('balance') or {},
@@ -1777,8 +1809,6 @@ def standing_from(payload: dict, register: dict, now: dt.datetime) -> dict:
         'weekly_minutes': payload.get('weekly_minutes') or {},
         'origins': {name: when for name, text in zero_points.items() if (when := journal.parse_time(text)) is not None},
         'suppressed': payload.get('suppressed') or [],
-        'pool': payload.get('pool') or {},
-        'probability': payload.get('probability') or {},
     }
 
 
@@ -1871,8 +1901,8 @@ def new_record(
 ) -> dict:
     """One journal entry, carrying the state that produced it where there is one, from ``machine`` as ``identity``.
 
-    The state vector is written into a record on purpose. Weights change, and
-    once they do there is no way to reconstruct what the numbers were when a thing
+    The state vector is written into a record on purpose. Delay costs and focuses
+    change, and once they do there is no way to reconstruct what the numbers were when a thing
     was logged — which is exactly what `drift` needs to be honest about a past
     week. Cheap to write now, impossible to backfill later.
 
@@ -1997,7 +2027,7 @@ def drift_rows(
     reset_at = zero_resets(records)
 
     rows = []
-    for name in sorted(pursuits, key=lambda key: -pursuits[key].get('weight', 0)):
+    for name, _ in by_delay_cost(pursuits):
         own = mine.get(name, [])
         seen = evidence_days.get(name, [])
         start = max(cutoff, reset_at.get(name) or cutoff)
@@ -2014,7 +2044,7 @@ def drift_rows(
                 'pursuit': name,
                 'unit': 'minutes' if name in weekly else 'checkoffs',
                 'goal': goal_text(pursuits[name]),
-                'weight': state['weights'].get(name),
+                'delay_cost': state['delay_costs'].get(name),
                 'reason': pursuits[name].get('reason'),
                 'since': start.isoformat(),
                 'asked': None if asked is None else round(asked, 1),

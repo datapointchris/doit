@@ -24,16 +24,25 @@ type Next struct {
 	ContextError string `json:"context_error"`
 	// Pursuits is the register, which the names cache lists.
 	Pursuits map[string]RegisterEntry `json:"pursuits"`
+	// Focus is the focus in force, whose emphasis the scores ran on, or nil.
+	Focus *Focus `json:"focus"`
 }
 
 // OfferRow is one pursuit's row on `doit next`, each cell as it prints.
 type OfferRow struct {
 	Name    string `json:"name"`
 	Offered bool   `json:"offered"`
-	Weight  string `json:"weight"`
-	Goal    string `json:"goal"`
-	Tally   string `json:"tally"`
-	Due     string `json:"due"`
+	// DelayCost is the pursuit's declared delay cost, or "" where it is 1.
+	DelayCost string `json:"delay_cost"`
+	// Emphasis is the focus's factor on the pursuit, or "" where it is 1.
+	Emphasis string `json:"emphasis"`
+	// Score is days overdue × delay cost × emphasis on an owed row, or "".
+	Score string `json:"score"`
+	// Weight carries the delay cost for a doit released before it. Nothing here reads it.
+	Weight string `json:"weight,omitempty"`
+	Goal   string `json:"goal"`
+	Tally  string `json:"tally"`
+	Due    string `json:"due"`
 	// Late is a pursuit past its due date by a day or more.
 	Late bool `json:"late"`
 	// Choices are what an offered pursuit could be, a line each.
@@ -47,11 +56,16 @@ type ExplainRow struct {
 	Name    string `json:"name"`
 	Offered bool   `json:"offered"`
 	Skipped bool   `json:"skipped"`
-	Weight  string `json:"weight"`
-	Goal    string `json:"goal"`
-	Last    string `json:"last"`
-	Due     string `json:"due"`
-	Pick    string `json:"pick"`
+	// DelayCost, Emphasis and Score read as on OfferRow.
+	DelayCost string `json:"delay_cost"`
+	Emphasis  string `json:"emphasis"`
+	Score     string `json:"score"`
+	Goal      string `json:"goal"`
+	Last      string `json:"last"`
+	Due       string `json:"due"`
+	// Weight and Pick are answered for a doit released before the score. Nothing here reads them.
+	Weight string `json:"weight,omitempty"`
+	Pick   string `json:"pick,omitempty"`
 	// Reason is the register's reason for the pursuit, or "".
 	Reason string `json:"reason"`
 }

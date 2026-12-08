@@ -74,4 +74,4 @@ class ForecastLoop:
         except Exception:
             log.exception('forecast_failed')
             return
-        log.info('forecast_taken', extra={'generated': reading['generated'], 'pursuits': len(reading['weights'])})
+        log.info('forecast_taken', extra={'generated': reading['generated'], 'pursuits': len(reading['goals'])})

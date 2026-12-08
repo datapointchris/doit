@@ -3,10 +3,10 @@
 `doit pursuits drift` answers this backwards — each goal against what you did.
 It can only speak about days that already happened, and it needs a season of them
 before it says anything. This answers it forwards, from the register as it stands
-right now, which is what makes a goal or a weight arguable *before* a month is
-spent proving it wrong.
+right now, which is what makes a goal or a delay cost arguable *before* a month
+is spent proving it wrong.
 
-**It runs the real draw, never a model of it.** Every simulated day calls
+**It runs the real order, never a model of it.** Every simulated day calls
 :func:`doit.pursuits.build_state` and :func:`doit.pursuits.compute_draw` against a
 journal the simulation is building as it goes. A reimplementation would be easier
 to read and would start disagreeing with the allocator the first time either
@@ -15,9 +15,9 @@ no longer exists. The injection points on ``build_state`` exist for this.
 
 **The competition for a day is the thing worth simulating, and it is why a
 spreadsheet cannot do this.** Every goal is declared on its own, but a day's
-budget is shared. What is owed comes first, heaviest first, so a heavy pursuit
-falling behind takes the head of the list, and whatever it pushes off the end of
-a short day falls behind in turn. Whether a register's goals fit in its budget
+budget is shared. What is owed comes first, highest score first, so a costly
+pursuit falling behind takes the head of the list, and whatever it pushes off the
+end of a short day falls behind in turn. Whether a register's goals fit in its budget
 cannot be read off the page.
 
 Two inputs it cannot derive and does not pretend to:
@@ -35,15 +35,14 @@ minutes the forecast assumes a day holds, not the length of a day.
 
 The behavioral model is one rule: walk the offered list from the top, do what
 fits in what is left, stop when nothing left fits. What that order is belongs to
-`pursuits.offered_order`, which puts what is owed first, heaviest first — so the
-budget goes to the heaviest debt, and the tail of the list is what a short day
-never reaches.
+`pursuits.offered_order`, which puts what is owed first, highest score first — so
+the budget goes to the costliest debt, and the tail of the list is what a short
+day never reaches.
 
-Durations are point estimates rather than sampled from an invented spread. What
-varies across replicates is then which pursuits the draw offers, which is a real
-random process, rather than a distribution nobody chose dressed up as a
-confidence interval. The order within one offer does not vary, because it is
-derived from the balances that day.
+Nothing in the order is sampled, and durations are point estimates rather than
+draws from an invented spread, so one walk is the whole forecast. Each simulated
+day applies the focus in force that day, so a focus lapses inside the walk on
+the day after its last.
 
 The service keeps every reading, because a recompute cannot rebuild one: it
 would read a register and a journal that have since moved.
@@ -56,6 +55,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from dataclasses import field
 
+from doit import focus
 from doit import journal
 from doit import pursuits
 from doit.actor import machine_name
@@ -68,10 +68,9 @@ HORIZONS = (7, 14, 30)
 
 DEFAULT_BUDGET_MINUTES = 120
 
-# Replicates per reading. The draw is sampled without replacement from eight
-# candidates, so the mean settles quickly; this is chosen for a stable tenth of an
-# occasion rather than for a tight tail.
-REPLICATES = 300
+# Walks per reading. Nothing is sampled, so one walk says everything a hundred
+# would. The field stays on a reading because readings stored before it kept more.
+WALKS = 1
 
 # Logs carrying a duration before the journal outranks the register's estimate.
 # Below this a single unusual evening moves the median more than the estimate is
@@ -128,7 +127,10 @@ class Reading:
     machine: str
     budget_minutes: int
     replicates: int
-    weights: dict[str, float] = field(default_factory=dict)
+    delay_costs: dict[str, float] = field(default_factory=dict)
+    # Each pursuit's emphasis on the day the reading was taken, and the focus that set it.
+    emphasis: dict[str, float] = field(default_factory=dict)
+    focus_id: str | None = None
     goals: dict[str, str] = field(default_factory=dict)
     durations: dict[str, dict] = field(default_factory=dict)
     horizons: dict[str, dict[str, dict]] = field(default_factory=dict)
@@ -192,11 +194,11 @@ def simulate(
     start: dt.datetime,
     days: int,
     budget: float,
-    replicate: int,
     evidence_days: dict[str, list[dt.date]] | None = None,
     cycles: list[pursuits.Cycle] | None = None,
+    focus_in_force: focus.Focus | None = None,
 ) -> list[tuple[int, str, float]]:
-    """One replicate: the real draw, run forward a day at a time against its own journal.
+    """The real order, run forward a day at a time against its own journal.
 
     ``observed`` and ``evidence_days`` are frozen at the moment of the forecast.
     Evidence would otherwise have to be invented for a future the backends cannot
@@ -205,16 +207,18 @@ def simulate(
     rather than dropped, so day one reads a pursuit paid through its app exactly
     as `doit next` does.
 
-    ``cycles`` are read once by the caller and judged against each simulated
-    day's date, so a cycle lapses inside the run on the day it would live.
-    None reads them from the register on every day.
+    ``cycles`` and ``focus_in_force`` are read once by the caller and judged
+    against each simulated day's date, so a cycle or a focus lapses inside the
+    run on the day it would live.
     """
     records = list(seed_records)
     done: list[tuple[int, str, float]] = []
     for day in range(days):
         when = start + dt.timedelta(days=day)
-        state = pursuits.build_state(register, when, records=records, observed=observed, evidence_days=evidence_days, cycles=cycles)
-        selection = pursuits.compute_draw(state, seed=replicate * 100_003 + day)
+        state = pursuits.build_state(
+            register, when, records=records, observed=observed, evidence_days=evidence_days, cycles=cycles, focus_in_force=focus_in_force
+        )
+        selection = pursuits.compute_draw(state)
         for name, minutes in spend_a_day(selection['offered'], cost, budget):
             done.append((day, name, minutes))
             records.append(
@@ -244,10 +248,10 @@ def forecast_from(
     live: dict,
     records: list[dict],
     cycles: list[pursuits.Cycle],
-    replicates: int = REPLICATES,
+    focus_in_force: focus.Focus | None = None,
     machine: str = '',
 ) -> Reading:
-    """Every replicate folded into one reading, taken as ``machine``.
+    """One walk of the order, read at each horizon, taken as ``machine``.
 
     ``records`` is the journal read after ``live`` was built. Building the state
     writes a first sighting for any pursuit the journal has never zeroed. Seeded
@@ -259,10 +263,7 @@ def forecast_from(
     horizon = max(HORIZONS)
     units = {name: 'minutes' if name in live['weekly_minutes'] else 'checkoffs' for name in active}
 
-    runs = [
-        simulate(register, records, live['observed'], cost, now, horizon, budget, replicate, live['evidence_days'], cycles)
-        for replicate in range(replicates)
-    ]
+    runs = [simulate(register, records, live['observed'], cost, now, horizon, budget, live['evidence_days'], cycles, focus_in_force)]
 
     horizons: dict[str, dict[str, dict]] = {}
     for days in HORIZONS:
@@ -297,8 +298,10 @@ def forecast_from(
         generated=now.isoformat(),
         machine=machine or machine_name(),
         budget_minutes=int(budget),
-        replicates=replicates,
-        weights=dict(live['weights']),
+        replicates=WALKS,
+        delay_costs=dict(live['delay_costs']),
+        emphasis=dict(live['emphasis']),
+        focus_id=live['focus_id'],
         goals={name: pursuits.goal_text(config) for name, config in active.items()},
         durations={name: dc.asdict(value) for name, value in cost.items()},
         horizons=horizons,

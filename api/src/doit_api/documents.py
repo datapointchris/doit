@@ -6,7 +6,7 @@ text is the authority: every view parses it with doit's own validators.
 
 Each entry is also a row of its own versioned table, written in the same
 transaction as the text. Those tables are what a question about a document over
-time reads: when a pursuit's weight moved, what the sources were last month. A
+time reads: when a pursuit's delay cost moved, what the sources were last month. A
 document that fails validation is refused whole, and nothing is written.
 """
 

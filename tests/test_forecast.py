@@ -1,6 +1,6 @@
 """Tests for doit.forecast — durations, the day model, the simulation, and grading.
 
-The draw's own math is tested in test_allocate and test_pursuits. What is tested
+The order's own math is tested in test_allocate and test_pursuits. What is tested
 here is the layer that runs it forward: which duration wins, how a day is spent,
 that a simulated log feeds back into the next day's state, and that a prediction
 is only graded once its window has closed.
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from doit import focus
 from doit import forecast
 from doit import pursuits
 
@@ -30,12 +31,12 @@ def registered() -> dict:
     return pursuits.pursuits_from_document(parsed(FIXTURE.read_text()), FIXTURE)
 
 
-def taken(budget: float, replicates: int) -> forecast.Reading:
+def taken(budget: float) -> forecast.Reading:
     """A forecast of the fixture register on a fresh journal, as the service takes one."""
     register = registered()
     written: list[dict] = []
     live = pursuits.build_state(register, NOW, append=written.extend, machine='testbox')
-    return forecast.forecast_from(register, NOW, budget, live, written, [], replicates, machine='testbox')
+    return forecast.forecast_from(register, NOW, budget, live, written, [], machine='testbox')
 
 
 def done(pursuit: str, minutes: int | None = None, days_ago: float = 0.0) -> dict:
@@ -52,8 +53,8 @@ def reading(generated: dt.datetime, horizons: dict, machine: str = 'testbox') ->
         generated=generated.isoformat(),
         machine=machine,
         budget_minutes=120,
-        replicates=10,
-        weights={'chores': 25.0},
+        replicates=1,
+        delay_costs={'chores': 1.0},
         goals={'chores': 'every 7d'},
         durations={'chores': {'minutes': 25.0, 'source': 'default', 'samples': 0}},
         horizons=horizons,
@@ -63,7 +64,7 @@ def reading(generated: dt.datetime, horizons: dict, machine: str = 'testbox') ->
 def test_a_weekly_goal_is_never_read_as_the_length_of_a_sitting():
     # Twenty hours a week says how much, not how long one sitting is, so the
     # fallback answers until the journal can.
-    register = {'a': {'weight': 5, 'weekly_minutes': 1200}}
+    register = {'a': {'weekly_minutes': 1200}}
     assert forecast.durations(register, [done('a', 90)]).get('a') == forecast.Duration(float(forecast.FALLBACK_MINUTES), 'default', 1)
 
 
@@ -129,28 +130,26 @@ def test_the_simulation_feeds_its_own_logs_back_into_the_next_day():
     # balance, which changes what is owed tomorrow and so what heads the list.
     active = pursuits.build_state(registered(), NOW)['active']
     cost = forecast.durations(active, [])
-    run = forecast.simulate(registered(), [], {}, cost, NOW, 5, 120, replicate=1)
+    run = forecast.simulate(registered(), [], {}, cost, NOW, 5, 120)
     assert run
     assert {day for day, _, _ in run} <= set(range(5))
-    # Nothing is done twice in one day: the draw samples without replacement.
+    # Nothing is done twice in one day: the order names each pursuit once.
     for day in range(5):
         names = [name for chosen, name, _ in run if chosen == day]
         assert len(names) == len(set(names))
 
 
 def test_the_simulation_reaches_the_pursuit_the_real_draw_pins():
-    # `chores` has never been done, so the live allocator pins it. It is lighter
-    # than the two pursuits ahead of it, so it waits a day for the budget, and a
-    # forecast that never offered it would mean the simulation had stopped
-    # running the same draw.
+    # `chores` has never been done, so the live order pins it. A forecast that
+    # never offered it would mean the simulation had stopped running the same order.
     active = pursuits.build_state(registered(), NOW)['active']
     cost = forecast.durations(active, [])
-    run = forecast.simulate(registered(), [], {}, cost, NOW, 3, 120, replicate=1)
+    run = forecast.simulate(registered(), [], {}, cost, NOW, 3, 120)
     assert 'chores' in {name for _, name, _ in run}
 
 
 def test_a_forecast_predicts_every_active_pursuit_at_every_horizon():
-    result = taken(120, replicates=5)
+    result = taken(120)
     active = pursuits.build_state(registered(), NOW)['active']
     for days in forecast.HORIZONS:
         assert set(result.horizons[str(days)]) == set(active)
@@ -158,14 +157,14 @@ def test_a_forecast_predicts_every_active_pursuit_at_every_horizon():
 
 
 def test_a_longer_horizon_never_predicts_fewer_occasions():
-    result = taken(120, replicates=5)
+    result = taken(120)
     for name in result.horizons['7']:
         assert result.horizons['30'][name]['occasions'] >= result.horizons['7'][name]['occasions']
 
 
 def test_a_bigger_budget_never_predicts_less_work():
-    lean = taken(60, replicates=5)
-    rich = taken(240, replicates=5)
+    lean = taken(60)
+    rich = taken(240)
 
     def total(result):
         return sum(row['occasions'] for row in result.horizons['30'].values())
@@ -174,20 +173,35 @@ def test_a_bigger_budget_never_predicts_less_work():
 
 
 def test_a_reading_records_where_each_duration_came_from():
-    result = taken(120, replicates=5)
+    result = taken(120)
     assert {value['source'] for value in result.durations.values()} <= {'measured', 'default'}
 
 
 def test_a_reading_carries_what_each_goal_asks_over_each_horizon():
     # Stored beside the prediction, because the register can move after the
     # reading is taken and the comparison has to be against the goal it ran on.
-    result = taken(120, replicates=3)
+    result = taken(120)
 
     week = result.horizons['7']
     assert (week['chores']['asked'], week['chores']['unit']) == (1.0, 'checkoffs')
     assert (week['study-computer-science']['asked'], week['study-computer-science']['unit']) == (3.5, 'checkoffs')
     assert (week['read-library']['asked'], week['read-library']['unit']) == (45.0, 'minutes')
     assert result.goals['read-library'] == '45m a week'
+
+
+def test_the_forecast_lapses_a_focus():
+    """A focus leaning on `a` through day 2 keeps it on top, and on day 3 `b`, further behind, takes the one sitting a day holds."""
+    register = pursuits.pursuits_from_document(parsed('pursuits:\n  a:\n    cadence: 1d\n  b:\n    cadence: 1d\n'), 'pursuits.yml')
+    records = [{'pursuit': name, 'event': 'reset', 'occurred_at': (NOW - dt.timedelta(days=10)).isoformat()} for name in register]
+    leaning = focus.Focus('f1', 'a first for three days', NOW.date() + dt.timedelta(days=2), {'a': 100.0})
+    live = pursuits.build_state(register, NOW, list(records), append=records.extend, machine='testbox', focus_in_force=leaning)
+    cost = {name: forecast.Duration(45.0, 'default', 0) for name in register}
+
+    run = forecast.simulate(register, records, {}, cost, NOW, 5, 45.0, focus_in_force=leaning)
+    reading = forecast.forecast_from(register, NOW, 45.0, live, records, [], leaning)
+
+    assert [name for _, name, _ in run] == ['a', 'a', 'a', 'b', 'b']
+    assert (reading.focus_id, reading.emphasis) == ('f1', {'a': 100.0, 'b': 1.0})
 
 
 def test_a_goal_is_met_in_its_own_unit():

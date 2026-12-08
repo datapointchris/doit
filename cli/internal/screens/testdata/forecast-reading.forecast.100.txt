@@ -6,5 +6,5 @@ Forecast · 120 min a day ──────────────────
   novel-reading-on-the-train  1.4   6.0   4.0  60m a week      93%  40m measured
   letters                     1.0   4.4   3.3  every 7d       102%  45m default
 
-  12 min/day left unspent · 300 runs
+  12 min/day left unspent
   estimates: 3 measured · 2 default · doit pursuits log --minutes measures them

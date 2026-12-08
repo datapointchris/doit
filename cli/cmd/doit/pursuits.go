@@ -26,12 +26,13 @@ import (
 func newPursuitsCommand() *cobra.Command {
 	cmd := goclikit.AsNamespace(&cobra.Command{
 		Use:   "pursuits",
-		Short: "What `doit next` draws from: each pursuit, its goal and its weight",
-		Long: "What `doit next` draws from: each pursuit, its goal and its weight. Bare `doit pursuits`\n" +
+		Short: "What `doit next` orders: each pursuit, its goal and its delay cost",
+		Long: "What `doit next` orders: each pursuit, its goal and its delay cost. Bare `doit pursuits`\n" +
 			"lists them, as `doit pursuits list` does.\n\n" +
-			"A pursuit is something you mean to keep doing, at a pace you declare. Its weight orders\n" +
-			"what is owed and picks the rest of the draw. The register is the document holding them,\n" +
-			"which `doit pursuits edit` opens.",
+			"A pursuit is something you mean to keep doing, at a pace you declare. Its delay cost is\n" +
+			"what falling behind on it costs, 1 where it declares none, and it orders the pursuit\n" +
+			"among those owed. The register is the document holding them, which `doit pursuits edit`\n" +
+			"opens.",
 		Example: "  doit pursuits list                   every pursuit and when it is next due\n" +
 			"  doit pursuits log read --minutes 40  record a 40-minute sitting of a timed pursuit\n" +
 			"  doit pursuits drift                  what each goal asked for against what you did",
@@ -53,8 +54,8 @@ func newPursuitsListCommand() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "Every pursuit, its weight, goal and when it is next due",
-		Example: "  doit pursuits list         every pursuit, its weight, goal and when it is next due\n" +
+		Short: "Every pursuit, its delay cost, goal and when it is next due",
+		Example: "  doit pursuits list         every pursuit, its delay cost, goal and when it is next due\n" +
 			"  doit pursuits list --json  the same pursuits and the state behind them, as data",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return listPursuits(cmd, asJSON) },
@@ -324,7 +325,7 @@ func checkedPursuit(cmd *cobra.Command, client *service.Client, wanted logWanted
 	}
 }
 
-// listForPrompt lists the pursuits that "Which pursuit?" offers, heaviest
+// listForPrompt lists the pursuits that "Which pursuit?" offers, costliest
 // first, and marks the draw still on screen.
 func listForPrompt(out io.Writer, rows []service.PromptRow, offered []string) {
 	palette := gotermstyle.PaletteFor(os.Stdout)
@@ -455,7 +456,7 @@ func newPursuitsSkipCommand() *cobra.Command {
 			}
 			palette := gotermstyle.PaletteFor(os.Stdout)
 			matched := terminalcontrol.Strip(passed.Entry.Pursuit)
-			_, _ = fmt.Fprintf(out, "%s %s — out of the draw for %dd, until %s. Owes nothing meanwhile, weight untouched.\n",
+			_, _ = fmt.Fprintf(out, "%s %s — out of the draw for %dd, until %s. Owes nothing meanwhile.\n",
 				palette.Paint(gotermstyle.CodeYellow, "Passed"), matched, passed.Days, until)
 			_, _ = fmt.Fprintf(out, "  Back sooner:  %s\n", palette.Paint(gotermstyle.CodeCyan, "doit pursuits resume "+matched))
 			return nil
@@ -679,7 +680,7 @@ func newPursuitsEditCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:     "edit",
 		Short:   "Edit the pursuits in your editor, starting from an annotated template where none are written",
-		Example: "  doit pursuits edit  change a pace or a weight, or add a pursuit",
+		Example: "  doit pursuits edit  change a pace or a delay cost, or add a pursuit",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := editedOrExit(cmd, "pursuits"); err != nil {

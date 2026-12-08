@@ -30,7 +30,8 @@
       {
         "name": "paused-thing",
         "paced": true,
-        "weight": "50",
+        "delay_cost": "3",
+        "weight": "3",
         "goal": "every 3d",
         "last": "never",
         "due": "—",
@@ -41,7 +42,8 @@
       {
         "name": "study-computer-science",
         "paced": true,
-        "weight": "35",
+        "delay_cost": "2",
+        "weight": "2",
         "goal": "every 2d",
         "last": "never",
         "due": "due today",
@@ -52,7 +54,8 @@
       {
         "name": "read-library",
         "paced": true,
-        "weight": "30",
+        "delay_cost": "1.9",
+        "weight": "1.9",
         "goal": "45m a week",
         "last": "2d ago",
         "due": "due in 5d",
@@ -63,7 +66,8 @@
       {
         "name": "chores",
         "paced": true,
-        "weight": "25",
+        "delay_cost": "1.5",
+        "weight": "1.5",
         "goal": "every 7d",
         "last": "9d ago",
         "due": "due today",
@@ -74,7 +78,8 @@
       {
         "name": "practice-piano",
         "paced": true,
-        "weight": "15",
+        "delay_cost": "1",
+        "weight": "1",
         "goal": "every 2d",
         "last": "never",
         "due": "due today",
@@ -85,7 +90,8 @@
       {
         "name": "errands",
         "paced": true,
-        "weight": "12",
+        "delay_cost": "1",
+        "weight": "1",
         "goal": "every 3d",
         "last": "never",
         "due": "due today",
@@ -96,7 +102,8 @@
       {
         "name": "stretch",
         "paced": true,
-        "weight": "10",
+        "delay_cost": "1",
+        "weight": "1",
         "goal": "every 1d",
         "last": "4w ago",
         "due": "due today",
@@ -107,6 +114,7 @@
       {
         "name": "sketch",
         "paced": false,
+        "delay_cost": "",
         "weight": "",
         "goal": "tracked",
         "last": "4d ago",

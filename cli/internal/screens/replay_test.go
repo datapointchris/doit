@@ -109,6 +109,14 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				var answer service.Nudge
 				readAnswer(t, answerName, &answer)
 				err = ReviewNudge(&out, answer, widths, palette)
+			case "focus":
+				var answer service.FocusStanding
+				readAnswer(t, answerName, &answer)
+				err = FocusStanding(&out, answer, widths, palette)
+			case "focuses":
+				var answer []service.Focus
+				readAnswer(t, answerName, &answer)
+				err = Focuses(&out, answer, widths, palette)
 			case "sources":
 				var answer service.Sources
 				readAnswer(t, answerName, &answer)
