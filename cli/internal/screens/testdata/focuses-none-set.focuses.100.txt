@@ -1,3 +1,0 @@
-Focuses ────────────────────────────────────────────────────────────────────────────────────────────
-  No focus has been set. Set one with `doit focus set --statement <text> --until <YYYY-MM-DD>
-[--emphasis <pursuit>=<factor>]...`.
