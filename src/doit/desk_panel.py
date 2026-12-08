@@ -11,6 +11,10 @@ A habit's checklist item carries two keys, `key` to tick one set and
 `untick_key` to take the latest back, beside the one `completes` they share.
 So no reader parses a key or lists a kind to learn what a pick does.
 
+A pile's suggestion completes kind `pile`, and carries the pile's `command`. A
+pick on it logs nothing and shows that command, because a pile's depth is read
+live from the app holding its rows.
+
 No part holds minutes away from the desk. A timed pursuit's Log starts from its
 `usual_minutes`, because an amount inferred from time away was weighed and
 rejected.
@@ -22,6 +26,7 @@ import datetime as dt
 from doit import dashboard
 from doit import happened
 from doit import lanes
+from doit import piles as pile_rules
 from doit import quota
 from doit import sources
 from doit import today
@@ -96,6 +101,25 @@ def figures(pursuit: dict | None) -> dict:
     """What today asks of a pursuit, what it paid and what is behind, from today's figures. Null where the figures do not count it."""
     found = pursuit or {}
     return {'need': found.get('need'), 'done': found.get('done'), 'behind': found.get('behind')}
+
+
+def pile_suggestion(selection: dict, name: str, entry: dict, now: dt.datetime) -> dict:
+    """A pile drawn first: its row's text, and its command, which a pick on it shows to run."""
+    return {
+        'draw_id': selection.get('draw_id'),
+        'pursuit': name,
+        'item_id': None,
+        'label': '\n'.join(pile_rules.item_lines(entry, now)),
+        'description': entry.get('description') or '',
+        'unit': 'rows',
+        'writes_through': False,
+        'usual_minutes': None,
+        **figures(None),
+        **completion(CompletionKind.PILE, name),
+        'choices': [],
+        'choices_error': None,
+        'command': entry.get('command'),
+    }
 
 
 def suggestion(selection: dict, register: dict, usual: dict, days: dict[str, dict], items: dict[str, dict]) -> dict:
@@ -289,6 +313,7 @@ def view(
     *,
     now: dt.datetime,
     register: dict,
+    piles: dict,
     usual: dict,
     day: today.Day,
     selection: dict | None,
@@ -299,6 +324,7 @@ def view(
 ) -> dict:
     """The desk panel view, from the service's reads.
 
+    `piles` is each pile as the state holds it, read where the draw's first row is one.
     `selection` is the draw the suggestion comes from, or None with
     `suggestion_reason` saying why there is none. `items` holds the resolve of
     each write-through pursuit and of the suggested one. `life` is the life
@@ -308,10 +334,16 @@ def view(
     days = {entry['name']: entry for entry in totals['pursuits']}
     if selection is not None and not selection.get('offered'):
         selection, suggestion_reason = None, NOTHING_OFFERED
+    if selection is None:
+        suggested = None
+    elif (first := selection['offered'][0]) in piles:
+        suggested = pile_suggestion(selection, first, piles[first], now)
+    else:
+        suggested = suggestion(selection, register, usual, days, items)
     return {
         'schema_version': SCHEMA_VERSION,
         'generated_at': lanes.timestamp(now),
-        'suggestion': suggestion(selection, register, usual, days, items) if selection is not None else None,
+        'suggestion': suggested,
         'suggestion_reason': None if selection is not None else suggestion_reason,
         'answers': answers(),
         'totals': totals,

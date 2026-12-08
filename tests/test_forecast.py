@@ -17,6 +17,7 @@ import pytest
 
 from doit import focus
 from doit import forecast
+from doit import piles
 from doit import pursuits
 
 FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'pursuits' / 'pursuits.yml'
@@ -202,6 +203,33 @@ def test_the_forecast_lapses_a_focus():
 
     assert [name for _, name, _ in run] == ['a', 'a', 'a', 'b', 'b']
     assert (reading.focus_id, reading.emphasis) == ('f1', {'a': 100.0, 'b': 1.0})
+
+
+def test_the_forecast_leaves_piles_out():
+    """A focused pile over its limit tops the live order, yet the forecast spends no minute on it and keeps none of its factors."""
+    register = pursuits.pursuits_from_document(parsed('pursuits:\n  a:\n    cadence: 1d\n'), 'pursuits.yml')
+    records = [{'pursuit': 'a', 'event': 'reset', 'occurred_at': (NOW - dt.timedelta(days=3)).isoformat()}]
+    inbox = {'adapter': 'fleet-inbox', 'limit': 1, 'delay_cost': 50.0}
+    arrivals = [(NOW - dt.timedelta(days=day)).isoformat() for day in (1, 2, 3)]
+    observations = {'piles': {'inbox': {**piles.reading(piles.parsed(arrivals), NOW), 'declaration': 'fleet-inbox'}}}
+    leaning = focus.Focus('f1', 'the inbox first', NOW.date() + dt.timedelta(days=2), {'inbox': 10.0})
+    live = pursuits.build_state(
+        register,
+        NOW,
+        list(records),
+        append=records.extend,
+        machine='testbox',
+        observations=observations,
+        focus_in_force=leaning,
+        piles={'inbox': inbox},
+    )
+
+    reading = forecast.forecast_from(register, NOW, 45.0, live, records, [], leaning, machine='testbox')
+
+    assert pursuits.pinned(live)[0] == 'inbox'
+    assert 'inbox' not in {**reading.delay_costs, **reading.emphasis, **reading.goals, **reading.durations}
+    assert all('inbox' not in predicted for predicted in reading.horizons.values())
+    assert reading.unspent_minutes_per_day == 0.0
 
 
 def test_a_goal_is_met_in_its_own_unit():

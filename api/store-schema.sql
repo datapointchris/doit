@@ -124,6 +124,38 @@ CREATE TABLE offer_counts_by_day (
     offered INTEGER NOT NULL CHECK (offered > 0),
     PRIMARY KEY (day, machine, pursuit)
 );
+CREATE TABLE piles (
+        -- The pile's name in the pursuits document's `piles:` block.
+        name TEXT PRIMARY KEY,
+        -- The pile as the document declares it, as JSON, so it reads back exactly as written.
+        settings TEXT NOT NULL CHECK (json_valid(settings)),
+        -- What working the pile down means, in a few words. Null where it declares none.
+        description TEXT GENERATED ALWAYS AS (json_extract(settings, '$.description')) VIRTUAL,
+        -- The read the service makes of the app holding the rows: fleet-inbox or ingestion-review.
+        adapter TEXT GENERATED ALWAYS AS (json_extract(settings, '$.adapter')) VIRTUAL,
+        -- How many rows may wait before the pile is owed, the document's `limit`.
+        waiting_limit INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.limit')) VIRTUAL,
+        -- What falling behind on it costs against the other rows. Null where it declares none, which reads 1.
+        delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL,
+        -- What to run to work the pile down, shown on its row. Null where it declares none.
+        command TEXT GENERATED ALWAYS AS (json_extract(settings, '$.command')) VIRTUAL,
+     valid_from TEXT NOT NULL);
+CREATE TABLE piles_history (
+        -- The pile's name in the pursuits document's `piles:` block.
+        name TEXT NOT NULL,
+        -- The pile as the document declares it, as JSON, so it reads back exactly as written.
+        settings TEXT NOT NULL CHECK (json_valid(settings)),
+        -- What working the pile down means, in a few words. Null where it declares none.
+        description TEXT GENERATED ALWAYS AS (json_extract(settings, '$.description')) VIRTUAL,
+        -- The read the service makes of the app holding the rows: fleet-inbox or ingestion-review.
+        adapter TEXT GENERATED ALWAYS AS (json_extract(settings, '$.adapter')) VIRTUAL,
+        -- How many rows may wait before the pile is owed, the document's `limit`.
+        waiting_limit INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.limit')) VIRTUAL,
+        -- What falling behind on it costs against the other rows. Null where it declares none, which reads 1.
+        delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL,
+        -- What to run to work the pile down, shown on its row. Null where it declares none.
+        command TEXT GENERATED ALWAYS AS (json_extract(settings, '$.command')) VIRTUAL,
+     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
 CREATE TABLE pursuit_cycles (name TEXT PRIMARY KEY,
     settings TEXT NOT NULL CHECK (json_valid(settings)),
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
@@ -241,6 +273,16 @@ CREATE TRIGGER forecast_settings_keeps_what_an_update_replaced AFTER UPDATE ON f
     END;
 CREATE INDEX journal_events_by_pursuit ON journal_events (pursuit, occurred_at);
 CREATE INDEX journal_events_by_time ON journal_events (occurred_at);
+CREATE INDEX piles_history_by_key ON piles_history (name, valid_from);
+CREATE TRIGGER piles_keeps_what_a_delete_removed AFTER DELETE ON piles
+    BEGIN
+        INSERT INTO piles_history (name, settings, valid_from, valid_to)
+        VALUES (OLD.name, OLD.settings, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER piles_keeps_what_an_update_replaced AFTER UPDATE ON piles
+    BEGIN
+        INSERT INTO piles_history (name, settings, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.valid_from, NEW.valid_from);
+    END;
 CREATE INDEX pursuit_cycles_history_by_key ON pursuit_cycles_history (name, valid_from);
 CREATE TRIGGER pursuit_cycles_keeps_what_a_delete_removed AFTER DELETE ON pursuit_cycles
     BEGIN

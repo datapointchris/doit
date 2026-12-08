@@ -414,6 +414,23 @@ button:disabled {
   margin-top: 0.6rem;
 }
 
+.pile {
+  margin: 0.8rem 0 0.2rem;
+}
+
+.pile-description {
+  color: var(--text-muted);
+}
+
+.pile-command {
+  margin-top: 0.5rem;
+}
+
+.pile-command code {
+  font-family: var(--mono);
+  user-select: all;
+}
+
 /* ---------- progress ---------- */
 
 .bar {

@@ -50,10 +50,44 @@ func PursuitList(w io.Writer, list service.PursuitList, offers service.Offers, w
 		pr.cut(l)
 		reasonUnder(pr, row.Reason)
 	}
+	if len(list.PileRows) > 0 {
+		pr.blank()
+		pileRows(pr, list.PileRows)
+	}
 	pr.blank()
 	pr.wrap(line{}.add("  "+orderLegend+tracking+" · ", "").add("doit pursuits edit", gotermstyle.CodeCyan))
 	strandedOffers(pr, offers)
 	return pr.written
+}
+
+// pileRows prints each pile under the pursuits: its delay cost, its rows
+// against its limit, how old its reading is and how far over it is. Under the
+// row go why its newest read failed and the command that works it down.
+func pileRows(pr *printer, rows []service.PileRow) {
+	names, costs, goals, reads := 0, 0, 0, 0
+	for _, row := range rows {
+		names, costs = max(names, runes(row.Name)), max(costs, runes(row.DelayCost))
+		goals, reads = max(goals, runes(row.Goal)), max(reads, runes(row.Read))
+	}
+	pr.cut(line{}.add("  Piles, read live from the app that holds their rows", gotermstyle.CodeBold))
+	for _, row := range rows {
+		late := ""
+		if row.Late {
+			late = gotermstyle.CodeYellow
+		}
+		l := line{}.add("  ", "").add(padded(row.Name, names), gotermstyle.CodeWhite).add("  cost "+padded(row.DelayCost, costs), "")
+		l = l.add("  "+padded(row.Goal, goals), "").add("  "+padded(row.Read, reads), "").add("  ", "").add(row.Due, late)
+		if row.Standing != "" {
+			l = l.add("  "+row.Standing, gotermstyle.CodeYellow)
+		}
+		pr.cut(l)
+		if row.Error != "" {
+			pr.wrap(line{}.add(reasonIndent+row.Error, gotermstyle.CodeRed))
+		}
+		if row.Command != "" {
+			reasonUnder(pr, "run "+row.Command)
+		}
+	}
 }
 
 // reasonUnder prints a pursuit's reason on the lines under its row, wrapped,

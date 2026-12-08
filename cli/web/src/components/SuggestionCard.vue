@@ -11,7 +11,29 @@
     <template v-if="suggestion">
       <h1>{{ suggestion.pursuit }}</h1>
       <div
-        v-if="suggestion.choices.length"
+        v-if="pile"
+        class="pile">
+        <p
+          v-if="suggestion.description"
+          class="pile-description">
+          {{ suggestion.description }}
+        </p>
+        <p
+          v-if="suggestion.command"
+          class="pile-command">
+          Run
+          <code>{{ suggestion.command }}</code>
+          to work it down.
+        </p>
+        <p
+          v-for="line in pileFailures"
+          :key="line"
+          class="failed">
+          {{ line }}
+        </p>
+      </div>
+      <div
+        v-else-if="suggestion.choices.length"
         class="choices">
         <button
           v-for="(choice, index) in suggestion.choices"
@@ -39,7 +61,9 @@
         class="failed">
         {{ suggestion.choices_error }}
       </p>
-      <div class="logbar">
+      <div
+        v-if="!pile"
+        class="logbar">
         <PickButton
           kind="btn-primary"
           :pick-key="logKey"
@@ -122,6 +146,15 @@ const UNUSUAL_START = 30
 
 const suggestion = computed(() => props.view.suggestion)
 const timed = computed(() => suggestion.value?.unit === 'minutes')
+// A pile's depth is read live, so its card shows the command that works it down rather than a Log.
+const pile = computed(() => suggestion.value?.completes?.kind === 'pile')
+// The lines of a pile's label past its command or description, which say why its newest read failed.
+const pileFailures = computed(() => {
+  const current = suggestion.value
+  if (!current || !pile.value) return []
+  const shown = new Set([current.command, current.description].filter(Boolean))
+  return current.label.split('\n').filter((line) => line.trim() && !shown.has(line))
+})
 const chosen = ref(0)
 const minutes = ref(UNUSUAL_START)
 /** What the log was, as typed beside Log. */

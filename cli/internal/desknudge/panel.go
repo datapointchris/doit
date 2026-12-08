@@ -33,10 +33,12 @@ const (
 
 // The completion kinds that the watch completes by an owner of their own. The
 // view's completion_kind definition holds the whole set, and every other kind
-// is an entry of a review register.
+// is an entry of a review register. A pile completes nothing: a pick on one
+// shows its command, because its depth is read live.
 const (
 	KindPursuit = "pursuit"
 	KindHabit   = "habit"
+	KindPile    = "pile"
 )
 
 const (
@@ -190,6 +192,8 @@ type suggestionPart struct {
 	Key           *string      `json:"key"`
 	Completes     *Completes   `json:"completes"`
 	Choices       []choicePart `json:"choices"`
+	// Command is a pile's command, which a pick on it shows. A pursuit's suggestion carries none.
+	Command *string `json:"command,omitempty"`
 }
 
 type pursuitsPart struct {
@@ -260,6 +264,8 @@ type entry struct {
 	ticks, target *int
 	// untickKey is the key that takes a checklist item's latest set back, on the entry that ticks it.
 	untickKey string
+	// command is a pile's command, which a pick on the pile shows to run.
+	command string
 }
 
 func (e entry) note() bool  { return e.key == "" }
@@ -430,7 +436,11 @@ func suggestedEntries(s *suggestionPart) []entry {
 		if label != "" {
 			text += " · " + label
 		}
-		return []entry{{key: *s.Key, completes: *s.Completes, text: text, group: "pursuits", unit: s.Unit, usual: s.UsualMinutes, suggested: true}}
+		command := ""
+		if s.Command != nil {
+			command = *s.Command
+		}
+		return []entry{{key: *s.Key, completes: *s.Completes, text: text, group: "pursuits", unit: s.Unit, usual: s.UsualMinutes, suggested: true, command: command}}
 	}
 	var all, settled []entry
 	for _, choice := range s.Choices {

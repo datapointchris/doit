@@ -64,7 +64,9 @@ func newRootCommand() *cobra.Command {
 			"A pursuit is something you mean to keep doing, at a pace you declare, with a delay cost:\n" +
 			"what falling behind on it costs. The draw is what `doit next` offers from them: everything\n" +
 			"owed, by days overdue × delay cost × the focus's emphasis, then the rest by when each\n" +
-			"comes due. A focus is where attention goes until a last day, set with `doit focus set`.\n" +
+			"comes due. A pile is rows waiting on you in another app, such as the fleet inbox, owed\n" +
+			"once more of them wait than its limit. A focus is where attention goes until a last day,\n" +
+			"set with `doit focus set`.\n" +
 			"A lane is one list on the dashboard: what one app says is outstanding. A review item is\n" +
 			"something to revisit on a cadence.",
 		Example: "  doit                                 the board, where a key completes a row\n" +

@@ -80,12 +80,12 @@ def checked_until(text: str, today: dt.date) -> dt.date:
     return until
 
 
-def checked_emphasis(emphasis: Mapping[str, object], pursuits: Collection[str]) -> dict[str, float]:
-    """Each named pursuit's emphasis, refused where a name is no pursuit in the register or a factor is not above 0."""
+def checked_emphasis(emphasis: Mapping[str, object], registered: Collection[str]) -> dict[str, float]:
+    """Each named row's emphasis, refused where a name is no pursuit or pile in the register or a factor is not above 0."""
     checked = {}
     for name, factor in emphasis.items():
-        if name not in pursuits:
-            raise ValueError(f'emphasis {name}: not a pursuit in the register; `doit pursuits list` names them')
+        if name not in registered:
+            raise ValueError(f'emphasis {name}: not a pursuit or a pile in the register; `doit pursuits list` names them')
         if not isinstance(factor, int | float) or isinstance(factor, bool) or not math.isfinite(factor) or factor <= 0:
             raise ValueError(f'emphasis {name}={factor}: a factor is a number above 0; a pursuit wanted out of the order is paused')
         checked[name] = float(factor)

@@ -266,6 +266,16 @@ Shapes that look wrong and are not:
 - **`readers/projects.py` picks the focus project itself.** projects serves its items and which
   are blocked, and its CLI picks the focus in `projects next`. The module copies that rule, so a
   change to it in projects is made here too.
+- **`readers/fleet.py` refuses an answer whose rows do not number `waits_on_person`.** Each fleet
+  release older than the `rows=waits-on-person` filter ignores it and answers no rows. Counted as
+  given, that answer reads as an empty inbox, so the pile reads as clear while its rows wait.
+- **The ingestion pile asks `GET /review` itself rather than sharing the lane's read.** The
+  lane reads through the sources document, and the pile reads beside the evidence. Both pass the
+  answer through `dashboard.checked_review`, so the pile never counts an answer that the lane
+  refuses.
+- **A pile never joins `state['active']`.** Every reader of `active` prices a pace, logs, drifts
+  or forecasts, and a pile does none of those. `pursuits.ordered_rows` is the one list that holds
+  both, and only the order and the rows read it.
 - **The desk-check lane reads every record the table keeps.** Each machine and check's newest
   outcome stands, with no time window, so a failure stays until a later pass. A window would drop
   a failure from a machine that went quiet before it was fixed.

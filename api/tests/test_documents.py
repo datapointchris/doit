@@ -2,6 +2,12 @@ import json
 
 from conftest import client_for
 
+from doit import piles
+from doit_api.readers.declared_reads import Readers
+from doit_api.readers.github import GitHub
+from doit_api.settings import ClickHouseSettings
+from doit_api.settings import GitHubSettings
+
 PURSUITS = """\
 forecast:
   budget_minutes: 120
@@ -28,3 +34,28 @@ def test_an_edit_keeps_the_row_it_replaced_and_a_refused_document_writes_nothing
     assert [(json.loads(row['settings'])['weight'], row['valid_to'] is None) for row in versions] == [(3, False), (5, True)]
     assert refused.status_code == 422
     assert len(client.get('/api/v1/documents/pursuits/versions').json()) == 2
+
+
+PILES = """
+piles:
+  clear-the-inbox:
+    adapter: fleet-inbox
+    limit: 100
+"""
+
+
+def test_saving_refuses_an_adapter_with_no_reader_and_a_weight_after_the_contract(store):
+    """A pile naming an adapter that the service cannot read would never be read, so the document is refused whole."""
+    client = client_for(store)
+    readers = Readers({}, GitHub(GitHubSettings()), ClickHouseSettings())
+
+    saved = client.put('/api/v1/documents/pursuits', json={'text': PURSUITS + PILES})
+    refused = client.put('/api/v1/documents/pursuits', json={'text': PURSUITS + PILES.replace('fleet-inbox', 'fleet-outbox')})
+
+    assert saved.status_code == 200
+    assert refused.status_code == 422
+    assert refused.json()['message'] == (
+        'pursuits: pile clear-the-inbox: the service has no read for the fleet-outbox adapter; it reads fleet-inbox, ingestion-review'
+    )
+    assert set(readers.pile_reads) == set(piles.ADAPTERS), 'every adapter that a save accepts has a read'
+    assert [json.loads(row['settings'])['adapter'] for row in client.get('/api/v1/history/piles').json()] == ['fleet-inbox']

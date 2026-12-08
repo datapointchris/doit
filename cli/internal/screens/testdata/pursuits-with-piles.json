@@ -1,0 +1,14 @@
+{
+  "offers": {"counts": {}, "recent": {}, "stranded": [], "window": "90d"},
+  "list": {
+    "pursuits": {"chores": {"description": "The maintenance list"}},
+    "rows": [
+      {"name": "chores", "paced": true, "delay_cost": "1.5", "weight": "", "goal": "every 7d", "last": "9d ago", "due": "due today", "late": true, "standing": "", "reason": ""}
+    ],
+    "pile_rows": [
+      {"name": "clear-the-inbox", "delay_cost": "1.5", "goal": "394 waiting, limit 100", "due": "3w over", "late": true, "read": "read 4m ago", "error": "", "standing": "", "command": "claude /answer-waiting"},
+      {"name": "clear-ingestion", "delay_cost": "1", "goal": "limit 20", "due": "not read", "late": true, "read": "never read", "error": "ingestion answered 503 to GET /review", "standing": "", "command": "doit tui"},
+      {"name": "old-pile", "delay_cost": "1", "goal": "3 waiting, limit 10", "due": "room for 7", "late": false, "read": "read 2h ago", "error": "", "standing": "skipped", "command": ""}
+    ]
+  }
+}

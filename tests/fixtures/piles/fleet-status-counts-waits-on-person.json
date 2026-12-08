@@ -1,0 +1,2666 @@
+{
+  "counts": {
+    "archived": 11501,
+    "distress": 0,
+    "duplicate": 109,
+    "escalated": 394,
+    "fixing": 2,
+    "new": 6139,
+    "resolved": 978,
+    "verifying": 405
+  },
+  "kinds": [
+    {
+      "kind": "capture",
+      "status": "archived",
+      "rows": 78,
+      "listed": 0,
+      "waits_on": {
+        "closed": 78
+      }
+    },
+    {
+      "kind": "capture",
+      "status": "escalated",
+      "rows": 15,
+      "listed": 15,
+      "waits_on": {
+        "discussion": 15
+      }
+    },
+    {
+      "kind": "capture",
+      "status": "resolved",
+      "rows": 36,
+      "listed": 0,
+      "waits_on": {
+        "closed": 36
+      }
+    },
+    {
+      "kind": "capture",
+      "status": "verifying",
+      "rows": 2,
+      "listed": 0,
+      "waits_on": {
+        "clean-run": 2
+      }
+    },
+    {
+      "kind": "finding",
+      "status": "archived",
+      "rows": 5978,
+      "listed": 0,
+      "waits_on": {
+        "closed": 5978
+      }
+    },
+    {
+      "kind": "finding",
+      "status": "duplicate",
+      "rows": 3,
+      "listed": 0,
+      "waits_on": {
+        "duplicate": 3
+      }
+    },
+    {
+      "kind": "finding",
+      "status": "escalated",
+      "rows": 32,
+      "listed": 32,
+      "waits_on": {
+        "answer": 28,
+        "discussion": 4
+      }
+    },
+    {
+      "kind": "finding",
+      "status": "new",
+      "rows": 5834,
+      "listed": 0,
+      "waits_on": {
+        "family": 5834
+      }
+    },
+    {
+      "kind": "finding",
+      "status": "verifying",
+      "rows": 165,
+      "listed": 0,
+      "waits_on": {
+        "clean-run": 34,
+        "plan": 131
+      }
+    },
+    {
+      "kind": "finding-family",
+      "status": "archived",
+      "rows": 29,
+      "listed": 0,
+      "waits_on": {
+        "closed": 29
+      }
+    },
+    {
+      "kind": "flagged-text",
+      "status": "archived",
+      "rows": 31,
+      "listed": 0,
+      "waits_on": {
+        "closed": 31
+      }
+    },
+    {
+      "kind": "ingestion-suggestion",
+      "status": "archived",
+      "rows": 10,
+      "listed": 0,
+      "waits_on": {
+        "closed": 10
+      }
+    },
+    {
+      "kind": "ingestion-suggestion",
+      "status": "escalated",
+      "rows": 44,
+      "listed": 0,
+      "waits_on": {
+        "answer": 44
+      }
+    },
+    {
+      "kind": "ingestion-suggestion",
+      "status": "resolved",
+      "rows": 43,
+      "listed": 0,
+      "waits_on": {
+        "closed": 43
+      }
+    },
+    {
+      "kind": "landed-change",
+      "status": "archived",
+      "rows": 841,
+      "listed": 0,
+      "waits_on": {
+        "closed": 841
+      }
+    },
+    {
+      "kind": "message",
+      "status": "archived",
+      "rows": 377,
+      "listed": 0,
+      "waits_on": {
+        "closed": 377
+      }
+    },
+    {
+      "kind": "message",
+      "status": "new",
+      "rows": 2,
+      "listed": 0,
+      "waits_on": {
+        "nobody": 2
+      }
+    },
+    {
+      "kind": "problem",
+      "status": "archived",
+      "rows": 1265,
+      "listed": 0,
+      "waits_on": {
+        "closed": 1265
+      }
+    },
+    {
+      "kind": "problem",
+      "status": "duplicate",
+      "rows": 3,
+      "listed": 3,
+      "waits_on": {
+        "duplicate": 3
+      }
+    },
+    {
+      "kind": "problem",
+      "status": "escalated",
+      "rows": 14,
+      "listed": 14,
+      "waits_on": {
+        "answer": 11,
+        "discussion": 3
+      }
+    },
+    {
+      "kind": "problem",
+      "status": "fixing",
+      "rows": 2,
+      "listed": 2,
+      "waits_on": {
+        "asker": 2
+      }
+    },
+    {
+      "kind": "problem",
+      "status": "resolved",
+      "rows": 785,
+      "listed": 0,
+      "waits_on": {
+        "closed": 785
+      }
+    },
+    {
+      "kind": "problem",
+      "status": "verifying",
+      "rows": 146,
+      "listed": 146,
+      "waits_on": {
+        "clean-run": 88,
+        "plan": 58
+      }
+    },
+    {
+      "kind": "proposal",
+      "status": "archived",
+      "rows": 2244,
+      "listed": 0,
+      "waits_on": {
+        "closed": 2244
+      }
+    },
+    {
+      "kind": "proposal",
+      "status": "duplicate",
+      "rows": 103,
+      "listed": 103,
+      "waits_on": {
+        "duplicate": 103
+      }
+    },
+    {
+      "kind": "proposal",
+      "status": "escalated",
+      "rows": 289,
+      "listed": 279,
+      "waits_on": {
+        "answer": 289
+      }
+    },
+    {
+      "kind": "proposal",
+      "status": "new",
+      "rows": 299,
+      "listed": 50,
+      "waits_on": {
+        "batch": 249,
+        "suggestion": 50
+      }
+    },
+    {
+      "kind": "proposal",
+      "status": "resolved",
+      "rows": 114,
+      "listed": 0,
+      "waits_on": {
+        "closed": 114
+      }
+    },
+    {
+      "kind": "proposal",
+      "status": "verifying",
+      "rows": 92,
+      "listed": 92,
+      "waits_on": {
+        "clean-run": 92
+      }
+    },
+    {
+      "kind": "reading",
+      "status": "archived",
+      "rows": 648,
+      "listed": 0,
+      "waits_on": {
+        "closed": 648
+      }
+    },
+    {
+      "kind": "reminder",
+      "status": "new",
+      "rows": 4,
+      "listed": 4,
+      "waits_on": {
+        "answer": 4
+      }
+    }
+  ],
+  "waits_on_person": 394,
+  "skipped": 0,
+  "rows": [
+    {
+      "key": "row-1",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-15T07:11:31.107992664Z"
+    },
+    {
+      "key": "row-2",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-15T07:59:17.142315091Z"
+    },
+    {
+      "key": "row-3",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-15T08:47:40.934190692Z"
+    },
+    {
+      "key": "row-4",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-15T08:49:09.050762418Z"
+    },
+    {
+      "key": "row-5",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-15T19:52:43.90014614Z"
+    },
+    {
+      "key": "row-6",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-15T21:54:39.954168742Z"
+    },
+    {
+      "key": "row-7",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-16T01:11:31.336303239Z"
+    },
+    {
+      "key": "row-8",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-16T14:45:10.748837469Z"
+    },
+    {
+      "key": "row-9",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-16T15:01:30.964082553Z"
+    },
+    {
+      "key": "row-10",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-16T15:24:07.746658715Z"
+    },
+    {
+      "key": "row-11",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-16T17:49:51.59307085Z"
+    },
+    {
+      "key": "row-12",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-16T23:10:57.110041614Z"
+    },
+    {
+      "key": "row-13",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-18T02:15:23.393648306Z"
+    },
+    {
+      "key": "row-14",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-18T06:13:25.53781886Z"
+    },
+    {
+      "key": "row-15",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-20T05:27:17.610362478Z"
+    },
+    {
+      "key": "row-16",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T06:01:49.472324061Z"
+    },
+    {
+      "key": "row-17",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T06:47:34.913999656Z"
+    },
+    {
+      "key": "row-18",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T06:47:34.942266531Z"
+    },
+    {
+      "key": "row-19",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T07:21:35.942696276Z"
+    },
+    {
+      "key": "row-20",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T07:21:35.962168046Z"
+    },
+    {
+      "key": "row-21",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T07:53:40.738136604Z"
+    },
+    {
+      "key": "row-22",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T07:53:40.764677588Z"
+    },
+    {
+      "key": "row-23",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T08:25:59.078040432Z"
+    },
+    {
+      "key": "row-24",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T08:25:59.11711719Z"
+    },
+    {
+      "key": "row-25",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T09:00:16.295275681Z"
+    },
+    {
+      "key": "row-26",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T09:40:57.266586603Z"
+    },
+    {
+      "key": "row-27",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T09:40:57.302475945Z"
+    },
+    {
+      "key": "row-28",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T10:14:41.263864009Z"
+    },
+    {
+      "key": "row-29",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T10:14:41.285114647Z"
+    },
+    {
+      "key": "row-30",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T10:50:19.350781604Z"
+    },
+    {
+      "key": "row-31",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T10:50:19.371120864Z"
+    },
+    {
+      "key": "row-32",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T11:25:49.741346544Z"
+    },
+    {
+      "key": "row-33",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T11:25:49.798956299Z"
+    },
+    {
+      "key": "row-34",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T11:57:52.795707137Z"
+    },
+    {
+      "key": "row-35",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T11:57:52.848375888Z"
+    },
+    {
+      "key": "row-36",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T13:09:00.907275204Z"
+    },
+    {
+      "key": "row-37",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T13:09:00.941198442Z"
+    },
+    {
+      "key": "row-38",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T13:42:53.610474672Z"
+    },
+    {
+      "key": "row-39",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T13:42:53.631610317Z"
+    },
+    {
+      "key": "row-40",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T14:14:57.560129158Z"
+    },
+    {
+      "key": "row-41",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T14:48:25.250778992Z"
+    },
+    {
+      "key": "row-42",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T15:24:04.676940893Z"
+    },
+    {
+      "key": "row-43",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T15:24:04.699131735Z"
+    },
+    {
+      "key": "row-44",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T16:04:41.937609272Z"
+    },
+    {
+      "key": "row-45",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T16:53:21.971352567Z"
+    },
+    {
+      "key": "row-46",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T17:24:14.250066195Z"
+    },
+    {
+      "key": "row-47",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T18:19:37.944183475Z"
+    },
+    {
+      "key": "row-48",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T19:38:57.591251244Z"
+    },
+    {
+      "key": "row-49",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-22T22:48:24.644628077Z"
+    },
+    {
+      "key": "row-50",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T06:45:27.259595086Z"
+    },
+    {
+      "key": "row-51",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T06:45:27.33471691Z"
+    },
+    {
+      "key": "row-52",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T10:38:31.772088978Z"
+    },
+    {
+      "key": "row-53",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T10:38:31.79894159Z"
+    },
+    {
+      "key": "row-54",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T12:40:51.415234453Z"
+    },
+    {
+      "key": "row-55",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T14:24:18.591586786Z"
+    },
+    {
+      "key": "row-56",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T14:59:41.669467321Z"
+    },
+    {
+      "key": "row-57",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T15:34:11.976286612Z"
+    },
+    {
+      "key": "row-58",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T16:26:26.87470073Z"
+    },
+    {
+      "key": "row-59",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T18:03:30.035756543Z"
+    },
+    {
+      "key": "row-60",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T18:45:49.973004199Z"
+    },
+    {
+      "key": "row-61",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T18:45:58.996392127Z"
+    },
+    {
+      "key": "row-62",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T20:29:51.045034623Z"
+    },
+    {
+      "key": "row-63",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T21:04:27.94476161Z"
+    },
+    {
+      "key": "row-64",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T21:35:44.659466201Z"
+    },
+    {
+      "key": "row-65",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T22:08:26.446118539Z"
+    },
+    {
+      "key": "row-66",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-23T22:47:48.952068207Z"
+    },
+    {
+      "key": "row-67",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-24T04:16:12.274390366Z"
+    },
+    {
+      "key": "row-68",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-24T19:03:20.465565102Z"
+    },
+    {
+      "key": "row-69",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-24T22:31:15.467435645Z"
+    },
+    {
+      "key": "row-70",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-24T23:02:27.52163204Z"
+    },
+    {
+      "key": "row-71",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-24T23:02:27.542444241Z"
+    },
+    {
+      "key": "row-72",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-24T23:35:51.960931523Z"
+    },
+    {
+      "key": "row-73",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T00:08:20.817049648Z"
+    },
+    {
+      "key": "row-74",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T00:08:20.839230488Z"
+    },
+    {
+      "key": "row-75",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T00:40:06.320757345Z"
+    },
+    {
+      "key": "row-76",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T00:40:06.34562313Z"
+    },
+    {
+      "key": "row-77",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T01:12:18.771609126Z"
+    },
+    {
+      "key": "row-78",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T01:59:39.775264309Z"
+    },
+    {
+      "key": "row-79",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T02:34:40.014937136Z"
+    },
+    {
+      "key": "row-80",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T03:07:18.977656819Z"
+    },
+    {
+      "key": "row-81",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T04:56:16.666942621Z"
+    },
+    {
+      "key": "row-82",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T05:29:45.685252312Z"
+    },
+    {
+      "key": "row-83",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T06:12:39.601330708Z"
+    },
+    {
+      "key": "row-84",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T06:12:39.650578393Z"
+    },
+    {
+      "key": "row-85",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T07:24:30.010921656Z"
+    },
+    {
+      "key": "row-86",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T08:00:25.755260327Z"
+    },
+    {
+      "key": "row-87",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T08:00:25.788405316Z"
+    },
+    {
+      "key": "row-88",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T08:39:09.895398665Z"
+    },
+    {
+      "key": "row-89",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T08:39:09.919946416Z"
+    },
+    {
+      "key": "row-90",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T09:09:50.394154928Z"
+    },
+    {
+      "key": "row-91",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T10:12:25.227018905Z"
+    },
+    {
+      "key": "row-92",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T10:12:25.248920405Z"
+    },
+    {
+      "key": "row-93",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T10:45:08.935078849Z"
+    },
+    {
+      "key": "row-94",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T10:45:08.953824176Z"
+    },
+    {
+      "key": "row-95",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T11:27:27.050363448Z"
+    },
+    {
+      "key": "row-96",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T11:58:38.844071107Z"
+    },
+    {
+      "key": "row-97",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T12:37:46.87065042Z"
+    },
+    {
+      "key": "row-98",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T13:13:04.237434794Z"
+    },
+    {
+      "key": "row-99",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T13:44:12.144196038Z"
+    },
+    {
+      "key": "row-100",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T14:16:34.290071429Z"
+    },
+    {
+      "key": "row-101",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T15:02:14.039734591Z"
+    },
+    {
+      "key": "row-102",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T15:52:18.801858765Z"
+    },
+    {
+      "key": "row-103",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T16:26:47.753488828Z"
+    },
+    {
+      "key": "row-104",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T19:57:58.382320797Z"
+    },
+    {
+      "key": "row-105",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-25T20:38:43.292659321Z"
+    },
+    {
+      "key": "row-106",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T00:59:44.698991188Z"
+    },
+    {
+      "key": "row-107",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T03:06:51.837810347Z"
+    },
+    {
+      "key": "row-108",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T03:42:36.599196617Z"
+    },
+    {
+      "key": "row-109",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T05:56:50.077015924Z"
+    },
+    {
+      "key": "row-110",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T10:11:32.351103451Z"
+    },
+    {
+      "key": "row-111",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T10:44:16.506290444Z"
+    },
+    {
+      "key": "row-112",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T10:44:16.546633032Z"
+    },
+    {
+      "key": "row-113",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T11:56:55.195466949Z"
+    },
+    {
+      "key": "row-114",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T12:31:13.444513579Z"
+    },
+    {
+      "key": "row-115",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T13:12:04.182252449Z"
+    },
+    {
+      "key": "row-116",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T13:46:51.801617973Z"
+    },
+    {
+      "key": "row-117",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T14:22:29.942859344Z"
+    },
+    {
+      "key": "row-118",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T18:02:04.460644167Z"
+    },
+    {
+      "key": "row-119",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T18:36:46.588576854Z"
+    },
+    {
+      "key": "row-120",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T19:13:57.276249581Z"
+    },
+    {
+      "key": "row-121",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T19:53:38.484364283Z"
+    },
+    {
+      "key": "row-122",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T19:53:38.531180025Z"
+    },
+    {
+      "key": "row-123",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T20:27:14.023385277Z"
+    },
+    {
+      "key": "row-124",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T21:07:15.959251326Z"
+    },
+    {
+      "key": "row-125",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T21:07:16.005937178Z"
+    },
+    {
+      "key": "row-126",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T21:07:16.067662443Z"
+    },
+    {
+      "key": "row-127",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T21:42:30.643691461Z"
+    },
+    {
+      "key": "row-128",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T21:42:30.678400955Z"
+    },
+    {
+      "key": "row-129",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T22:14:46.920722265Z"
+    },
+    {
+      "key": "row-130",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T22:14:46.985160915Z"
+    },
+    {
+      "key": "row-131",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T22:47:09.456830825Z"
+    },
+    {
+      "key": "row-132",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T22:47:09.497240748Z"
+    },
+    {
+      "key": "row-133",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T23:23:02.094651036Z"
+    },
+    {
+      "key": "row-134",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-26T23:23:02.13014164Z"
+    },
+    {
+      "key": "row-135",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T00:16:54.55800192Z"
+    },
+    {
+      "key": "row-136",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T00:16:54.594029103Z"
+    },
+    {
+      "key": "row-137",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T00:16:54.633943069Z"
+    },
+    {
+      "key": "row-138",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T00:16:54.678279955Z"
+    },
+    {
+      "key": "row-139",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T01:39:05.104865459Z"
+    },
+    {
+      "key": "row-140",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T02:23:53.839935152Z"
+    },
+    {
+      "key": "row-141",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T02:23:53.870313588Z"
+    },
+    {
+      "key": "row-142",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T03:06:06.852399014Z"
+    },
+    {
+      "key": "row-143",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T03:06:06.884934957Z"
+    },
+    {
+      "key": "row-144",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T04:30:48.406639712Z"
+    },
+    {
+      "key": "row-145",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T05:05:04.130202643Z"
+    },
+    {
+      "key": "row-146",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T05:36:38.78930129Z"
+    },
+    {
+      "key": "row-147",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T05:56:06.339239291Z"
+    },
+    {
+      "key": "row-148",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T06:15:24.341212243Z"
+    },
+    {
+      "key": "row-149",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T06:15:24.422744745Z"
+    },
+    {
+      "key": "row-150",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T06:46:41.644268647Z"
+    },
+    {
+      "key": "row-151",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T06:46:41.681439659Z"
+    },
+    {
+      "key": "row-152",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T09:16:59.788085142Z"
+    },
+    {
+      "key": "row-153",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T09:49:09.675817127Z"
+    },
+    {
+      "key": "row-154",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T10:28:26.645815175Z"
+    },
+    {
+      "key": "row-155",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T11:04:15.023971129Z"
+    },
+    {
+      "key": "row-156",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T11:07:21.557216511Z"
+    },
+    {
+      "key": "row-157",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T12:36:17.817996737Z"
+    },
+    {
+      "key": "row-158",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T16:43:14.028900547Z"
+    },
+    {
+      "key": "row-159",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T17:56:51.875498924Z"
+    },
+    {
+      "key": "row-160",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T18:39:54.0409147Z"
+    },
+    {
+      "key": "row-161",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T18:39:54.076767827Z"
+    },
+    {
+      "key": "row-162",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T19:15:27.56728263Z"
+    },
+    {
+      "key": "row-163",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T22:36:56.024057027Z"
+    },
+    {
+      "key": "row-164",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T22:36:56.052114628Z"
+    },
+    {
+      "key": "row-165",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T23:14:33.264740489Z"
+    },
+    {
+      "key": "row-166",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T23:14:33.264740489Z"
+    },
+    {
+      "key": "row-167",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T23:14:33.264740489Z"
+    },
+    {
+      "key": "row-168",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-27T23:14:33.264740489Z"
+    },
+    {
+      "key": "row-169",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T01:53:57.997088592Z"
+    },
+    {
+      "key": "row-170",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T02:33:19.279175099Z"
+    },
+    {
+      "key": "row-171",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T06:18:41.419075431Z"
+    },
+    {
+      "key": "row-172",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T06:40:40.014513668Z"
+    },
+    {
+      "key": "row-173",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T06:52:06.609786696Z"
+    },
+    {
+      "key": "row-174",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T07:24:51.05463517Z"
+    },
+    {
+      "key": "row-175",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T15:25:16.345732168Z"
+    },
+    {
+      "key": "row-176",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T15:58:24.538384645Z"
+    },
+    {
+      "key": "row-177",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:42:45.359959209Z"
+    },
+    {
+      "key": "row-178",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-179",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-180",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-181",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-182",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-183",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-184",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-185",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-186",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-187",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-188",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-189",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-190",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-191",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-192",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-193",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-194",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-195",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-196",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-197",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-198",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-199",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-200",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-201",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-202",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-203",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T16:56:29.150379694Z"
+    },
+    {
+      "key": "row-204",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T18:20:16.534906126Z"
+    },
+    {
+      "key": "row-205",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T19:07:34.154923308Z"
+    },
+    {
+      "key": "row-206",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T19:45:35.630604106Z"
+    },
+    {
+      "key": "row-207",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T19:45:35.633329786Z"
+    },
+    {
+      "key": "row-208",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T19:45:35.642131527Z"
+    },
+    {
+      "key": "row-209",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T19:45:35.645738887Z"
+    },
+    {
+      "key": "row-210",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T19:45:35.649734111Z"
+    },
+    {
+      "key": "row-211",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T19:45:35.652048928Z"
+    },
+    {
+      "key": "row-212",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T23:24:13.255542009Z"
+    },
+    {
+      "key": "row-213",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T23:24:13.255542009Z"
+    },
+    {
+      "key": "row-214",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-28T23:24:13.255542009Z"
+    },
+    {
+      "key": "row-215",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T02:55:58.547844994Z"
+    },
+    {
+      "key": "row-216",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T03:07:51.340230598Z"
+    },
+    {
+      "key": "row-217",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T08:17:00.269090023Z"
+    },
+    {
+      "key": "row-218",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T09:58:49.545140991Z"
+    },
+    {
+      "key": "row-219",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T11:02:54.306180993Z"
+    },
+    {
+      "key": "row-220",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T13:36:00.462551105Z"
+    },
+    {
+      "key": "row-221",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T14:12:02.35703777Z"
+    },
+    {
+      "key": "row-222",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T17:39:07.59953212Z"
+    },
+    {
+      "key": "row-223",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T17:58:29.61390447Z"
+    },
+    {
+      "key": "row-224",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T20:14:21.557531996Z"
+    },
+    {
+      "key": "row-225",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T20:33:20.798603759Z"
+    },
+    {
+      "key": "row-226",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T21:07:56.451874357Z"
+    },
+    {
+      "key": "row-227",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T21:07:56.471500865Z"
+    },
+    {
+      "key": "row-228",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T21:56:15.654766892Z"
+    },
+    {
+      "key": "row-229",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T22:23:53.332049459Z"
+    },
+    {
+      "key": "row-230",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-29T22:30:19.85203639Z"
+    },
+    {
+      "key": "row-231",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T01:13:49.516370763Z"
+    },
+    {
+      "key": "row-232",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T04:54:48.10801422Z"
+    },
+    {
+      "key": "row-233",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T09:04:56.033658262Z"
+    },
+    {
+      "key": "row-234",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T10:01:50.363190454Z"
+    },
+    {
+      "key": "row-235",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T11:00:58.691719002Z"
+    },
+    {
+      "key": "row-236",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T11:27:47.970012129Z"
+    },
+    {
+      "key": "row-237",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T12:15:34.727306907Z"
+    },
+    {
+      "key": "row-238",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T12:33:43.771508007Z"
+    },
+    {
+      "key": "row-239",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T14:13:27.555975408Z"
+    },
+    {
+      "key": "row-240",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T14:29:29.874617231Z"
+    },
+    {
+      "key": "row-241",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T14:39:54.625131866Z"
+    },
+    {
+      "key": "row-242",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T16:09:18.248350429Z"
+    },
+    {
+      "key": "row-243",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T16:41:40.278591105Z"
+    },
+    {
+      "key": "row-244",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T16:41:40.29931653Z"
+    },
+    {
+      "key": "row-245",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T16:41:40.321792324Z"
+    },
+    {
+      "key": "row-246",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T16:41:40.342317199Z"
+    },
+    {
+      "key": "row-247",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T17:12:58.636771236Z"
+    },
+    {
+      "key": "row-248",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T17:12:58.683501628Z"
+    },
+    {
+      "key": "row-249",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T17:54:19.267338451Z"
+    },
+    {
+      "key": "row-250",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T17:54:19.311270507Z"
+    },
+    {
+      "key": "row-251",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T17:54:19.343807547Z"
+    },
+    {
+      "key": "row-252",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T17:54:19.369589548Z"
+    },
+    {
+      "key": "row-253",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T19:35:25.289361945Z"
+    },
+    {
+      "key": "row-254",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T19:35:25.289361945Z"
+    },
+    {
+      "key": "row-255",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T19:55:30.678021245Z"
+    },
+    {
+      "key": "row-256",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T19:55:30.708074989Z"
+    },
+    {
+      "key": "row-257",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T19:55:30.732331112Z"
+    },
+    {
+      "key": "row-258",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T20:45:37.786829806Z"
+    },
+    {
+      "key": "row-259",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T20:45:37.807734765Z"
+    },
+    {
+      "key": "row-260",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T21:22:29.777085815Z"
+    },
+    {
+      "key": "row-261",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T21:25:10.928318328Z"
+    },
+    {
+      "key": "row-262",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T21:25:10.952884896Z"
+    },
+    {
+      "key": "row-263",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T22:01:12.530320204Z"
+    },
+    {
+      "key": "row-264",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T22:41:13.512155583Z"
+    },
+    {
+      "key": "row-265",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-11-30T23:39:29.883530768Z"
+    },
+    {
+      "key": "row-266",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T00:23:49.007072782Z"
+    },
+    {
+      "key": "row-267",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T00:56:36.435800935Z"
+    },
+    {
+      "key": "row-268",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T01:08:50.253615237Z"
+    },
+    {
+      "key": "row-269",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T01:30:00.621849367Z"
+    },
+    {
+      "key": "row-270",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T02:42:27.368613063Z"
+    },
+    {
+      "key": "row-271",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T02:42:27.414735875Z"
+    },
+    {
+      "key": "row-272",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T02:42:27.462772316Z"
+    },
+    {
+      "key": "row-273",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T02:42:27.508324601Z"
+    },
+    {
+      "key": "row-274",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T02:42:27.548080984Z"
+    },
+    {
+      "key": "row-275",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T02:42:27.583171232Z"
+    },
+    {
+      "key": "row-276",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T03:16:19.510055211Z"
+    },
+    {
+      "key": "row-277",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T04:44:49.982296068Z"
+    },
+    {
+      "key": "row-278",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T05:22:51.498933463Z"
+    },
+    {
+      "key": "row-279",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:02:39.559176006Z"
+    },
+    {
+      "key": "row-280",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:43:02.716846121Z"
+    },
+    {
+      "key": "row-281",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:43:02.753508699Z"
+    },
+    {
+      "key": "row-282",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:43:02.768364715Z"
+    },
+    {
+      "key": "row-283",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:43:39.366991283Z"
+    },
+    {
+      "key": "row-284",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:44:33.12898278Z"
+    },
+    {
+      "key": "row-285",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:45:47.048728531Z"
+    },
+    {
+      "key": "row-286",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:47:37.324712758Z"
+    },
+    {
+      "key": "row-287",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:54:55.03110081Z"
+    },
+    {
+      "key": "row-288",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T09:54:55.055059112Z"
+    },
+    {
+      "key": "row-289",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T11:19:55.025414189Z"
+    },
+    {
+      "key": "row-290",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T11:19:55.047573706Z"
+    },
+    {
+      "key": "row-291",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T12:04:17.759508847Z"
+    },
+    {
+      "key": "row-292",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T12:53:24.812970272Z"
+    },
+    {
+      "key": "row-293",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T13:12:37.446247867Z"
+    },
+    {
+      "key": "row-294",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T13:12:37.469901445Z"
+    },
+    {
+      "key": "row-295",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T14:21:57.928555026Z"
+    },
+    {
+      "key": "row-296",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:12:15.45130764Z"
+    },
+    {
+      "key": "row-297",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:12:15.46977823Z"
+    },
+    {
+      "key": "row-298",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:12:59.809116357Z"
+    },
+    {
+      "key": "row-299",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:12:59.821869529Z"
+    },
+    {
+      "key": "row-300",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:12:59.833187195Z"
+    },
+    {
+      "key": "row-301",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:18:04.374189051Z"
+    },
+    {
+      "key": "row-302",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:18:04.387754627Z"
+    },
+    {
+      "key": "row-303",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T15:18:04.402355065Z"
+    },
+    {
+      "key": "row-304",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T16:10:16.923070177Z"
+    },
+    {
+      "key": "row-305",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T18:25:22.809570455Z"
+    },
+    {
+      "key": "row-306",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T19:37:34.73314223Z"
+    },
+    {
+      "key": "row-307",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T20:25:17.063495906Z"
+    },
+    {
+      "key": "row-308",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T20:56:56.511617663Z"
+    },
+    {
+      "key": "row-309",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T21:38:52.822200799Z"
+    },
+    {
+      "key": "row-310",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T22:24:36.36213109Z"
+    },
+    {
+      "key": "row-311",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-01T23:10:51.344414544Z"
+    },
+    {
+      "key": "row-312",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T00:08:24.340788282Z"
+    },
+    {
+      "key": "row-313",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T00:12:52.51276931Z"
+    },
+    {
+      "key": "row-314",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T00:44:04.169363259Z"
+    },
+    {
+      "key": "row-315",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T01:13:10.099446811Z"
+    },
+    {
+      "key": "row-316",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T01:13:10.117803735Z"
+    },
+    {
+      "key": "row-317",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T02:19:03.22680808Z"
+    },
+    {
+      "key": "row-318",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T02:51:31.30069067Z"
+    },
+    {
+      "key": "row-319",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T02:53:36.842121034Z"
+    },
+    {
+      "key": "row-320",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T03:00:41.727736165Z"
+    },
+    {
+      "key": "row-321",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T03:59:57.880453085Z"
+    },
+    {
+      "key": "row-322",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T04:15:47.467182669Z"
+    },
+    {
+      "key": "row-323",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T04:52:17.710173159Z"
+    },
+    {
+      "key": "row-324",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T05:36:20.494799731Z"
+    },
+    {
+      "key": "row-325",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T15:42:42.310118173Z"
+    },
+    {
+      "key": "row-326",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-02T22:31:51.664639966Z"
+    },
+    {
+      "key": "row-327",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T01:13:00.283872556Z"
+    },
+    {
+      "key": "row-328",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T02:12:16.87660248Z"
+    },
+    {
+      "key": "row-329",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T03:58:50.039771363Z"
+    },
+    {
+      "key": "row-330",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T05:57:06.316126572Z"
+    },
+    {
+      "key": "row-331",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T08:59:53.398445062Z"
+    },
+    {
+      "key": "row-332",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T09:33:46.59272387Z"
+    },
+    {
+      "key": "row-333",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T12:16:18.232625808Z"
+    },
+    {
+      "key": "row-334",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-03T23:02:40.10087064Z"
+    },
+    {
+      "key": "row-335",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T00:02:30.94630077Z"
+    },
+    {
+      "key": "row-336",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T00:10:35.08447957Z"
+    },
+    {
+      "key": "row-337",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T00:41:27.682990786Z"
+    },
+    {
+      "key": "row-338",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T01:19:19.501091556Z"
+    },
+    {
+      "key": "row-339",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T04:23:16.424045389Z"
+    },
+    {
+      "key": "row-340",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T05:49:01.090702851Z"
+    },
+    {
+      "key": "row-341",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T06:27:04.101963726Z"
+    },
+    {
+      "key": "row-342",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T08:51:05.083017683Z"
+    },
+    {
+      "key": "row-343",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T15:10:28.622351981Z"
+    },
+    {
+      "key": "row-344",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T17:58:57.749277587Z"
+    },
+    {
+      "key": "row-345",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T19:01:16.646642216Z"
+    },
+    {
+      "key": "row-346",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T19:01:16.668370037Z"
+    },
+    {
+      "key": "row-347",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-04T23:51:44.731459392Z"
+    },
+    {
+      "key": "row-348",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-05T00:59:45.533801462Z"
+    },
+    {
+      "key": "row-349",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-05T00:59:45.553444314Z"
+    },
+    {
+      "key": "row-350",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-05T00:59:45.56820989Z"
+    },
+    {
+      "key": "row-351",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-05T01:45:39.206268642Z"
+    },
+    {
+      "key": "row-352",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-05T01:49:07.27916133Z"
+    },
+    {
+      "key": "row-353",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-05T04:22:41.630476677Z"
+    },
+    {
+      "key": "row-354",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-05T21:14:33.386515984Z"
+    },
+    {
+      "key": "row-355",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T02:57:10.326363134Z"
+    },
+    {
+      "key": "row-356",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-357",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-358",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-359",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-360",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-361",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-362",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-363",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-364",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-365",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-366",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-367",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-368",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-369",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T04:16:00.370494967Z"
+    },
+    {
+      "key": "row-370",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T05:13:55.163876066Z"
+    },
+    {
+      "key": "row-371",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T05:13:55.169554602Z"
+    },
+    {
+      "key": "row-372",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T05:13:55.174827824Z"
+    },
+    {
+      "key": "row-373",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T05:13:55.179152049Z"
+    },
+    {
+      "key": "row-374",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T09:20:29.132040633Z"
+    },
+    {
+      "key": "row-375",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T10:52:02.011784778Z"
+    },
+    {
+      "key": "row-376",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T11:28:30.880509252Z"
+    },
+    {
+      "key": "row-377",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T12:58:40.304334556Z"
+    },
+    {
+      "key": "row-378",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T14:12:31.548121918Z"
+    },
+    {
+      "key": "row-379",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T14:12:31.871173721Z"
+    },
+    {
+      "key": "row-380",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T14:12:37.345510594Z"
+    },
+    {
+      "key": "row-381",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T15:15:06.707876442Z"
+    },
+    {
+      "key": "row-382",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T16:40:36.911992331Z"
+    },
+    {
+      "key": "row-383",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T17:13:03.46990257Z"
+    },
+    {
+      "key": "row-384",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T17:23:00.104866021Z"
+    },
+    {
+      "key": "row-385",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-06T19:28:18.343695133Z"
+    },
+    {
+      "key": "row-386",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-07T01:08:19.109533608Z"
+    },
+    {
+      "key": "row-387",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-07T03:43:14.022274727Z"
+    },
+    {
+      "key": "row-388",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-07T17:12:31.533642224Z"
+    },
+    {
+      "key": "row-389",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-07T19:01:07.966972567Z"
+    },
+    {
+      "key": "row-390",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-07T19:01:07.966972567Z"
+    },
+    {
+      "key": "row-391",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-08T03:33:09.663772471Z"
+    },
+    {
+      "key": "row-392",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-08T03:33:09.72608348Z"
+    },
+    {
+      "key": "row-393",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-08T03:33:09.781439762Z"
+    },
+    {
+      "key": "row-394",
+      "title": "",
+      "status": "escalated",
+      "waiting_since": "2026-12-08T03:33:09.827091029Z"
+    }
+  ]
+}

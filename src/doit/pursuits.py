@@ -61,6 +61,7 @@ from doit import allocate
 from doit import evidence
 from doit import focus
 from doit import journal
+from doit import piles as pile_rules
 from doit.actor import machine_name
 from doit.allocate import WEEK_DAYS
 from doit.allocate import balance
@@ -256,6 +257,26 @@ TEMPLATE = """\
 #    - name: tidy-up
 #      until: 2026-09-05
 #      cadence: {chores: 2d}
+#
+# A pile is rows that wait on you in an app, such as the fleet inbox. It sits in
+# a block beside pursuits, because it has no pace and no balance: its depth is
+# read live from the app. Over its limit it is owed, and its row scores the days
+# of arrivals over the limit times its delay cost times the focus's emphasis.
+# `doit pursuits skip` and `resume` take a pile, and every other pursuit verb
+# refuses one.
+#
+#   adapter      the read the service makes: fleet-inbox or ingestion-review
+#   limit        how many rows may wait before the pile is owed, 0 or more
+#   delay_cost   optional, as a pursuit's, 1 where it is left out
+#   command      optional; what to run to work the pile down, shown on its row
+#   description  optional; the row's text where it declares no command
+#
+#  piles:
+#    clear-the-inbox:
+#      description: Answer what waits on you in the fleet inbox
+#      adapter: fleet-inbox
+#      limit: 100
+#      command: claude /answer-waiting
 
 pursuits:
   chores:
@@ -422,6 +443,45 @@ def settings_from_document(document: dict, where: object) -> dict:
     if budget is not None and (not isinstance(budget, int) or isinstance(budget, bool) or budget <= 0):
         raise RegisterError(f'{where}: forecast.budget_minutes must be a positive whole number')
     return settings
+
+
+def piles_from_document(document: dict, pursuits: dict, where: object) -> dict:
+    """The register's `piles:` block, validated: each pile names an adapter the service reads, and a limit of rows.
+
+    A skip and a focus name a pile as they name a pursuit, so a name that both
+    blocks declare is refused. An adapter with no read in the service is
+    refused here, so a document naming one is never saved.
+    """
+    piles = document.get('piles') or {}
+    if not isinstance(piles, dict):
+        raise RegisterError(f'{where}: `piles` must be a mapping of name to settings')
+    for name, config in piles.items():
+        if not isinstance(config, dict):
+            raise RegisterError(f'pile {name}: must be a mapping of settings, not {type(config).__name__}')
+        unknown = set(config) - pile_rules.FIELDS
+        if unknown:
+            raise RegisterError(
+                f'pile {name}: unknown field(s) {", ".join(sorted(unknown))}. Accepted: {", ".join(sorted(pile_rules.FIELDS))}'
+            )
+        if name in pursuits:
+            raise RegisterError(f'pile {name}: a pursuit has the same name, and a skip or a focus names one row')
+        adapter = config.get('adapter')
+        if not adapter:
+            raise RegisterError(f'pile {name}: adapter is required, one of {", ".join(pile_rules.ADAPTERS)}')
+        if adapter not in pile_rules.ADAPTERS:
+            raise RegisterError(
+                f'pile {name}: the service has no read for the {adapter} adapter; it reads {", ".join(pile_rules.ADAPTERS)}'
+            )
+        limit = config.get('limit')
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
+            raise RegisterError(f'pile {name}: limit is how many rows may wait before the pile is owed, a whole number 0 or more')
+        cost = config.get('delay_cost')
+        if cost is not None and (not isinstance(cost, int | float) or isinstance(cost, bool) or not math.isfinite(cost) or cost <= 0):
+            raise RegisterError(f'pile {name}: delay_cost must be a number above 0; a pile wanted out of the order is skipped')
+        for text in ('description', 'command'):
+            if config.get(text) is not None and not isinstance(config[text], str):
+                raise RegisterError(f'pile {name}: {text} must be text')
+    return piles
 
 
 # Keys a cycle may declare. Refused otherwise, for the reason a pursuit's are.
@@ -920,6 +980,7 @@ def build_state(
     machine: str = '',
     observations: dict | None = None,
     focus_in_force: focus.Focus | None = None,
+    piles: dict | None = None,
 ) -> dict:
     """Everything the order and every view need: intervals, balances, delay costs, emphases and scores.
 
@@ -956,6 +1017,13 @@ def build_state(
     day it sets the emphasis on each pursuit it names, and every other emphasis
     is 1. From the day after, every emphasis is 1, so a forecast walking past that
     day sees the focus lapse.
+
+    ``piles`` are the register's `piles:` block. Each stands on its newest
+    reading under ``observations['piles']``, and sits in `piles` rather than
+    `active`, so no loop over the pursuits' balances meets one. Its delay cost,
+    emphasis, days over its limit and score join the pursuits', because the
+    order reads both from one place. A pile over its limit with no arrivals in
+    the window has no score, and neither has one never read.
     """
     today = now.date()
     active = {name: config for name, config in pursuits.items() if is_active(config, today)}
@@ -1009,6 +1077,20 @@ def build_state(
     days_overdue = {name: None if found.due is None else -found.due for name, found in standings.items()}
     scores = {name: allocate.score(days_overdue[name], delay_costs[name], emphasis[name]) for name in active}
 
+    readings = observations.get('piles') or {}
+    pile_state = {}
+    for name, config in (piles or {}).items():
+        found_pile = pile_rules.standing_of(config, readings.get(name), now)
+        pile_state[name] = pile_rules.state_entry(config, found_pile)
+        delay_costs[name] = delay_cost(config)
+        emphasis[name] = named.get(name, 1.0)
+        days_overdue[name] = found_pile.days_over
+        if found_pile.waiting is not None and found_pile.days_over is not None:
+            scores[name] = allocate.score(found_pile.days_over, delay_costs[name], emphasis[name])
+        expires = skip_expiry(mine.get(name, []))
+        if expires is not None and expires > now:
+            suppressed.add(name)
+
     return {
         'now': now,
         'today': today,
@@ -1042,16 +1124,30 @@ def build_state(
         # order can never disagree about which days an app reported.
         'evidence_days': seen_days,
         'evidence_errors': evidence.problems(observations),
+        # Each pile as `piles.state_entry` gives it: what it declares and its newest reading.
+        'piles': pile_state,
     }
 
 
+def piles_of(state: dict) -> dict:
+    """The state's piles, none in a state built before piles joined it."""
+    return state.get('piles') or {}
+
+
+def ordered_rows(state: dict) -> list[str]:
+    """Every name the order places: the active pursuits, then the piles."""
+    return [*state['active'], *piles_of(state)]
+
+
 def owes(state: dict, name: str) -> bool:
-    """Whether a pursuit owes at least one whole checkoff.
+    """Whether a pursuit owes at least one whole checkoff, or a pile is over its limit or never read.
 
     A whole checkoff rather than any positive balance, because a balance climbs
     continuously from zero and every pursuit passes through the fraction just
     above it after every checkoff.
     """
+    if name in piles_of(state):
+        return bool(piles_of(state)[name]['owed'])
     found = priced(state, name)
     return found is not None and found[0] >= found[2]
 
@@ -1063,7 +1159,7 @@ def ahead(state: dict, name: str) -> bool:
 
 
 def pinned(state: dict) -> list[str]:
-    """Every pursuit owing a checkoff, in the order :func:`offered_order` gives them.
+    """Every pursuit owing a checkoff and every pile owed, in the order :func:`offered_order` gives them.
 
     Every one of them rather than a screenful. Capping the list at a screen would
     hide exactly the rows furthest behind on a pursuit that costs little.
@@ -1073,7 +1169,7 @@ def pinned(state: dict) -> list[str]:
     what makes it a decision rather than a reroll.
     """
     passed = set(state['suppressed'])
-    return offered_order(state, [name for name in state['active'] if name not in passed and owes(state, name)])
+    return offered_order(state, [name for name in ordered_rows(state) if name not in passed and owes(state, name)])
 
 
 def offered_order(state: dict, names: Iterable[str]) -> list[str]:
@@ -1081,11 +1177,13 @@ def offered_order(state: dict, names: Iterable[str]) -> list[str]:
 
     An owed row's score is its days overdue times its delay cost times the
     focus's emphasis on it, so the most overdue stays on top until enough of it
-    is done. A higher delay cost or emphasis makes a row's score climb faster
-    with each day overdue, so it reaches the top sooner. Lateness
-    breaks a tie between equal scores, which happens at zero: a row owing exactly
-    one checkoff is due today. What is not owed is ordered by when it next comes
-    due, with anything unpriced last.
+    is done. A pile's days overdue are its days of arrivals over its limit. A
+    higher delay cost or emphasis makes a row's score climb faster with each day
+    overdue, so it reaches the top sooner. Lateness breaks a tie between equal
+    scores, which happens at zero: a row owing exactly one checkoff is due today.
+    An owed pile with no score follows the scored rows. What is not owed is
+    ordered by when it next comes due, with anything unpriced last, a pile
+    under its limit among them.
 
     The one place the offered list is ordered. Every consumer reads the list this
     produced — the screen, the forecast walking it top-down, and the rank recorded
@@ -1094,9 +1192,10 @@ def offered_order(state: dict, names: Iterable[str]) -> list[str]:
     """
 
     def key(name: str) -> tuple:
-        due = due_in_days(state, name)
         if owes(state, name):
-            return (0, -state['scores'].get(name, 0.0), due)
+            score = state['scores'].get(name)
+            return (0, score is None, -(score or 0.0), -(state['days_overdue'].get(name) or 0.0))
+        due = due_in_days(state, name)
         return (1, due is None, due or 0.0)
 
     return sorted(names, key=key)
@@ -1120,7 +1219,7 @@ def compute_draw(state: dict) -> dict:
     """
     owed = pinned(state)
     passed = set(state['suppressed'])
-    open_rows = [name for name in state['active'] if name not in passed and name not in owed]
+    open_rows = [name for name in ordered_rows(state) if name not in passed and name not in owed]
     resting = [name for name in open_rows if not ahead(state, name)]
     rest = offered_order(state, resting or open_rows)
     return {
@@ -1198,8 +1297,8 @@ def done_record(
 
 
 def outside_draw(state: dict, name: str) -> str | None:
-    """Why a pursuit has no place in the draw to pass or return to, or None where it has one."""
-    if name in state['active']:
+    """Why a pursuit has no place in the draw to pass or return to, or None where it has one. A pile always has one."""
+    if name in state['active'] or name in piles_of(state):
         return None
     return f'{name} is not in the draw ({why_unpriced(state, name)})'
 
@@ -1286,6 +1385,28 @@ def list_rows(state: dict, register: dict) -> list[dict]:
                 'late': late(days),
                 'standing': standing,
                 'reason': config.get('reason') or '',
+            }
+        )
+    return rows
+
+
+def pile_rows(state: dict) -> list[dict]:
+    """Every pile as `doit pursuits list` prints it under the pursuits, costliest first, with its newest reading."""
+    piles = piles_of(state)
+    rows = []
+    for name in sorted(piles, key=lambda pile: -state['delay_costs'].get(pile, 1.0)):
+        entry = piles[name]
+        rows.append(
+            {
+                'name': name,
+                'delay_cost': f'{state["delay_costs"].get(name, 1.0):g}',
+                'goal': pile_rules.goal_text(entry),
+                'due': pile_rules.due_text(entry),
+                'late': bool(entry['owed']),
+                'read': pile_rules.age_text(entry, state['now']),
+                'error': entry['error'] or '',
+                'standing': 'skipped' if name in state['suppressed'] else '',
+                'command': entry['command'] or '',
             }
         )
     return rows
@@ -1632,6 +1753,33 @@ class Offer(NamedTuple):
     score: str = ''
     goal: str = ''
     tally: str = ''
+    # A pile's row carries its kind and its command. A pursuit's carries neither.
+    kind: str = ''
+    command: str = ''
+
+
+def pile_offer(name: str, state: dict) -> Offer:
+    """A pile's row: how far over its limit it is, how many rows wait, and the command that works it down.
+
+    Its newest reading stands where a read failed, and its line names the
+    failure and the reading's age. Where no read ever succeeded, the row shows
+    the owner's refusal in red and carries no score.
+    """
+    entry = piles_of(state)[name]
+    lines = pile_rules.item_lines(entry, state['now'])
+    return Offer(
+        name,
+        pile_rules.due_text(entry),
+        bool(entry['owed']),
+        lines,
+        entry['waiting'] is None,
+        delay_cost=factor_text(state['delay_costs'].get(name)),
+        emphasis=factor_text(state['emphasis'].get(name)),
+        score=score_text(state, name),
+        goal=pile_rules.goal_text(entry),
+        kind=pile_rules.KIND,
+        command=entry.get('command') or '',
+    )
 
 
 def offer(name: str, state: dict, resolved: dict) -> Offer:
@@ -1642,6 +1790,8 @@ def offer(name: str, state: dict, resolved: dict) -> Offer:
     at midnight, leaves a cached row naming something outside the active set — and
     a row that cannot be priced still has to render, saying why rather than a dash.
     """
+    if name in piles_of(state):
+        return pile_offer(name, state)
     config = state['active'].get(name, {})
     days = due_in_days(state, name)
     due = format_due(days) if days is not None else why_unpriced(state, name)
@@ -1674,8 +1824,10 @@ def offer(name: str, state: dict, resolved: dict) -> Offer:
 
 
 def score_text(state: dict, name: str) -> str:
-    """An owed row's score to a tenth, and blank on a row not owed, which the order places by when it comes due."""
-    return f'{state["scores"].get(name, 0.0):.1f}' if owes(state, name) else ''
+    """An owed row's score to a tenth, blank on an unpriced pile, and blank on a row not owed, which is placed by when it comes due."""
+    if not owes(state, name) or (name in piles_of(state) and name not in state['scores']):
+        return ''
+    return f'{state["scores"].get(name, 0.0):.1f}'
 
 
 def choice_lines(choices: list[dict]) -> list[str]:
@@ -1684,12 +1836,12 @@ def choice_lines(choices: list[dict]) -> list[str]:
 
 
 def unoffered(name: str, state: dict) -> Offer:
-    """A pursuit the draw left out: its standing, and nothing to do.
+    """A pursuit or pile the draw left out: its standing, and nothing to do.
 
     A skipped pursuit says so in place of a date. Its clock is stopped, so the
     date it would show is one the skip is holding rather than one coming.
     """
-    row = offer(name, state, {})._replace(choices=[])
+    row = offer(name, state, {})._replace(choices=[], failed=False)
     if name in state['suppressed']:
         return row._replace(due='skipped', late=False)
     return row
@@ -1699,7 +1851,9 @@ def offer_row(row: Offer, offered: bool) -> dict:
     """One row of the `offer_rows` field, each cell the text `doit next` prints.
 
     `weight` reads empty, for a CLI released before `delay_cost`, which requires the key.
+    A pile's row alone carries `kind` and `command`.
     """
+    pile = {'kind': row.kind, 'command': row.command or None} if row.kind else {}
     return {
         'name': row.name,
         'offered': offered,
@@ -1713,18 +1867,19 @@ def offer_row(row: Offer, offered: bool) -> dict:
         'late': row.late,
         'choices': row.choices,
         'failed': row.failed,
+        **pile,
     }
 
 
 def offer_rows(state: dict, selection: dict) -> list[dict]:
-    """Every row `doit next` prints: the offered pursuits in the draw's order, then each other active one, owed first by score.
+    """Every row `doit next` prints: the offered rows in the draw's order, then each other active pursuit and pile, owed first by score.
 
     The service answers these beside the state, so a client draws the screen
     without ordering or pricing a pursuit itself.
     """
     offered = selection['offered']
     resolved = selection.get('resolved') or {}
-    rest = offered_order(state, [name for name in state['active'] if name not in offered])
+    rest = offered_order(state, [name for name in ordered_rows(state) if name not in offered])
     return [
         *(offer_row(offer(name, state, resolved), True) for name in offered),
         *(offer_row(unoffered(name, state), False) for name in rest),
@@ -1740,6 +1895,20 @@ def explain_rows(state: dict, selection: dict) -> list[dict]:
     """
     passed = set(state['suppressed'])
     pins = set(selection.get('pinned') or [])
+    piles = piles_of(state)
+
+    def described(name: str) -> dict:
+        if name in piles:
+            entry = piles[name]
+            return {'goal': pile_rules.goal_text(entry), 'last': '', 'due': pile_rules.due_text(entry), 'reason': ''}
+        config = state['active'][name]
+        return {
+            'goal': goal_text(config),
+            'last': format_elapsed(state['days_since'][name]),
+            'due': format_due(due_in_days(state, name)),
+            'reason': config.get('reason') or '',
+        }
+
     return [
         {
             'name': name,
@@ -1749,13 +1918,10 @@ def explain_rows(state: dict, selection: dict) -> list[dict]:
             'emphasis': factor_text(state['emphasis'].get(name)),
             'score': score_text(state, name),
             'weight': '',
-            'goal': goal_text(state['active'][name]),
-            'last': format_elapsed(state['days_since'][name]),
-            'due': format_due(due_in_days(state, name)),
             'pick': 'owed' if name in pins else '',
-            'reason': state['active'][name].get('reason') or '',
+            **described(name),
         }
-        for name in offered_order(state, state['active'])
+        for name in offered_order(state, ordered_rows(state))
     ]
 
 
@@ -1792,6 +1958,7 @@ def explain_payload(state: dict) -> dict:
         'paused': [name for name, config in state['pursuits'].items() if config.get('paused')],
         'term_ended': state['term_ended'],
         'tracked': sorted(state['tracked']),
+        'piles': piles_of(state),
     }
 
 
@@ -1826,6 +1993,7 @@ def standing_from(payload: dict, register: dict, now: dt.datetime) -> dict:
         'weekly_minutes': payload.get('weekly_minutes') or {},
         'origins': {name: when for name, text in zero_points.items() if (when := journal.parse_time(text)) is not None},
         'suppressed': payload.get('suppressed') or [],
+        'piles': payload.get('piles') or {},
     }
 
 

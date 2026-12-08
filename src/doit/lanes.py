@@ -55,6 +55,8 @@ class CompletionKind(StrEnum):
     HABIT = 'habit'
     REVIEW = 'review'
     PRACTICE = 'practice'
+    # A pile's depth is read live, so a pick on one completes nothing and shows its command.
+    PILE = 'pile'
 
 
 @dataclass(frozen=True)

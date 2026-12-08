@@ -65,6 +65,7 @@ VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     'review_completions': ('entry', ('done_on', 'recorded_by', 'stored_at')),
     'desk_nudge_answers': ('nudge_id', ('answer', 'fired_at', 'answered_at', 'machine', 'recorded_by', 'stored_at')),
     'focuses': ('focus_id', ('statement', 'until', 'emphasis', 'set_by', 'set_at', 'ended_at', 'end_reason')),
+    'piles': ('name', ('settings',)),
 }
 
 FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'forecast_settings', 'review_entries', 'sources')
@@ -149,6 +150,22 @@ TABLE_COLUMNS = {
         ended_at TEXT,
         -- Why it ended: replaced where a later set ended it, or the reason given. Null while ended_at is.
         end_reason TEXT,
+    """,
+    'piles': """
+        -- The pile's name in the pursuits document's `piles:` block.
+        name TEXT PRIMARY KEY,
+        -- The pile as the document declares it, as JSON, so it reads back exactly as written.
+        settings TEXT NOT NULL CHECK (json_valid(settings)),
+        -- What working the pile down means, in a few words. Null where it declares none.
+        description TEXT GENERATED ALWAYS AS (json_extract(settings, '$.description')) VIRTUAL,
+        -- The read the service makes of the app holding the rows: fleet-inbox or ingestion-review.
+        adapter TEXT GENERATED ALWAYS AS (json_extract(settings, '$.adapter')) VIRTUAL,
+        -- How many rows may wait before the pile is owed, the document's `limit`.
+        waiting_limit INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.limit')) VIRTUAL,
+        -- What falling behind on it costs against the other rows. Null where it declares none, which reads 1.
+        delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL,
+        -- What to run to work the pile down, shown on its row. Null where it declares none.
+        command TEXT GENERATED ALWAYS AS (json_extract(settings, '$.command')) VIRTUAL,
     """,
 }
 
@@ -301,6 +318,9 @@ CREATE INDEX focuses_by_set_at ON focuses (set_at);
 """
 )
 
+# Each pile the pursuits document declares, kept in history once an edit replaces it.
+PILES_SCHEMA = versioned_schema('piles')
+
 # Applied in order, each once. `PRAGMA user_version` holds how many have run. A
 # change to the schema is appended here, never made to an entry a database has run.
 MIGRATIONS = (
@@ -310,6 +330,7 @@ MIGRATIONS = (
     DESK_NUDGE_ANSWERS_SCHEMA,
     DESK_NUDGE_ANSWER_HISTORY_SCHEMA,
     DELAY_COST_AND_FOCUSES_SCHEMA,
+    PILES_SCHEMA,
 )
 
 

@@ -8,7 +8,7 @@
   "required": ["schema_version", "generated_at", "suggestion", "suggestion_reason", "answers", "totals", "pursuits", "habits", "lanes", "problems"],
   "definitions": {
     "nullable_number": {"type": ["number", "null"]},
-    "completion_kind": {"enum": ["pursuit", "habit", "review", "practice"], "description": "Which owner completes a row: a pursuit, a habit, or the entry of a review register. doit's CompletionKind holds the same set, and the desk nudge's records and panel refer here."},
+    "completion_kind": {"enum": ["pursuit", "habit", "review", "practice", "pile"], "description": "Which owner completes a row: a pursuit, a habit, or the entry of a review register. A pile completes nothing, because its depth is read live, so a pick on one shows its command. doit's CompletionKind holds the same set, and the desk nudge's records and panel refer here."},
     "key": {
       "type": ["string", "null"],
       "description": "What a pick names, such as `pursuit:tasks:532`, `habit:7` or `review:prune-images`. Null on an entry that completes nothing."
@@ -100,7 +100,7 @@
     "schema_version": {"const": 1},
     "generated_at": {"type": "string", "format": "date-time", "description": "When the service computed it, with the service's offset."},
     "suggestion": {
-      "description": "The draw's first pursuit, as `doit next` offers it. Null where nothing was drawn, and `suggestion_reason` says why.",
+      "description": "The draw's first row, a pursuit or a pile, as `doit next` offers it. Null where nothing was drawn, and `suggestion_reason` says why.",
       "oneOf": [
         {"type": "null"},
         {
@@ -112,14 +112,14 @@
           ],
           "properties": {
             "draw_id": {"type": "string", "description": "The draw it comes from."},
-            "pursuit": {"type": "string"},
+            "pursuit": {"type": "string", "description": "The pursuit's name, or the pile's."},
             "item_id": {
               "type": ["string", "null"],
               "description": "The choice that the pursuit stands for with nobody asked: the only one offered. Null where it offers several or none."
             },
             "label": {"type": "string", "description": "What `doit next` shows for it: each choice on its own line, else the pursuit's description."},
             "description": {"type": "string"},
-            "unit": {"enum": ["minutes", "checkoffs"], "description": "The unit it is counted in."},
+            "unit": {"enum": ["minutes", "checkoffs", "rows"], "description": "The unit it is counted in. A pile counts its waiting rows."},
             "writes_through": {"type": "boolean", "description": "Whether a log of it completes one of its choices in another app."},
             "usual_minutes": {
               "$ref": "#/definitions/nullable_number",
@@ -131,7 +131,11 @@
             "key": {"$ref": "#/definitions/key", "description": "What its Log picks. Null on a pursuit that writes through, whose log is a choice's."},
             "completes": {"$ref": "#/definitions/completes"},
             "choices": {"type": "array", "items": {"$ref": "#/definitions/choice"}},
-            "choices_error": {"type": ["string", "null"], "description": "Why its choices could not be read."}
+            "choices_error": {"type": ["string", "null"], "description": "Why its choices could not be read."},
+            "command": {
+              "type": ["string", "null"],
+              "description": "A pile's command, which a pick on it shows to run. Only a pile's suggestion carries it, and null where the pile declares none."
+            }
           }
         }
       ]

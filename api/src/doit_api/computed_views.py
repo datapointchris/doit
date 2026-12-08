@@ -27,6 +27,7 @@ from doit import forecast
 from doit import happened
 from doit import journal
 from doit import lanes
+from doit import piles as pile_rules
 from doit import pursuits
 from doit import quota
 from doit import review
@@ -166,11 +167,13 @@ class Views:
     def config(self) -> documents.Config:
         return documents.config(self.store)
 
-    def observations(self, register: dict, now: dt.datetime, *, force: bool = False) -> dict:
-        """Each watched pursuit's answer from its app, asked again only where the kept one aged out."""
+    def observations(self, register: dict, now: dt.datetime, *, force: bool = False, piles: dict | None = None) -> dict:
+        """Each watched pursuit's answer from its app, and each pile's newest reading, asked again only where the kept one aged out."""
         watching = pursuits.watched(register, now.date())
         payload = self.store.evidence_cache()
-        if evidence.refreshed(payload, register, now, self.readers.evidence, force=force, ask=watching):
+        if evidence.refreshed(
+            payload, register, now, self.readers.evidence, force=force, ask=watching, piles=piles or {}, read_pile=self.readers.pile
+        ):
             self.store.save_evidence_cache(payload, now)
         return evidence.answered(payload, watching)
 
@@ -187,8 +190,9 @@ class Views:
             cycles=config.cycles,
             append=append,
             machine=MACHINE,
-            observations=self.observations(config.pursuits, now, force=force),
+            observations=self.observations(config.pursuits, now, force=force, piles=config.piles),
             focus_in_force=self.current_focus(),
+            piles=config.piles,
         )
 
     def current_focus(self) -> focus.Focus | None:
@@ -231,7 +235,7 @@ class Views:
             raise BadRequest('statement is required: where attention should go, in your words')
         try:
             until = focus.checked_until(str(body.get('until') or ''), today)
-            emphasis = focus.checked_emphasis(body.get('emphasis') or {}, config.pursuits)
+            emphasis = focus.checked_emphasis(body.get('emphasis') or {}, {*config.pursuits, *config.piles})
         except ValueError as error:
             raise BadRequest(str(error)) from error
         at = stamp(now)
@@ -289,6 +293,7 @@ class Views:
             'state': payload,
             'usual_minutes': pursuits.usual_minutes(config.pursuits, state['records']),
             'rows': pursuits.list_rows(pursuits.standing_from(payload, config.pursuits, now), config.pursuits),
+            'pile_rows': pursuits.pile_rows(pursuits.standing_from(payload, config.pursuits, now)),
         }
 
     def matched(self, needle: str, register: dict) -> str:
@@ -296,6 +301,12 @@ class Views:
         if len(matches) != 1:
             raise NotFound(pursuits.unmatched(needle, matches))
         return matches[0]
+
+    def pursuit_named(self, needle: str, config: documents.Config, verb: str) -> str:
+        """The one pursuit ``needle`` names, refused where it names a pile, whose depth no ``verb`` can move."""
+        if not pursuits.pursuit_matches(needle, config.pursuits) and len(piles := pursuits.pursuit_matches(needle, config.piles)) == 1:
+            raise Conflict(f'{piles[0]} {pile_rules.READ_LIVE}, so there is nothing to {verb}')
+        return self.matched(needle, config.pursuits)
 
     def standing_draw(self, now: dt.datetime) -> dict | None:
         """The draw from the last few minutes, or None once it has aged out or nothing is left of it."""
@@ -311,7 +322,7 @@ class Views:
         """`doit next --json`: what to do now, the state behind the draw, each row the screen prints, and today's events above it."""
         config, now = self.registered(), self.now()
         state = self.state(config, now)
-        if not state['active']:
+        if not state['active'] and not state['piles']:
             raise Conflict(NOTHING_TO_DRAW)
         selection = self.drawn(config, state, now, machine, reroll)
         context, context_error = self.context(now)
@@ -349,7 +360,9 @@ class Views:
             selection = pursuits.compute_draw(state)
             selection['resolved'] = self.readers.resolve_all(selection['offered'], config.pursuits)
             self.store.save_draw(selection)
-            self.store.bump_offers(actor.canonical_machine(machine or MACHINE), selection['offered'], now.date())
+            # A pile is offered by its depth, which an offer count cannot explain, so it is counted nowhere.
+            offered = [name for name in selection['offered'] if name not in config.piles]
+            self.store.bump_offers(actor.canonical_machine(machine or MACHINE), offered, now.date())
             return selection
         return standing
 
@@ -389,7 +402,7 @@ class Views:
     def log(self, body: dict, recorded_by: str) -> dict:
         """Record having done a pursuit, as `doit pursuits log` records it, and say when it next comes due."""
         config, now = self.registered(), self.now()
-        name = self.matched(str(body['pursuit']), config.pursuits)
+        name = self.pursuit_named(str(body['pursuit']), config, 'log')
         minutes = body.get('duration_minutes')
         refusal = pursuits.minutes_refusal(name, config.pursuits[name], minutes)
         occurred = occurred_at(body, now)
@@ -437,14 +450,14 @@ class Views:
         return {'pursuit': name, 'on_log': declared.get('on_log') or None, 'minutes_refusal': minutes_refusal, **choices}
 
     def skip(self, body: dict, recorded_by: str) -> dict:
-        """Pass on a pursuit for a span, as `doit pursuits skip` does."""
+        """Pass on a pursuit or a pile for a span, as `doit pursuits skip` does."""
         config, now = self.registered(), self.now()
-        name = self.matched(str(body['pursuit']), config.pursuits)
+        name = self.matched(str(body['pursuit']), {**config.pursuits, **config.piles})
         state = self.state(config, now)
         if refusal := pursuits.outside_draw(state, name):
             raise Conflict(f'{refusal}, so there is nothing to pass')
         try:
-            days = pursuits.skip_span(body.get('for'), state['intervals'][name])
+            days = pursuits.skip_span(body.get('for'), state['intervals'].get(name))
         except window.Refused as error:
             raise BadRequest(str(error)) from error
         expires = now + dt.timedelta(days=days)
@@ -458,10 +471,10 @@ class Views:
         return {'entry': entry, 'days': days, 'until': expires.isoformat()}
 
     def resume(self, body: dict, recorded_by: str) -> dict:
-        """End a standing skip now, for one pursuit or every skipped one."""
+        """End a standing skip now, for one pursuit or pile, or every skipped one."""
         config, now = self.registered(), self.now()
         state = self.state(config, now)
-        name = self.matched(str(body['pursuit']), config.pursuits) if body.get('pursuit') else None
+        name = self.matched(str(body['pursuit']), {**config.pursuits, **config.piles}) if body.get('pursuit') else None
         if name and (refusal := pursuits.outside_draw(state, name)):
             raise Conflict(f'{refusal}, so there is nothing to return it to')
         chosen = pursuits.resumed(state, name)
@@ -478,7 +491,7 @@ class Views:
         """Start balances again from now: the pursuits named, or every one when none is."""
         config, now = self.registered(), self.now()
         named = body.get('pursuits')
-        chosen = sorted(config.pursuits) if not named else [self.matched(str(name), config.pursuits) for name in named]
+        chosen = sorted(config.pursuits) if not named else [self.pursuit_named(str(name), config, 'reset') for name in named]
         entries = pursuits.reset_records(chosen, self.state(config, now), now, **self.author(body, recorded_by))
         self.store.append(entries, recorded_by, now)
         self.retire_draw(now)
@@ -519,7 +532,7 @@ class Views:
         """`doit pursuits evidence --json`: what each app says was last done, asking every one now."""
         config, now = self.registered(), self.now()
         watching = pursuits.watched(config.pursuits, now.date())
-        observations = self.observations(config.pursuits, now, force=True)
+        observations = self.observations(config.pursuits, now, force=True, piles=config.piles)
         watched = [name for name, _ in pursuits.by_delay_cost(watching)]
         observed = evidence.observed(observations)
         errors = evidence.problems(observations)
@@ -728,6 +741,7 @@ class Views:
         return desk_panel.view(
             now=now,
             register=config.pursuits,
+            piles=(kept.state or {}).get('piles') or {},
             usual=pursuits.usual_minutes(config.pursuits, kept.state['records']) if kept.state else {},
             day=day,
             selection=selection,
@@ -744,7 +758,7 @@ class Views:
         if not config.pursuits or state is None:
             return None, NO_PURSUITS
         if draw:
-            if not state['active']:
+            if not state['active'] and not state['piles']:
                 return None, NOTHING_TO_DRAW
             return self.drawn(config, state, now, machine, reroll=False), None
         standing = self.standing_draw(now)

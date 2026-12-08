@@ -257,6 +257,9 @@ def forecast_from(
     writes a first sighting for any pursuit the journal has never zeroed. Seeded
     without one, every simulated day would put that pursuit's start one interval
     back from the day itself.
+
+    The piles stay out. Nothing predicts a pile's depth, so each simulated day
+    is built from the pursuits alone, and the reading keeps no pile's factors.
     """
     active = live['active']
     cost = durations(active, records)
@@ -299,8 +302,8 @@ def forecast_from(
         machine=machine or machine_name(),
         budget_minutes=int(budget),
         replicates=WALKS,
-        delay_costs=dict(live['delay_costs']),
-        emphasis=dict(live['emphasis']),
+        delay_costs={name: live['delay_costs'][name] for name in active},
+        emphasis={name: live['emphasis'][name] for name in active},
         focus_id=live['focus_id'],
         goals={name: pursuits.goal_text(config) for name, config in active.items()},
         durations={name: dc.asdict(value) for name, value in cost.items()},

@@ -135,3 +135,36 @@ def test_a_read_without_draw_saves_no_draw_and_bumps_no_offer_and_nothing_to_dra
     nothing = panel(client, draw='true', machine='desk')
     assert (nothing['suggestion'], nothing['suggestion_reason']) == (None, NOTHING_TO_DRAW)
     assert nothing['pursuits']['status'] == 'ok' and nothing['habits']['status'] == 'ok', 'the rest of the panel still answers'
+
+
+INBOX_PILE = """
+piles:
+  clear-the-inbox:
+    adapter: fleet-inbox
+    limit: 100
+    delay_cost: 5
+    command: claude /answer-waiting
+"""
+
+
+def test_a_pile_drawn_first_is_suggested_with_its_command_and_is_neither_counted_as_offered_nor_resolved(store):
+    """A pick on a pile shows its command, so the suggestion carries it. Nothing is logged against a pile, so it counts no offer."""
+    seeded(store)
+    counts = json.loads((REPO / 'tests' / 'fixtures' / 'piles' / 'fleet-status-counts-waits-on-person.json').read_text())
+    client = client_for(store, {'life': life(), 'fleet': stand_in('fleet', {'/inbox/status-counts': lambda request: counts})})
+    client.put('/api/v1/documents/pursuits', json={'text': (RECORDED / 'pursuits.yml').read_text() + INBOX_PILE}).raise_for_status()
+
+    suggestion = panel(client, draw='true', machine='desk')['suggestion']
+
+    drawn = store.newest_draw()
+    assert drawn['offered'][0] == 'clear-the-inbox'
+    assert (suggestion['pursuit'], suggestion['unit'], suggestion['command'], suggestion['key']) == (
+        'clear-the-inbox',
+        'rows',
+        'claude /answer-waiting',
+        'pile:clear-the-inbox',
+    )
+    assert suggestion['completes'] == {'kind': 'pile', 'ref': 'clear-the-inbox', 'item_id': None}
+    assert 'clear-the-inbox' not in drawn['resolved']
+    assert 'clear-the-inbox' not in store.offer_counts()['desk']
+    assert set(drawn['offered'][1:]) <= set(store.offer_counts()['desk']), 'every pursuit drawn beside it counts its offer'
