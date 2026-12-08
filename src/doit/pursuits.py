@@ -1056,6 +1056,12 @@ def owes(state: dict, name: str) -> bool:
     return found is not None and found[0] >= found[2]
 
 
+def ahead(state: dict, name: str) -> bool:
+    """Whether a pursuit is a whole checkoff or more ahead of its pace."""
+    found = priced(state, name)
+    return found is not None and found[0] <= -found[2]
+
+
 def pinned(state: dict) -> list[str]:
     """Every pursuit owing a checkoff, in the order :func:`offered_order` gives them.
 
@@ -1103,12 +1109,19 @@ def compute_draw(state: dict) -> dict:
     first, so the next thing coming due is the next thing shown. A skip keeps a
     pursuit off the list until it lapses.
 
+    **A pursuit a whole checkoff or more ahead fills no row.** That is the thing
+    just done, and offering it back reads as the log having gone nowhere. Where
+    leaving those out would leave nothing to fill with, they fill, because a
+    blank screen says the tool broke rather than that you are done.
+
     `pinned` rides along as provenance: which of the offered names were owed.
     Nothing reads it for order.
     """
     owed = pinned(state)
     passed = set(state['suppressed'])
-    rest = offered_order(state, [name for name in state['active'] if name not in passed and name not in owed])
+    open_rows = [name for name in state['active'] if name not in passed and name not in owed]
+    resting = [name for name in open_rows if not ahead(state, name)]
+    rest = offered_order(state, resting or open_rows)
     return {
         'draw_id': new_id(state['now']),
         'created_at': state['now'].isoformat(),

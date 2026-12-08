@@ -208,7 +208,8 @@ happened.
 
 Every pursuit owing a whole checkoff is shown, however many there are. When less than a screen is
 owed, the pursuits due soonest fill the rest. A register with nothing outstanding says what there
-is rather than going blank.
+is rather than going blank. When you are a whole checkoff ahead on a pursuit, it fills no row,
+unless nothing else could.
 
 The offered list is one list. What is owed comes first, highest score first, then soonest due. What
 fills the rest follows, soonest due first. Nothing in it is sampled, so one journal gives one list.

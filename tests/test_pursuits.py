@@ -269,6 +269,15 @@ def test_the_draw_fills_up_to_the_screen_size_with_the_soonest_due(sandbox):
     assert selection['offered'] == [*selection['pinned'], 'chores'], 'a pin is offered, and pinned records only how'
 
 
+def test_a_pursuit_a_whole_checkoff_ahead_fills_a_row_only_where_nothing_else_can(sandbox):
+    """It is the thing just done, and offering it back reads as the log having gone nowhere."""
+    log_done(sandbox, 'chores', 2)
+    log_done(sandbox, 'chores', 1)
+    assert pursuits.compute_draw(built(sandbox))['offered'][-1] == 'chores'
+    log_done(sandbox, 'read-longform', 1)
+    assert 'chores' not in pursuits.compute_draw(built(sandbox))['offered']
+
+
 def test_a_just_logged_pursuit_never_outranks_anything_owed(sandbox):
     """It can still fill a row — the screen is sized for five and a one-row draw
     is a queue. What it cannot do is outrank anything that is actually owed,
