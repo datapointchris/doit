@@ -13,12 +13,18 @@ with a failing check is a row naming the check and its summary. A machine whose 
 lane names only what needs a look.
 
 The answer is a lane document, which the dashboard draws with no adapter.
+
+`doit next` reads the hours spent building with Claude from
+`gold.hours_with_claude_by_day`, which the warehouse rewrites each hour. The
+account is granted `SELECT` on that table alone, so no reader here reaches the
+prompts' text the table was computed from.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import json
+from zoneinfo import ZoneInfo
 
 import httpx2
 
@@ -50,29 +56,86 @@ FORMAT JSONEachRow
 """
 
 
-def checks(settings: ClickHouseSettings, client: httpx2.Client | None = None) -> list[dict]:
-    """Each machine's newest result per check, one dict per machine and check."""
+# The warehouse counts the table's days in this zone, so today is read in it too.
+HOURS_ZONE = ZoneInfo('America/New_York')
+HOURS_OVER_DAYS = 7
+
+# Each day from `since`, with its three readings and their mean. A Date crosses
+# as YYYY-MM-DD text. as_of crosses as integer milliseconds cast to text, as
+# reported_ms does.
+HOURS_QUERY = """
+SELECT
+    day,
+    prompts_joined_60m_hours,
+    desk_present_hours,
+    typed_session_active_hours,
+    mean_hours,
+    toString(toUnixTimestamp64Milli(as_of)) AS as_of_ms
+FROM gold.hours_with_claude_by_day
+WHERE day >= {since:Date}
+ORDER BY day
+FORMAT JSONEachRow
+"""
+HOURS_READINGS = ('prompts_joined_60m_hours', 'desk_present_hours', 'typed_session_active_hours', 'mean_hours')
+
+
+def rows_of(
+    settings: ClickHouseSettings, query: str, read: str, client: httpx2.Client | None = None, params: dict[str, str] | None = None
+) -> list[dict]:
+    """The rows one query answers, each a dict, where `read` names the read in every refusal."""
     if settings.missing:
         raise ReadFailed(f'ClickHouse is not configured on the service: {settings.missing} unset')
     http = client or httpx2.Client(timeout=TIMEOUT_SECONDS)
     try:
         response = http.post(
             settings.url + '/',
-            content=QUERY.encode(),
+            content=query.encode(),
+            params=params or {},
             headers={'X-ClickHouse-User': settings.user, 'X-ClickHouse-Key': settings.password, 'User-Agent': USER_AGENT},
             timeout=TIMEOUT_SECONDS,
         )
     except httpx2.TimeoutException as error:
-        raise ReadFailed(f'ClickHouse did not answer the desk check read within {TIMEOUT_SECONDS:g}s', transient=True) from error
+        raise ReadFailed(f'ClickHouse did not answer the {read} within {TIMEOUT_SECONDS:g}s', transient=True) from error
     except httpx2.HTTPError as error:
-        raise ReadFailed(f'ClickHouse could not be reached for the desk check read: {error}') from error
+        raise ReadFailed(f'ClickHouse could not be reached for the {read}: {error}') from error
     if response.status_code >= 400:
         said = response.text.strip().splitlines()[0] if response.text.strip() else 'no message'
-        raise ReadFailed(f'ClickHouse answered {response.status_code} to the desk check read: {said}')
+        raise ReadFailed(f'ClickHouse answered {response.status_code} to the {read}: {said}')
     try:
         return [json.loads(line) for line in response.text.splitlines() if line.strip()]
     except ValueError as error:
-        raise ReadFailed('ClickHouse answered the desk check read with lines that are not JSON') from error
+        raise ReadFailed(f'ClickHouse answered the {read} with lines that are not JSON') from error
+
+
+def checks(settings: ClickHouseSettings, client: httpx2.Client | None = None) -> list[dict]:
+    """Each machine's newest result per check, one dict per machine and check."""
+    return rows_of(settings, QUERY, 'desk check read', client)
+
+
+def hours_with_claude(settings: ClickHouseSettings, now: dt.datetime, client: httpx2.Client | None = None) -> dict:
+    """The mean daily hours with Claude over the 7 days before today, and today's so far, with the days they came from.
+
+    A day with no row had no hours, so it counts as 0 in the mean.
+    schemas/hours-with-claude.schema.json describes the answer.
+    """
+    today = now.astimezone(HOURS_ZONE).date()
+    since = today - dt.timedelta(days=HOURS_OVER_DAYS)
+    rows = rows_of(settings, HOURS_QUERY, 'hours with Claude read', client, {'param_since': since.isoformat()})
+    try:
+        readings_of = {str(row['day']): {reading: float(row[reading]) for reading in HOURS_READINGS} for row in rows}
+        built = max((int(row['as_of_ms']) for row in rows), default=None)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ReadFailed(f'ClickHouse answered the hours with Claude read with a row that does not parse: {error!r}') from error
+    before = [(today - dt.timedelta(days=back)).isoformat() for back in range(HOURS_OVER_DAYS, 0, -1)]
+    shown = [*before, today.isoformat()]
+    return {
+        'today': today.isoformat(),
+        'mean_hours_per_day_over_last_7_days': sum(readings_of[day]['mean_hours'] for day in before if day in readings_of)
+        / HOURS_OVER_DAYS,
+        'today_hours': readings_of[today.isoformat()]['mean_hours'] if today.isoformat() in readings_of else 0.0,
+        'as_of': None if built is None else dt.datetime.fromtimestamp(built / 1000, dt.UTC).isoformat(),
+        'days': [{'day': day, **readings_of[day]} for day in shown if day in readings_of],
+    }
 
 
 def reported_ago(reported_ms: str, now: dt.datetime) -> str:

@@ -114,7 +114,7 @@ class GitHubSettings:
 
 @dataclass(frozen=True)
 class ClickHouseSettings:
-    """A ClickHouse account granted `SELECT` on `otel.desk_reports` and nothing else."""
+    """A ClickHouse account granted `SELECT` on `otel.desk_reports` and `gold.hours_with_claude_by_day`, and nothing else."""
 
     url: str = ''
     user: str = ''

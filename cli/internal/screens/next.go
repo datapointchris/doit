@@ -63,7 +63,8 @@ func lastDrop() int {
 	return last
 }
 
-// Next prints what to do now: the focus in force, today's events, then every
+// Next prints what to do now: the focus in force, the hours with Claude,
+// today's events, then every
 // pursuit, the offered ones first in the draw's order, and the rest dimmed
 // under them.
 func Next(w io.Writer, answer service.Next, now time.Time, widths Widths, p gotermstyle.Palette) error {
@@ -71,6 +72,13 @@ func Next(w io.Writer, answer service.Next, now time.Time, widths Widths, p gote
 	pr.rule(line{}.add("What now", gotermstyle.CodeCyan).add(" · "+now.Format("Mon 02 Jan"), ""))
 	if answer.Focus != nil {
 		pr.cut(line{}.add(gutter+focusLine(*answer.Focus), gotermstyle.CodeBold))
+	}
+	if answer.HoursWithClaude != nil {
+		pr.cut(line{}.add(gutter+hoursLine(*answer.HoursWithClaude), ""))
+	}
+	if answer.HoursWithClaudeError != "" {
+		// Said rather than left blank, because a blank reads as no hours.
+		pr.whole(line{}.add(gutter+"hours with Claude unavailable — "+answer.HoursWithClaudeError, gotermstyle.CodeYellow))
 	}
 	// One per line. Joined on one line, two dates read as one event.
 	for _, event := range answer.Context {
@@ -97,6 +105,11 @@ func focusLine(held service.Focus) string {
 		statement = string(unicode.ToLower(first)) + statement[size:]
 	}
 	return "focus through " + dayOf(held.Until) + ": " + statement
+}
+
+// hoursLine is the hours with Claude as `doit next` prints them under the focus.
+func hoursLine(hours service.HoursWithClaude) string {
+	return fmt.Sprintf("with Claude %.1fh a day over the last 7 days · today so far %.1fh", hours.MeanHoursPerDayOverLast7Days, hours.TodayHours)
 }
 
 // dayOf is a YYYY-MM-DD date as the screens print a day, or the text as sent

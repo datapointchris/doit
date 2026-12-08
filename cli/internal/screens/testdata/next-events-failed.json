@@ -457,6 +457,8 @@
   ],
   "context": [],
   "context_error": "life answered 503 on /events",
+  "hours_with_claude": null,
+  "hours_with_claude_error": "ClickHouse answered 403 to the hours with Claude read: Code: 497. DB::Exception: doit: Not enough privileges.",
   "pursuits": {
     "garden": {
       "description": "Weed and water the raised beds",

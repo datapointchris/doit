@@ -97,6 +97,10 @@ class Readers:
             piles.INGESTION_REVIEW: lambda: ingestion.review_pile(self.app('ingestion')),
         }
 
+    def hours_with_claude(self, now: dt.datetime) -> dict:
+        """The hours spent building with Claude, as the warehouse's last hourly build counted them."""
+        return clickhouse.hours_with_claude(self.clickhouse_settings, now, self.clickhouse_client)
+
     def completions(self, app: str, read: Callable[[App, Bounds], object]) -> Callable[[Bounds, dt.datetime], tuple[object, str]]:
         return lambda bounds, now: (read(self.app(app), bounds), '')
 

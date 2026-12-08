@@ -318,7 +318,11 @@ without asking, and is refused, naming the ids it holds, where no current choice
 `doit next` is one table with a row for every active pursuit and every pile. Each row states when
 it next comes due, its delay cost and its emphasis where either is not 1, an owed row's score, the
 goal, and what was done of what the goal asked since its zero point and over how many days. The
-focus in force heads the table, and nothing stands there when none holds. The offered rows come
+focus in force heads the table, and nothing stands there when none holds. Under it stand the hours
+spent building with Claude, read from the warehouse's `gold.hours_with_claude_by_day`. The line
+gives the mean a day over the 7 days before today, and today's so far as of the warehouse's last
+hourly build. Nothing ranks by them. A failed read says `hours with Claude unavailable` and why,
+because a blank line would read as no hours. The offered rows come
 first, marked `●`, and carry what to do. A pile's row shows its rows against its limit and the
 command that works it down. Every other row follows, dimmed, with its standing and nothing to do. A
 skipped one says `skipped` in place of a date. A narrow pane drops columns, the factors first, and

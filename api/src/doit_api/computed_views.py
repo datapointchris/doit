@@ -320,13 +320,17 @@ class Views:
             self.store.save_draw({**standing, 'retired': True})
 
     def next(self, machine: str | None, reroll: bool) -> dict:
-        """`doit next --json`: what to do now, the state behind the draw, each row the screen prints, and today's events above it."""
+        """`doit next --json`: what to do now, the state behind the draw, each row the screen prints, and what goes above them.
+
+        Above the rows go today's events and the hours with Claude.
+        """
         config, now = self.registered(), self.now()
         state = self.state(config, now)
         if not pursuits.ordered_rows(state):
             raise Conflict(NOTHING_TO_DRAW)
         selection = self.drawn(config, state, now, machine, reroll)
         context, context_error = self.context(now)
+        hours, hours_error = self.hours_with_claude(now)
         payload = pursuits.explain_payload(state)
         # Priced from the rounded payload rather than the state behind it, so a
         # row never says `due today` beside a `due` of 1.0 in the same answer.
@@ -341,6 +345,8 @@ class Views:
             'draw_size': pursuits.DRAW_SIZE,
             'context': context,
             'context_error': context_error,
+            'hours_with_claude': hours,
+            'hours_with_claude_error': hours_error,
             'pursuits': config.pursuits,
         }
 
@@ -390,6 +396,14 @@ class Views:
             source_failed('next-context', 'life', error.reason)
             return [], error.reason
         return pursuits.context_lines(overview, now.date()), None
+
+    def hours_with_claude(self, now: dt.datetime) -> tuple[dict | None, str | None]:
+        """The hours with Claude above the order, which nothing ranks by, and why they could not be read where they could not."""
+        try:
+            return self.readers.hours_with_claude(now), None
+        except ReadFailed as error:
+            source_failed('next-hours-with-claude', 'clickhouse', error.reason)
+            return None, error.reason
 
     def item(self, needle: str) -> dict:
         """What a pursuit means right now: the standing draw's entry for it, or a fresh resolve."""

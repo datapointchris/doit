@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:hours-with-claude:v1",
+  "title": "doit hours with Claude",
+  "description": "The hours spent building with Claude, read from the warehouse's gold.hours_with_claude_by_day, as GET /next answers them under hours_with_claude. Each day is an America/New_York day. Nothing ranks by them. Where the read failed, hours_with_claude is null and hours_with_claude_error says why.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["today", "mean_hours_per_day_over_last_7_days", "today_hours", "as_of", "days"],
+  "properties": {
+    "today": {
+      "type": "string",
+      "format": "date",
+      "description": "Today in America/New_York, the zone the table counts its days in."
+    },
+    "mean_hours_per_day_over_last_7_days": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The mean of mean_hours over the 7 days before today. A day with no row counts as 0."
+    },
+    "today_hours": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Today's mean_hours so far, as of the warehouse's last hourly build, and 0 where today has no row."
+    },
+    "as_of": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When the warehouse build that wrote the rows ran, in UTC, or null where no row was read."
+    },
+    "days": {
+      "type": "array",
+      "description": "Each day's row from the 7 days before today through today, oldest first. A day with no hours has no row.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["day", "prompts_joined_60m_hours", "desk_present_hours", "typed_session_active_hours", "mean_hours"],
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "prompts_joined_60m_hours": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Hours between consecutive typed prompts, counting only gaps of 60 minutes or less."
+          },
+          "desk_present_hours": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Hours the home desk was present between idle spans."
+          },
+          "typed_session_active_hours": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Minutes, as hours, in which a session the person typed in was active."
+          },
+          "mean_hours": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The mean of the three readings."
+          }
+        }
+      }
+    }
+  }
+}

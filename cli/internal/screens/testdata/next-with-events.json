@@ -460,6 +460,17 @@
     "Invented trip to the coast in 4d"
   ],
   "context_error": null,
+  "hours_with_claude": {
+    "today": "2026-11-02",
+    "mean_hours_per_day_over_last_7_days": 6.1428,
+    "today_hours": 2.4,
+    "as_of": "2026-11-02T16:05:12.345000+00:00",
+    "days": [
+      {"day": "2026-10-27", "prompts_joined_60m_hours": 9.1, "desk_present_hours": 8.4, "typed_session_active_hours": 10.2, "mean_hours": 9.2333},
+      {"day": "2026-11-02", "prompts_joined_60m_hours": 2.1, "desk_present_hours": 2.4, "typed_session_active_hours": 2.7, "mean_hours": 2.4}
+    ]
+  },
+  "hours_with_claude_error": null,
   "pursuits": {
     "garden": {
       "description": "Weed and water the raised beds",

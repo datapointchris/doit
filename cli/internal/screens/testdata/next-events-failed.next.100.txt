@@ -1,4 +1,5 @@
 What now · Mon 02 Nov ──────────────────────────────────────────────────────────────────────────────
+   hours with Claude unavailable — ClickHouse answered 403 to the hours with Claude read: Code: 497. DB::Exception: doit: Not enough privileges.
    events unavailable — life answered 503 on /events
 
    pursuit   due          score   done                      item

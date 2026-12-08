@@ -11,6 +11,7 @@ from conftest import served
 from conftest import stand_in
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from jsonschema import Draft7Validator
 
 from doit import sources
 from doit_api.readers import clickhouse
@@ -441,6 +442,50 @@ def test_focus_show_and_list_with_none_in_force_and_one_lapsed(store):
     assert (lapsed[0]['in_force'], lapsed[0]['latest']['standing'], lapsed[1]['focus']) == (None, 'lapsed', None)
     assert lapsed[1]['state']['emphasis'] == {'work': 1.0, 'exercise': 1.0}
     assert [row['standing'] for row in client.get('/api/v1/focus/history').json()] == ['lapsed']
+
+
+HOURS_SCHEMA = json.loads((Path(__file__).resolve().parents[2] / 'schemas' / 'hours-with-claude.schema.json').read_text())
+
+
+def hours_row(day: str, mean: float) -> str:
+    readings = {'prompts_joined_60m_hours': mean, 'desk_present_hours': mean, 'typed_session_active_hours': mean, 'mean_hours': mean}
+    return json.dumps({'day': day, **readings, 'as_of_ms': '1762102800000'})
+
+
+def test_next_shows_hours_with_claude_above_the_order(store, caplog):
+    """The mean over the 7 days before today, a day with no row as 0, and today so far, or why ClickHouse could not answer."""
+    asked = []
+    refused = [False]
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        asked.append((request.content.decode(), dict(request.url.params)))
+        if refused[0]:
+            return httpx2.Response(403, text='Code: 497. DB::Exception: doit: Not enough privileges.\n')
+        # 26 Oct through 1 Nov are the 7 days before 2 Nov, and 27 and 29 to 31 Oct have no row.
+        lines = [hours_row('2026-10-26', 9.0), hours_row('2026-10-28', 5.0), hours_row('2026-11-01', 7.0), hours_row('2026-11-02', 2.4)]
+        return httpx2.Response(200, text='\n'.join(lines) + '\n')
+
+    client = client_for(store, clickhouse=served({'/': answer}))
+    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+
+    read = client.get('/api/v1/next').json()
+    refused[0] = True
+    with caplog.at_level(logging.ERROR):
+        failed = client.get('/api/v1/next').json()
+
+    hours = read['hours_with_claude']
+    Draft7Validator(HOURS_SCHEMA).validate(hours)
+    assert (hours['today'], hours['mean_hours_per_day_over_last_7_days'], hours['today_hours']) == ('2026-11-02', 3.0, 2.4)
+    assert [day['day'] for day in hours['days']] == ['2026-10-26', '2026-10-28', '2026-11-01', '2026-11-02']
+    assert read['hours_with_claude_error'] is None
+    assert 'FROM gold.hours_with_claude_by_day' in asked[0][0] and asked[0][1] == {'param_since': '2026-10-26'}
+    assert failed['hours_with_claude'] is None
+    assert (
+        failed['hours_with_claude_error']
+        == 'ClickHouse answered 403 to the hours with Claude read: Code: 497. DB::Exception: doit: Not enough privileges.'
+    )
+    failures = [record.source for record in caplog.records if record.getMessage() == 'source_failed']
+    assert failures.count('next-hours-with-claude') == 1, 'only the refused read is logged'
 
 
 PILE_FIXTURES = Path(__file__).resolve().parents[2] / 'tests' / 'fixtures' / 'piles'

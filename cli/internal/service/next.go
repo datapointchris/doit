@@ -22,10 +22,24 @@ type Next struct {
 	Context []string `json:"context"`
 	// ContextError is why the events could not be read, or null.
 	ContextError string `json:"context_error"`
+	// HoursWithClaude is the warehouse's daily hours spent building with
+	// Claude, or nil where the read failed. Nothing ranks by them.
+	HoursWithClaude *HoursWithClaude `json:"hours_with_claude"`
+	// HoursWithClaudeError is why the hours could not be read, or null.
+	HoursWithClaudeError string `json:"hours_with_claude_error"`
 	// Pursuits is the register, which the names cache lists.
 	Pursuits map[string]RegisterEntry `json:"pursuits"`
 	// Focus is the focus in force, whose emphasis the scores ran on, or nil.
 	Focus *Focus `json:"focus"`
+}
+
+// HoursWithClaude is the part of GET /next's hours_with_claude that `doit next`
+// prints. schemas/hours-with-claude.schema.json describes all of it.
+type HoursWithClaude struct {
+	// MeanHoursPerDayOverLast7Days counts a day with no hours as 0.
+	MeanHoursPerDayOverLast7Days float64 `json:"mean_hours_per_day_over_last_7_days"`
+	// TodayHours is today's so far, as of the warehouse's last hourly build.
+	TodayHours float64 `json:"today_hours"`
 }
 
 // OfferRow is one pursuit's row on `doit next`, each cell as it prints.

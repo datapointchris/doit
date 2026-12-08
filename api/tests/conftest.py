@@ -82,10 +82,15 @@ def client_for(
     apps: dict[str, App] | None = None,
     github: GitHub | None = None,
     clock: Callable[[], dt.datetime] | None = lambda: NOW,
+    clickhouse: httpx2.Client | None = None,
 ) -> TestClient:
-    """The service over `store`, at `NOW` unless handed another clock; None is the real one."""
+    """The service over `store`, at `NOW` unless handed another clock; None is the real one.
+
+    ClickHouse is unconfigured unless a client stands in for it.
+    """
     apps = unconfigured_apps() | (apps or {})
-    readers = Readers(apps, github or GitHub(GitHubSettings()), ClickHouseSettings())
+    clickhouse_settings = ClickHouseSettings('https://clickhouse.test', 'doit', 'secret') if clickhouse else ClickHouseSettings()
+    readers = Readers(apps, github or GitHub(GitHubSettings()), clickhouse_settings, clickhouse)
     views = Views(store, readers, clock=clock)
     settings = Settings(issuer='https://id.test', public_url='https://doit.test', database_path=store.path)
     client = TestClient(create_app(settings=settings, store=store, views=views, verifier=Verifier()))

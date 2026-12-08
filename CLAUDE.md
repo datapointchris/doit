@@ -243,7 +243,7 @@ Every external effect the service has goes through one wrapper:
 
 - **The store** is `doit_api.store.Store`, the only module that writes SQL.
 - **An app** is read through `doit_api.readers.apps.App.get`, GitHub through
-  `readers.github.GitHub.call`, ClickHouse through `readers.clickhouse.checks`.
+  `readers.github.GitHub.call`, ClickHouse through `readers.clickhouse.rows_of`.
 - **An app's write** goes through `App.post`. The service names the person's login in its body, so
   the app records the decision as theirs and keeps the record.
 - **A failed read** raises `ReadFailed`, and `readers.declared_reads` logs it at error as
