@@ -64,7 +64,11 @@ def answerable(config: dict) -> bool:
 def heading_items(config: dict) -> dict[str, tuple[str, dict]]:
     """Each item a heading's `groups` declares, by its id, with its group, in the order the register declares them."""
     groups = config.get('groups') or {}
-    return {item_id: (group, item) for group, items in groups.items() for item_id, item in (items or {}).items()}
+    found: dict[str, tuple[str, dict]] = {}
+    for group, items in groups.items():
+        for item_id, item in (items or {}).items():
+            found[item_id] = (group, item)
+    return found
 
 
 def item_key(name: str, item_id: str) -> str:
@@ -96,7 +100,10 @@ def item_failures(errors: dict[str, str], name: str, config: dict) -> list[str]:
 
 def keys_of(pursuits: dict, names: Collection[str]) -> set[str]:
     """The cache keys that ``names`` own: each name, and the item key of each item of a heading among them."""
-    return {*names, *(item_key(name, item_id) for name in names for item_id in heading_items(pursuits.get(name) or {}))}
+    keys = set(names)
+    for name in names:
+        keys.update(item_key(name, item_id) for item_id in heading_items(pursuits.get(name) or {}))
+    return keys
 
 
 ANSWER_FIELDS = ('evidence', 'evidence_items', 'evidence_time', 'evidence_where')

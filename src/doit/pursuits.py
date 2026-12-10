@@ -716,7 +716,10 @@ def heading_last_done(name: str, config: dict, seen: dict[str, dt.datetime]) -> 
 
 def heading_days(name: str, config: dict, seen_days: dict[str, list[dt.date]]) -> list[dt.date]:
     """Every day an app reported one of a heading's items, so each such day pays the heading once."""
-    return sorted({day for item_id in evidence.heading_items(config) for day in seen_days.get(evidence.item_key(name, item_id), [])})
+    days: set[dt.date] = set()
+    for item_id in evidence.heading_items(config):
+        days.update(seen_days.get(evidence.item_key(name, item_id), []))
+    return sorted(days)
 
 
 def heading_choices(groups: dict, done_at: dict[str, dt.datetime]) -> list[dict]:
