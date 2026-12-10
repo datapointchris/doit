@@ -12,8 +12,8 @@ The `learn-the-fleet` heading offers that review one item a day. The review regi
 so no pursuit or daily list carries it. When a fleet job files inbox rows, doit sees them as the
 inbox pile, never as a register item.
 
-howto carries the cards, the Labs and the tool registry, and doit reads nothing from it. The
-`command` of a practice entry or a heading item is text in its document. doit shows that text and
+The cards, the Labs and the tool registry live in the terminal-library repo, and howto reads and
+shows them. doit reads nothing from either. The `command` of a practice entry or a heading item is text in its document. doit shows that text and
 never runs it.
 
 ## `doit` is the Go binary, and runs every command line
