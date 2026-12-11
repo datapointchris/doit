@@ -2,7 +2,7 @@ module github.com/datapointchris/doit/cli
 
 go 1.26.8
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 // The panel page's npm dependencies ship Go packages of their own.
 ignore ./web/node_modules
