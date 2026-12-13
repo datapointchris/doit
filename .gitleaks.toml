@@ -1,0 +1,11 @@
+# gitleaks reads this beside its default rules. The file named here holds test
+# data shaped like a secret, and none of it is real. It is named exactly, so a
+# new file beside it is still scanned.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test data shaped like secrets"
+paths = [
+  '''^cli/internal/contract/ingestion_test\.go$''',
+]
