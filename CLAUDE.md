@@ -248,9 +248,10 @@ Shapes that look wrong and are not:
 
 - **The image's build context is the repository root**, with `api/Dockerfile.dockerignore`
   admitting only the root package and `api/`. A context of `api/` cannot reach the view code.
-- **`deploy/` names the image `doit-api` with no tag.** `release/pin-manifests` pins it by digest in
-  the copy the release pushes, and `validate.yml` lints what that renders. kube-linter refuses the
-  committed base, which is why it reads the rendered copy.
+- **`deploy/` names the image `doit-api` with a digest of zeros.** `release/pin-manifests` sets the
+  real image and digest in the copy the release pushes, and builds that copy. `validate.yml`'s
+  `kubernetes-manifests` hook builds and lints the committed `deploy/`. The zero digest is what
+  lets kube-linter accept that base.
 - **The store keeps an `imports` table nothing writes.** It is the only record of what each desk's
   files added when they moved onto the service.
 - **`readers/life.py` composes life's overview itself.** life serves one route per section and no

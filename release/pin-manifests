@@ -11,8 +11,8 @@ doit-api as --image, and labels every object and pod template
 app.kubernetes.io/version: --version. Then builds it, so a base that will not
 build fails here.
 
-The release pushes <directory> as the manifests artifact. validate.yml checks
-what this renders.
+The release pushes <directory> as the manifests artifact. validate.yml lints
+the committed deploy/ that this copies.
 USAGE
 }
 
