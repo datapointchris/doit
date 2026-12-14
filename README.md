@@ -771,8 +771,11 @@ is one copy of each.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a
-  client-credentials client holding read scopes only. A source names an adapter, and the adapter
-  name selects the HTTP read. A pursuit's `resolve` and `evidence` name an app, a path and a query,
+  client-credentials client. Its scopes are that app's `*_SCOPES` tuple in
+  `api/src/doit_api/settings.py`: every read the service makes of the app, and each write it
+  passes on for a person. ingestion's placements and drops are such writes. The service posts
+  them with its own token and names the person's login in the body. A source names an adapter,
+  and the adapter name selects the HTTP read. A pursuit's `resolve` and `evidence` name an app, a path and a query,
   and the register refuses either written as a command:
 
   ```yaml
