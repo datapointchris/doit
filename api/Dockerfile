@@ -31,6 +31,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:3.13-slim-bookworm
 
+# The base tag's packages trail bookworm-security until the tag is rebuilt, so
+# the upgrade takes each published security fix when the image is built. The
+# service runs from /app/.venv, which uv builds, so the base image's own pip is
+# removed: nothing here runs it, and it vendors libraries of its own.
+RUN apt-get update && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall --yes pip
+
 # The database lives on a volume mounted at /var/lib/doit-api, writable by this
 # uid, so the image and the volume agree on who may write it.
 RUN groupadd --system --gid 10024 doit && useradd --system --uid 10024 --gid doit --no-create-home doit \
