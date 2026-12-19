@@ -219,14 +219,14 @@ def test_a_skipped_pursuit_is_not_listed_as_owed():
 
 
 def test_a_pursuit_with_no_interval_is_owed_rather_than_dropped():
-    """`priced` returns None for a name the schedule does not reach, and a
-    pursuit owing a checkoff is owed whether or not a date can be put on it.
+    """A pursuit declaring no cadence has an infinite interval and no due date.
+    One owing a checkoff is owed whether or not a date can be put on it.
 
     It sorts last among the owed, because a row with no date cannot be compared
     against one that has a date and guessing an order would be inventing one.
     """
     state = pursuit_state(balances={'chore': 1.0, 'undated': 1.0})
-    del state['intervals']['undated']
+    state['intervals']['undated'] = float('inf')
     state['due']['undated'] = None
 
     lane = today.pursuits_due(state, DAY)

@@ -220,11 +220,7 @@ def maintenance_lanes(kept: happened.Kept, bounds: Bounds, now: dt.datetime) -> 
 
 
 def owing(state: dict) -> list[tuple[str, float | None]]:
-    """Pursuits owing at least one checkoff, furthest past due first.
-
-    A whole checkoff rather than any positive balance, matching `standing_line`:
-    a balance climbs continuously from zero, so every pursuit passes through the
-    fraction just above it after every single checkoff.
+    """Pursuits that :func:`pursuits.owes` calls owing, furthest past due first.
 
     A pursuit with no declared interval has no date to be past, so it sorts last
     and reads as due today rather than being dropped from a list of what is owed.
@@ -232,7 +228,7 @@ def owing(state: dict) -> list[tuple[str, float | None]]:
     behind = []
     for name in state['active']:
         # A pursuit under a running skip owes nothing, so it is never behind.
-        if name in state['suppressed'] or state['balance'][name] < state['checkoff_size'][name]:
+        if name in state['suppressed'] or not pursuits.owes(state, name):
             continue
         behind.append((name, pursuits.due_in_days(state, name)))
     return sorted(behind, key=lambda row: (row[1] is None, row[1] if row[1] is not None else 0))
