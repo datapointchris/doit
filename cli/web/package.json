@@ -36,5 +36,9 @@
     "vite": "^7.2.4",
     "vitest": "^4.0.16",
     "vue-tsc": "^3.1.4"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
   }
 }

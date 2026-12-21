@@ -101,7 +101,7 @@ jobs:
       - name: Build the panel page
         working-directory: cli/web
         run: |
-          npm ci
+          npm ci --strict-allow-scripts
           npm run build
           if ! compgen -G '../internal/panelpage/dist/assets/*.js' > /dev/null; then
             echo "::error::the page's build wrote no script under cli/internal/panelpage/dist/assets, so the binary would embed the placeholder"
