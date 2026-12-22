@@ -122,6 +122,7 @@ doit focus set --statement "Finish the work projects" --until 2026-12-31 --empha
                                               # bring work forward while it is owed, through the year's end
 doit focus show                               # the focus in force and each pursuit's emphasis
 doit pursuits log read-library --minutes 40   # record a 40-minute sitting of a timed pursuit
+doit pursuits log chores --on 2026-07-17      # record a day it was done, after the fact
 doit pursuits skip chores --for 2w            # out of the draw until it expires, owing nothing meanwhile
 doit pursuits resume chores                   # end that skip early
 doit pursuits reset chores                    # move the zero point to now, which forgives what it owed

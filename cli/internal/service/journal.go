@@ -35,6 +35,8 @@ type LogAsked struct {
 	ItemID  *string `json:"item_id,omitempty"`
 	// Ago is a span back from now, such as 90m, which the service resolves to the instant the log records.
 	Ago string `json:"ago,omitempty"`
+	// OccurredAt is the instant it happened, in RFC 3339. The service refuses it beside Ago, and takes now where both are empty.
+	OccurredAt string `json:"occurred_at,omitempty"`
 }
 
 // CheckLog asks whether a log would be taken, writing nothing. A name that

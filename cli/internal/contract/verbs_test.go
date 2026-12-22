@@ -185,6 +185,7 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 			{[]string{"chores", "--minutes", "20", "--no-write"}, 2, ""},
 			{[]string{"read-library", "--no-write"}, 2, ""},
 			{[]string{"chores", "--ago", "3x", "--no-write"}, 2, ""},
+			{[]string{"chores", "--ago", "3h", "--on", "2026-07-17", "--no-write"}, 2, ""},
 			{[]string{"--no-write"}, 1, ""},
 		} {
 			printed, stderr, exit := on.run(t, append([]string{"pursuits", "log"}, refused.args...)...)
@@ -201,8 +202,10 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 		if printed, stderr, exit := on.run(t, "pursuits", "log", "chores", "swept", "--no-write"); exit != 0 {
 			t.Fatalf("doit pursuits log chores exited %d, printing:\n%s%s", exit, printed, stderr)
 		}
-		if printed, stderr, exit := on.run(t, "pursuits", "log", "read-library", "--minutes", "20", "--no-write"); exit != 0 {
-			t.Fatalf("doit pursuits log read-library --minutes 20 exited %d, printing:\n%s%s", exit, printed, stderr)
+		yesterday := time.Now().AddDate(0, 0, -1)
+		noon := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 12, 0, 0, 0, time.Local)
+		if printed, stderr, exit := on.run(t, "pursuits", "log", "read-library", "--minutes", "20", "--on", noon.Format(time.DateOnly), "--no-write"); exit != 0 {
+			t.Fatalf("doit pursuits log read-library --minutes 20 --on yesterday exited %d, printing:\n%s%s", exit, printed, stderr)
 		}
 		chores, reading := served.journal(t, "chores"), served.journal(t, "read-library")
 		if len(chores) != 1 || chores[0].Note == nil || *chores[0].Note != "swept" {
@@ -210,6 +213,8 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 		}
 		if len(reading) != 1 || reading[0].Minutes == nil || *reading[0].Minutes != 20 {
 			t.Errorf("one log of read-library for 20 minutes wrote %+v", reading)
+		} else if !reading[0].OccurredAt.Equal(noon) {
+			t.Errorf("a log on yesterday happened at %s, wanting %s", reading[0].OccurredAt, noon)
 		}
 		for _, args := range [][]string{{"drift"}, {"dormant"}, {"evidence"}} {
 			if printed, stderr, exit := on.run(t, append([]string{"pursuits"}, args...)...); exit != 0 || printed == "" {
@@ -396,11 +401,12 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 
 // logged is one done event of the journal.
 type logged struct {
-	Event     string     `json:"event"`
-	ExpiresAt *time.Time `json:"expires_at"`
-	Note      *string    `json:"note"`
-	Minutes   *int       `json:"duration_minutes"`
-	Item      *struct {
+	Event      string     `json:"event"`
+	OccurredAt time.Time  `json:"occurred_at"`
+	ExpiresAt  *time.Time `json:"expires_at"`
+	Note       *string    `json:"note"`
+	Minutes    *int       `json:"duration_minutes"`
+	Item       *struct {
 		Label string `json:"label"`
 	} `json:"item"`
 	Downstream *struct {

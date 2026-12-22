@@ -119,7 +119,7 @@ func newReviewListCommand() *cobra.Command {
 }
 
 func newReviewDoneCommand() *cobra.Command {
-	var on string
+	var on *string
 	cmd := &cobra.Command{
 		Use:   "done <id>",
 		Short: "Mark an item done, advancing its due date",
@@ -127,7 +127,7 @@ func newReviewDoneCommand() *cobra.Command {
 			"  doit review done prune-docker --on 2026-11-04  record one you did earlier, and read its due date from that day",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			day, err := pastDay(on, time.Now())
+			day, err := pastDay(*on, time.Now())
 			if err != nil {
 				return err
 			}
@@ -141,7 +141,7 @@ func newReviewDoneCommand() *cobra.Command {
 			}
 			after := ""
 			switch {
-			case on != "":
+			case *on != "":
 				after = readsNow(done.Status)
 			case done.DueAgain() != "":
 				after = " Due again in " + done.DueAgain() + "."
@@ -150,8 +150,13 @@ func newReviewDoneCommand() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&on, "on", "", "The day it was done, YYYY-MM-DD, to record it late (today where omitted)")
+	on = addOnFlag(cmd)
 	return cmd
+}
+
+// addOnFlag declares --on, the day something was done, on a command that records it.
+func addOnFlag(cmd *cobra.Command) *string {
+	return cmd.Flags().String("on", "", "The day it was done, YYYY-MM-DD, to record it late (today where omitted)")
 }
 
 // pastDay is --on as the day to record, or the desk's today where it was not
@@ -167,9 +172,24 @@ func pastDay(on string, now time.Time) (string, error) {
 		return "", goclikit.UsageError(fmt.Errorf("--on: %q is not a day (YYYY-MM-DD)", on))
 	}
 	if day.Format(time.DateOnly) > today {
-		return "", goclikit.UsageError(fmt.Errorf("--on: %s is later than today, and a completion records what has happened", on))
+		return "", goclikit.UsageError(fmt.Errorf("--on: %s is later than today, and doit records what has happened", on))
 	}
 	return day.Format(time.DateOnly), nil
+}
+
+// pastInstant is --on as the instant a log records: noon on the desk's clock,
+// which stays on that day in any zone within twelve hours. It is empty for
+// today and where --on was not passed, because the service then logs it as now.
+func pastInstant(on string, now time.Time) (string, error) {
+	past, err := pastDay(on, now)
+	if err != nil || past == now.Format(time.DateOnly) {
+		return "", err
+	}
+	noon, err := time.ParseInLocation(time.DateTime, past+" 12:00:00", now.Location())
+	if err != nil {
+		return "", err
+	}
+	return noon.Format(time.RFC3339), nil
 }
 
 // readsNow is how an entry reads after a correction, which need not sit one cadence from today.

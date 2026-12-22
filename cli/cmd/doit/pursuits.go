@@ -123,6 +123,7 @@ func completePursuitNames(_ *cobra.Command, args []string, toComplete string) ([
 
 func newPursuitsLogCommand() *cobra.Command {
 	var ago, item string
+	var on *string
 	var minutes int
 	var assumeYes, noWrite bool
 	cmd := &cobra.Command{
@@ -135,12 +136,17 @@ func newPursuitsLogCommand() *cobra.Command {
 		Example: "  doit pursuits log                                  pick the pursuit and answer what it asks\n" +
 			"  doit pursuits log read --minutes 40 chapter three  all of it in one line, with a note\n" +
 			"  doit pursuits log read --ago 3h --minutes 40       something you did earlier\n" +
+			"  doit pursuits log chore --on 2026-11-04            something you did on an earlier day\n" +
 			"  doit pursuits log tasks --item 532 --yes           complete the drawn task 532 with no question asked\n" +
 			"  doit pursuits log chore --no-write                 record it without running the pursuit's on_log command",
 		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completePursuitNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			wanted := logWanted{assumeYes: assumeYes, noWrite: noWrite, ago: ago}
+			occurredAt, err := pastInstant(*on, time.Now())
+			if err != nil {
+				return err
+			}
+			wanted := logWanted{assumeYes: assumeYes, noWrite: noWrite, ago: ago, occurredAt: occurredAt}
 			if cmd.Flags().Changed("minutes") {
 				wanted.minutes = &minutes
 			}
@@ -154,6 +160,8 @@ func newPursuitsLogCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&ago, "ago", "", "Log something you did earlier: a span such as 30s, 90m, 3h, 2d or 1w")
+	on = addOnFlag(cmd)
+	cmd.MarkFlagsMutuallyExclusive("ago", "on")
 	cmd.Flags().Var((*minutesAboveZero)(&minutes), "minutes", "How long it took, in whole minutes (asked for when a pursuit is measured in time)")
 	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false, "Run the pursuit's on_log command without asking")
 	cmd.Flags().BoolVar(&noWrite, "no-write", false, "Log only; never touch the owning app")
@@ -164,13 +172,14 @@ func newPursuitsLogCommand() *cobra.Command {
 
 // logWanted is what `doit pursuits log` was given.
 type logWanted struct {
-	name      string
-	words     []string
-	minutes   *int
-	itemID    *string
-	ago       string
-	assumeYes bool
-	noWrite   bool
+	name       string
+	words      []string
+	minutes    *int
+	itemID     *string
+	ago        string
+	occurredAt string
+	assumeYes  bool
+	noWrite    bool
 }
 
 // logPursuit logs one pursuit, asking for whatever was not passed where
@@ -309,7 +318,9 @@ func checkedPursuit(cmd *cobra.Command, client *service.Client, wanted logWanted
 			}
 			name = answer
 		}
-		check, err := client.CheckLog(ctx, service.LogAsked{Pursuit: name, Minutes: wanted.minutes, ItemID: wanted.itemID, Ago: wanted.ago})
+		check, err := client.CheckLog(ctx, service.LogAsked{
+			Pursuit: name, Minutes: wanted.minutes, ItemID: wanted.itemID, Ago: wanted.ago, OccurredAt: wanted.occurredAt,
+		})
 		var refused *service.Refused
 		switch {
 		case errors.As(err, &refused) && refused.Status == http.StatusNotFound && prompted:
