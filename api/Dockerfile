@@ -2,7 +2,7 @@
 # root package's view code and its pins are the workspace's lock there.
 # Dockerfile.dockerignore beside this file keeps everything else out of the context.
 
-FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim AS build
+FROM ghcr.io/astral-sh/uv:python3.13-trixie-slim AS build
 
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0
 
@@ -29,9 +29,9 @@ COPY api/src/ api/src/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --package doit-api --no-dev --no-editable
 
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-trixie
 
-# The base tag's packages trail bookworm-security until the tag is rebuilt, so
+# The base tag's packages trail trixie-security until the tag is rebuilt, so
 # the upgrade takes each published security fix when the image is built. The
 # service runs from /app/.venv, which uv builds, so the base image's own pip is
 # removed: nothing here runs it, and it vendors libraries of its own.
