@@ -889,25 +889,25 @@ def build_maintenance_lane(results: dict[str, sources.Result], today: dt.date) -
     # is for only exists in the description, so that is what gets shown — and the
     # register's own `command` is the handle, because a row saying "Re-index indy"
     # without saying `indy index` names the intent and withholds the act.
-    ranked: dict[str, list[tuple[tuple[int, int], Row]]] = {'items': [], 'practice': []}
+    labels = {register.block: register.row_label for register in lanemodel.REVIEW_REGISTERS}
+    ranked: dict[str, list[tuple[tuple[int, int], Row]]] = {block: [] for block in labels}
     for item in items:
-        if is_due_row(item) and item.get('block', 'items') in ranked:
-            label = 'lab' if item.get('block') == 'practice' else 'review'
-            ranked[item.get('block', 'items')].append(
-                maintenance_row(label, item.get('desc') or item.get('id', ''), item, item.get('command', ''))
-            )
+        block = item.get('block', 'items')
+        if is_due_row(item) and block in ranked:
+            ranked[block].append(maintenance_row(labels[block], item.get('desc') or item.get('id', ''), item, item.get('command', '')))
 
     # Ranked within a block, then interleaved across the two. One sort would put
     # every review above every lab, because a never-run row of either kind ranks
     # identically, so a heading reading "14 reviews · 16 labs due" would sit
     # above ten reviews and no lab at all.
-    for block in ranked.values():
-        block.sort(key=lambda entry: entry[0])
-    rows = round_robin([row for _, row in ranked['items']], [row for _, row in ranked['practice']])
+    for group in ranked.values():
+        group.sort(key=lambda entry: entry[0])
+    rows = round_robin(*([row for _, row in group] for group in ranked.values()))
+    counts = ' · '.join(plural(len(group), labels[block]) for block, group in ranked.items())
     return LaneView(
         name='maintenance',
         title='MAINTENANCE',
-        meta=f'{plural(len(ranked["items"]), "review")} · {plural(len(ranked["practice"]), "lab")} due',
+        meta=f'{counts} due',
         rows=rows,
         total=len(rows),
         hints=['doit review due'],

@@ -20,6 +20,7 @@ import datetime as dt
 from dataclasses import dataclass
 from dataclasses import field
 from enum import StrEnum
+from typing import NamedTuple
 from typing import TypeGuard
 
 from doit import actor
@@ -57,6 +58,23 @@ class CompletionKind(StrEnum):
     PRACTICE = 'practice'
     # A pile's depth is read live, so a pick on one completes nothing and shows its command.
     PILE = 'pile'
+
+
+class ReviewRegister(NamedTuple):
+    """One block of the review register, with the kind its rows complete as and the word its rows carry in the maintenance lane."""
+
+    block: str
+    kind: CompletionKind
+    row_label: str
+
+
+# Maintenance, then what is practiced on a schedule. Every screen that shows both
+# keeps this order, because a deck of never-practiced entries printed first would
+# push the maintenance off it.
+REVIEW_REGISTERS = (
+    ReviewRegister('items', CompletionKind.REVIEW, 'review'),
+    ReviewRegister('practice', CompletionKind.PRACTICE, 'lab'),
+)
 
 
 @dataclass(frozen=True)

@@ -422,7 +422,7 @@ class Register(NamedTuple):
 
 
 def registers() -> tuple[Register, ...]:
-    return (Register('review', 'REVIEW', 'items'), Register('practice', 'PRACTICE', 'practice'))
+    return tuple(Register(declared.kind.value, declared.kind.upper(), declared.block) for declared in lanes.REVIEW_REGISTERS)
 
 
 def register_group(register: Register, rows: list[dict], bounds: Bounds, now: dt.datetime) -> Lane:

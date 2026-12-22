@@ -21,6 +21,7 @@ item under a heading in the pursuits document instead.
 
 import datetime as dt
 
+from doit import lanes
 from doit.cadence import is_due
 from doit.cadence import overdue_days
 from doit.cadence import parse_cadence
@@ -67,8 +68,7 @@ DEFAULT_NUDGE_MINUTES = 240
 # otherwise be ignored and the item would lose its schedule with nothing printed.
 ITEM_FIELDS = {'description', 'cadence', 'command', 'show'}
 
-# The register's blocks: maintenance, then what is practiced on a schedule.
-BLOCKS = ('items', 'practice')
+BLOCKS = tuple(register.block for register in lanes.REVIEW_REGISTERS)
 
 
 class RegisterError(ValueError):
@@ -147,11 +147,6 @@ def statuses_of(register: dict[str, dict], state: dict[str, str], today: dt.date
     return rows
 
 
-# Each block's heading in the browse views. Practice prints after maintenance,
-# because a deck of never-practiced entries would otherwise push it off the screen.
-BLOCK_TITLES = {'items': 'Review', 'practice': 'Practice'}
-
-
 def with_status(row: dict) -> dict:
     """An entry as the service answers it: its derived fields, and `status`, the label every screen prints for it."""
     return {**row, 'status': status_label(row['overdue'])}
@@ -159,7 +154,7 @@ def with_status(row: dict) -> dict:
 
 def block_titles() -> list[dict]:
     """Each block with its heading, maintenance first, as the browse views print them."""
-    return [{'name': block, 'title': BLOCK_TITLES[block]} for block in BLOCKS]
+    return [{'name': register.block, 'title': register.kind.capitalize()} for register in lanes.REVIEW_REGISTERS]
 
 
 def nudge_due(held: dict, now: dt.datetime) -> bool:
