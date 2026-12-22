@@ -1014,7 +1014,7 @@ def completed_since(records: list[dict], app_days: list[dt.date], now: dt.dateti
     """
     size = minutes or 1.0
     typed = [record for record in records if record.get('event') == journal.Event.DONE]
-    typed_days = {journal.local_day(record, now) for record in typed}
+    typed_days = {journal.local_day(record, now) for record in typed} if app_days else set()
     paid = 0.0
     for record in typed:
         when = journal.occurred(record)

@@ -6,6 +6,7 @@ both the service and the CLI agree a record says.
 """
 
 import datetime as dt
+import functools
 import random
 import uuid
 from enum import StrEnum
@@ -43,8 +44,18 @@ def new_id(now: dt.datetime, rng: random.Random | None = None) -> str:
     return str(uuid.UUID(int=value))
 
 
+# How many timestamps `parse_time` keeps parsed. A scan of a journal longer than
+# this finds none of its times kept, so it sits far above a journal's length.
+PARSED_TIMES_KEPT = 65536
+
+
+@functools.lru_cache(maxsize=PARSED_TIMES_KEPT)
 def parse_time(value: str | None) -> dt.datetime | None:
-    """An ISO 8601 timestamp from a record, or None if absent or unparsable."""
+    """An ISO 8601 timestamp from a record, or None if absent or unparsable.
+
+    Kept by its text, because a forecast reads the whole journal again on each
+    day it simulates.
+    """
     if not value:
         return None
     try:
