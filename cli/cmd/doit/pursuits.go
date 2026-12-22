@@ -38,8 +38,11 @@ func newPursuitsCommand() *cobra.Command {
 			"  doit pursuits log read --minutes 40  record a 40-minute sitting of a timed pursuit\n" +
 			"  doit pursuits drift                  what each goal asked for against what you did",
 		GroupID: whatYouDeclared,
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args:    cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return goclikit.UnknownCommand(cmd, args[0])
+			}
 			return listPursuits(cmd, false)
 		},
 	})
