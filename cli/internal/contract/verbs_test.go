@@ -7,7 +7,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -289,13 +291,18 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 				t.Errorf("doit review %s of an id the register lacks exited %d, wanting the usage exit 2: %s", verb, exit, stderr)
 			}
 		}
+		var entries, due []map[string]any
 		printed, stderr, exit := on.run(t, "review", "list", "--json")
-		var entries []struct {
-			ID  string `json:"id"`
-			Due bool   `json:"due"`
-		}
 		if exit != 0 || json.Unmarshal([]byte(printed), &entries) != nil || len(entries) == 0 {
 			t.Errorf("doit review list --json exited %d, printing:\n%s%s", exit, printed, stderr)
+		}
+		printed, stderr, exit = on.run(t, "review", "due", "--json")
+		if exit != 0 || json.Unmarshal([]byte(printed), &due) != nil {
+			t.Errorf("doit review due --json exited %d, printing:\n%s%s", exit, printed, stderr)
+		}
+		listed := slices.DeleteFunc(entries, func(entry map[string]any) bool { return entry["due"] != true })
+		if len(due) == 0 || !reflect.DeepEqual(due, listed) {
+			t.Errorf("doit review due --json holds %v; want the due entries of the list, %v", due, listed)
 		}
 	})
 

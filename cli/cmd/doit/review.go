@@ -44,23 +44,42 @@ func newReviewCommand() *cobra.Command {
 }
 
 func newReviewDueCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:     "due",
-		Short:   "What's due now, most overdue first",
-		Example: "  doit review due  every item due, where the dashboard shows the first few",
-		Args:    cobra.NoArgs,
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "due",
+		Short: "What's due now, most overdue first",
+		Example: "  doit review due         every item due, where the dashboard shows the first few\n" +
+			"  doit review due --json  the same items as data, in the shape of `doit review list --json`",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := service.Open(cmd.Context())
 			if err != nil {
 				return err
 			}
-			_, register, err := client.Review(cmd.Context())
+			raw, register, err := client.Review(cmd.Context())
 			if err != nil {
 				return err
+			}
+			if asJSON {
+				var whole struct {
+					Entries []json.RawMessage `json:"entries"`
+				}
+				if err := json.Unmarshal(raw, &whole); err != nil {
+					return err
+				}
+				due := []json.RawMessage{}
+				for index, entry := range register.Entries {
+					if entry.Due {
+						due = append(due, whole.Entries[index])
+					}
+				}
+				return printJSON(cmd.OutOrStdout(), due)
 			}
 			return screens.ReviewDue(cmd.OutOrStdout(), register, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
+	return cmd
 }
 
 func newReviewListCommand() *cobra.Command {
