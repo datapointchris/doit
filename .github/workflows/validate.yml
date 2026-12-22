@@ -1,4 +1,4 @@
-# forge-toolchain: 67
+# forge-toolchain: 68
 name: CI
 
 on:
@@ -218,13 +218,19 @@ jobs:
       #
       # The directory is named on the step because the hooks job has no
       # working-directory of its own, and installs for every component.
+      #
+      # A dependency runs its install scripts only where allowScripts in the
+      # package.json that owns the lock approves it. The strict flag fails the
+      # install on a dependency with scripts that the field does not name, so
+      # a new one is approved or denied before it runs. The package's own
+      # lifecycle is not a dependency's, so Nuxt's postinstall still runs.
       - name: npm ci in cli/web
         working-directory: "cli/web"
         run: |
           if [ -f package-lock.json ]; then
-            npm ci
+            npm ci --strict-allow-scripts
           else
-            cd "$GITHUB_WORKSPACE" && npm ci
+            cd "$GITHUB_WORKSPACE" && npm ci --strict-allow-scripts
           fi
 
       - run: npm run build
@@ -296,13 +302,19 @@ jobs:
       #
       # The directory is named on the step because the hooks job has no
       # working-directory of its own, and installs for every component.
+      #
+      # A dependency runs its install scripts only where allowScripts in the
+      # package.json that owns the lock approves it. The strict flag fails the
+      # install on a dependency with scripts that the field does not name, so
+      # a new one is approved or denied before it runs. The package's own
+      # lifecycle is not a dependency's, so Nuxt's postinstall still runs.
       - name: npm ci in cli/web
         working-directory: "cli/web"
         run: |
           if [ -f package-lock.json ]; then
-            npm ci
+            npm ci --strict-allow-scripts
           else
-            cd "$GITHUB_WORKSPACE" && npm ci
+            cd "$GITHUB_WORKSPACE" && npm ci --strict-allow-scripts
           fi
 
       # The standard hooks in the repo's committed pre-commit config. A push from
@@ -544,7 +556,9 @@ jobs:
 
           # pre-commit builds each `language: python` hook on the interpreter
           # running it. Left to uv, that is whatever Python the runner ships,
-          # so pre-commit runs on the declared floor instead.
+          # so pre-commit runs on the declared floor instead. uv ignores every
+          # package uploaded after the date, so pre-commit's dependencies stay
+          # the ones its version was pinned with.
           #
           # setup-go exports GOTOOLCHAIN=local, and this job sets Go up once per
           # module. Under local, a later setup-go ignores its go.mod's toolchain
@@ -565,7 +579,7 @@ jobs:
           mapfile -t scope < "$RUNNER_TEMP/hook-scope"
           output=$(mktemp -p "$RUNNER_TEMP")
           start=$EPOCHREALTIME
-          uvx --python 3.13 pre-commit run "$hook" "${scope[@]}" --show-diff-on-failure 2>&1 | tee "$output"
+          uvx --python 3.13 --exclude-newer 2026-12-08T00:00:00Z pre-commit@4.7.0 run "$hook" "${scope[@]}" --show-diff-on-failure 2>&1 | tee "$output"
           status=${PIPESTATUS[0]}
           seconds=$(awk -v start="$start" -v end="$EPOCHREALTIME" 'BEGIN { printf "%.1f", end - start }')
           if [ "$status" -ne 0 ]; then
