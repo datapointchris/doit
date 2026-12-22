@@ -565,6 +565,27 @@ class Store:
             rows = connection.execute('SELECT reading FROM forecast_readings ORDER BY generated_utc').fetchall()
         return [json.loads(row['reading']) for row in rows]
 
+    def newest_reading(self, prefix: str = '') -> dict | None:
+        """The newest reading whose timestamp starts with `prefix`, which every reading's does where it is empty."""
+        with self.connect() as connection:
+            # Compared as text rather than by LIKE, which reads a typed % or _ as a wildcard.
+            row = connection.execute(
+                """
+                SELECT reading FROM forecast_readings WHERE substr(generated, 1, length(:prefix)) = :prefix
+                ORDER BY generated_utc DESC LIMIT 1
+                """,
+                {'prefix': prefix},
+            ).fetchone()
+        return None if row is None else json.loads(row['reading'])
+
+    def newest_reading_time(self, machine: str) -> str | None:
+        """When `machine` last took a reading, as the reading holds it."""
+        with self.connect() as connection:
+            row = connection.execute(
+                'SELECT generated FROM forecast_readings WHERE machine = ? ORDER BY generated_utc DESC LIMIT 1', (machine,)
+            ).fetchone()
+        return None if row is None else row['generated']
+
     @staticmethod
     def add_reading(connection: sqlite3.Connection, reading: dict, at: str) -> int:
         cursor = connection.execute(

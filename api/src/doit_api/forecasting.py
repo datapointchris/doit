@@ -28,11 +28,10 @@ log = logging.getLogger(__name__)
 
 def first_wait(views: Views, interval: dt.timedelta) -> float:
     """Seconds until the next reading is due, counting from the service's newest one."""
-    taken = [reading.generated for reading in views.readings() if reading.machine == MACHINE]
-    if not taken:
+    taken = views.store.newest_reading_time(MACHINE)
+    if taken is None:
         return 0.0
-    newest = dt.datetime.fromisoformat(max(taken))
-    remaining = interval - (views.now() - newest)
+    remaining = interval - (views.now() - dt.datetime.fromisoformat(taken))
     return max(remaining.total_seconds(), 0.0)
 
 

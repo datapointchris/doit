@@ -319,12 +319,6 @@ def reading_from(held: dict) -> Reading:
     return Reading(**{key: value for key, value in held.items() if key in names})
 
 
-def select(stored: list[Reading], handle: str = '') -> Reading | None:
-    """The reading a handle names, or the newest one when no handle is given."""
-    matching = [reading for reading in stored if reading.generated.startswith(handle)] if handle else stored
-    return matching[-1] if matching else None
-
-
 @dataclass(frozen=True)
 class Verdict:
     """One pursuit's prediction against what the journal went on to record."""

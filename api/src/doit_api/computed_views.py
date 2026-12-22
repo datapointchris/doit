@@ -883,10 +883,10 @@ class Views:
         return [forecast.answered(reading) for reading in self.readings()]
 
     def forecast_show(self, handle: str) -> dict:
-        reading = forecast.select(self.readings(), handle)
-        if reading is None:
+        held = self.store.newest_reading(handle)
+        if held is None:
             raise NotFound('no forecast stored yet' if not handle else f'no forecast taken at {handle}')
-        return forecast.answered(reading)
+        return forecast.answered(forecast.reading_from(held))
 
     def forecast_trend(self, days: int) -> dict:
         """The matured readings graded at one horizon, with the row `doit forecast trend` prints for each verdict."""

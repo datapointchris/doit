@@ -254,16 +254,6 @@ def test_an_estimate_names_its_source_in_full():
     assert row['estimate'] == '45m default'
 
 
-def test_select_takes_the_newest_when_no_handle_is_given():
-    selected = forecast.select([reading(NOW - dt.timedelta(days=2), {}), reading(NOW, {})])
-    assert selected is not None and selected.generated == NOW.isoformat()
-
-
-def test_a_handle_selects_by_timestamp_prefix():
-    selected = forecast.select([reading(NOW - dt.timedelta(days=2), {}), reading(NOW, {})], '2026-08-02')
-    assert selected is not None and selected.generated.startswith('2026-08-02')
-
-
 def test_a_reading_whose_window_has_not_closed_is_not_graded():
     # Grading early reports every pursuit as under-done, and the error would be
     # the calendar rather than the model.

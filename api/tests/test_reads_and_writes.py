@@ -20,9 +20,11 @@ from doit_api.readers import projects
 from doit_api.readers.apps import ReadFailed
 from doit_api.readers.declared_reads import Readers
 from doit_api.readers.github import GitHub
+from doit_api.settings import MACHINE
 from doit_api.settings import ClickHouseSettings
 from doit_api.settings import GitHubSettings
 from doit_api.store import Store
+from doit_api.store import stamp
 
 SOURCES = 'sources:\n  life:\n    adapter: life\n  prs:\n    adapter: prs\n'
 
@@ -442,6 +444,31 @@ def test_focus_show_and_list_with_none_in_force_and_one_lapsed(store):
     assert (lapsed[0]['in_force'], lapsed[0]['latest']['standing'], lapsed[1]['focus']) == (None, 'lapsed', None)
     assert lapsed[1]['state']['emphasis'] == {'work': 1.0, 'exercise': 1.0}
     assert [row['standing'] for row in client.get('/api/v1/focus/history').json()] == ['lapsed']
+
+
+def test_a_forecast_is_shown_by_a_prefix_of_its_time_or_the_newest_without_one(store):
+    """The newest is by instant, not by text: the reading at 23:30 -05:00 is later than the one at 01:00 UTC the next day."""
+    readings = {
+        '2026-10-30T12:00:00-05:00': 'desk',
+        '2026-11-01T01:00:00+00:00': MACHINE,
+        '2026-10-31T23:30:00-05:00': MACHINE,
+    }
+    with store.write() as connection:
+        for generated, machine in readings.items():
+            store.add_reading(connection, {'generated': generated, 'machine': machine, 'budget_minutes': 60, 'replicates': 1}, stamp(NOW))
+    client = client_for(store)
+
+    shown = {handle: client.get(f'/api/v1/forecasts/{handle}') for handle in ('latest', '2026-10', '2026-10-30', '2026-11', '%25')}
+
+    assert {handle: answer.json().get('generated') for handle, answer in shown.items()} == {
+        'latest': '2026-10-31T23:30:00-05:00',
+        '2026-10': '2026-10-31T23:30:00-05:00',
+        '2026-10-30': '2026-10-30T12:00:00-05:00',
+        '2026-11': '2026-11-01T01:00:00+00:00',
+        '%25': None,
+    }
+    assert shown['%25'].status_code == 404
+    assert store.newest_reading_time(MACHINE) == '2026-10-31T23:30:00-05:00'
 
 
 HOURS_SCHEMA = json.loads((Path(__file__).resolve().parents[2] / 'schemas' / 'hours-with-claude.schema.json').read_text())
