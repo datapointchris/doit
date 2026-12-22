@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Callable
+from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 
 from doit.dashboard import LIFE_SCHEMA_VERSION
@@ -88,8 +89,10 @@ OVERVIEW_READS: tuple[tuple[str, str, str, Callable[[], dict]], ...] = (
 )
 
 
-def overview(life: App, now: dt.datetime, limit: int = OVERVIEW_LIMIT) -> dict:
+def overview(life: App, now: dt.datetime, limit: int = OVERVIEW_LIMIT, sections: Collection[str] | None = None) -> dict:
     """The overview document, composed from one read per section, with a warning for each read that failed.
+
+    `sections` names the only sections to read, and every other keeps its empty shape.
 
     Two failures refuse the whole document, as they do from life's CLI. One is
     every read failing, since an overview of nothing but warnings would draw every
@@ -104,17 +107,17 @@ def overview(life: App, now: dt.datetime, limit: int = OVERVIEW_LIMIT) -> dict:
         except ReadFailed as error:
             return error
 
-    with ThreadPoolExecutor(max_workers=len(OVERVIEW_READS)) as pool:
-        answers = list(pool.map(read, OVERVIEW_READS))
-    failures = [(entry, answer) for entry, answer in zip(OVERVIEW_READS, answers, strict=True) if isinstance(answer, ReadFailed)]
+    reads = [entry for entry in OVERVIEW_READS if sections is None or entry[0] in sections]
+    with ThreadPoolExecutor(max_workers=len(reads)) as pool:
+        answers = list(pool.map(read, reads))
+    failures = [(entry, answer) for entry, answer in zip(reads, answers, strict=True) if isinstance(answer, ReadFailed)]
     refused = [failure for _, failure in failures if failure.refused]
     if refused:
         raise refused[0]
-    if len(failures) == len(OVERVIEW_READS):
+    if len(failures) == len(reads):
         raise failures[0][1]
     by_label = {
-        label: (None if isinstance(answer, ReadFailed) else answer)
-        for (_, label, _, _), answer in zip(OVERVIEW_READS, answers, strict=True)
+        label: (None if isinstance(answer, ReadFailed) else answer) for (_, label, _, _), answer in zip(reads, answers, strict=True)
     }
 
     def rows(label: str) -> list[dict]:
