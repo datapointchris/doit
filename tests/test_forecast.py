@@ -264,12 +264,6 @@ def test_a_handle_selects_by_timestamp_prefix():
     assert selected is not None and selected.generated.startswith('2026-08-02')
 
 
-def test_occasions_are_counted_inside_the_window_only():
-    records = [done('a', days_ago=1), done('a', days_ago=9), done('b', days_ago=2)]
-    counted = forecast.actual_occasions(records, NOW - dt.timedelta(days=7), 7)
-    assert counted == {'a': 1, 'b': 1}
-
-
 def test_a_reading_whose_window_has_not_closed_is_not_graded():
     # Grading early reports every pursuit as under-done, and the error would be
     # the calendar rather than the model.
@@ -280,7 +274,8 @@ def test_a_reading_whose_window_has_not_closed_is_not_graded():
 
 def test_a_matured_reading_is_graded_against_what_the_journal_recorded():
     stored = [reading(NOW - dt.timedelta(days=8), {'7': {'chores': {'occasions': 2.0}}})]
-    records = [done('chores', days_ago=7), done('chores', days_ago=6), done('chores', days_ago=5)]
+    # The window opens on the day-8 log and closes on the day-1 log, which is outside it, and the journal is in no order.
+    records = [done('chores', days_ago=days) for days in (1, 5, 9, 8, 6)] + [done('other', days_ago=5)]
     verdict = forecast.grade(stored, records, NOW, 7, {'chores'})[0]
     assert verdict.pursuit == 'chores'
     assert verdict.predicted == 2.0

@@ -51,6 +51,7 @@ would read a register and a journal that have since moved.
 import dataclasses as dc
 import datetime as dt
 import statistics
+from bisect import bisect_left
 from collections.abc import Collection
 from dataclasses import dataclass
 from dataclasses import field
@@ -338,18 +339,18 @@ class Verdict:
         return self.actual - self.predicted
 
 
-def actual_occasions(records: list[dict], start: dt.datetime, days: int) -> dict[str, int]:
-    """Done events per pursuit inside a window, counted from the journal."""
-    finish = start + dt.timedelta(days=days)
-    counted: dict[str, int] = {}
+def done_times(records: list[dict]) -> dict[str, list[dt.datetime]]:
+    """When each pursuit was done, earliest first, so a window's count is two searches rather than a scan of the journal."""
+    times: dict[str, list[dt.datetime]] = {}
     for record in records:
         if record.get('event') != journal.Event.DONE:
             continue
         when = journal.occurred(record)
-        if when is None or not (start <= when < finish):
-            continue
-        counted[str(record.get('pursuit'))] = counted.get(str(record.get('pursuit')), 0) + 1
-    return counted
+        if when is not None:
+            times.setdefault(str(record.get('pursuit')), []).append(when)
+    for found in times.values():
+        found.sort()
+    return times
 
 
 def matured(stored: list[Reading], now: dt.datetime, days: int) -> list[Reading]:
@@ -380,18 +381,20 @@ def grade(stored: list[Reading], records: list[dict], now: dt.datetime, days: in
     ready = matured(stored, now, days)
     if not ready:
         return []
+    times = done_times(records)
     predicted: dict[str, list[float]] = {}
     happened: dict[str, list[float]] = {}
     for reading in ready:
-        window = journal.parse_time(reading.generated)
-        if window is None:
+        opened = journal.parse_time(reading.generated)
+        if opened is None:
             continue
-        counts = actual_occasions(records, window, days)
+        closed = opened + dt.timedelta(days=days)
         for name, prediction in reading.horizons.get(str(days), {}).items():
             if name not in declared:
                 continue
             predicted.setdefault(name, []).append(float(prediction['occasions']))
-            happened.setdefault(name, []).append(float(counts.get(name, 0)))
+            done = times.get(name, [])
+            happened.setdefault(name, []).append(float(bisect_left(done, closed) - bisect_left(done, opened)))
     return sorted(
         (Verdict(name, statistics.mean(values), statistics.mean(happened[name]), len(values)) for name, values in predicted.items()),
         key=lambda verdict: -abs(verdict.error),
