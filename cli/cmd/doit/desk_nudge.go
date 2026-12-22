@@ -303,9 +303,6 @@ func newPanelPickCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var logged *int
 			if cmd.Flags().Changed("minutes") {
-				if minutes < 1 {
-					return goclikit.UsageError(errors.New("--minutes takes a whole number of minutes above 0"))
-				}
 				logged = &minutes
 			}
 			step, err := desknudge.DeskPaths().AskPick(cmd.Context(), args[0], logged, note)
@@ -324,7 +321,7 @@ func newPanelPickCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output the next step as JSON to stdout")
-	cmd.Flags().IntVar(&minutes, "minutes", 0, "Log a timed pursuit's minutes at once, rather than opening its minutes step")
+	cmd.Flags().Var((*minutesAboveZero)(&minutes), "minutes", "Log a timed pursuit's minutes at once, rather than opening its minutes step")
 	cmd.Flags().StringVar(&note, "note", "", "Say what a pursuit's log was, such as which chore")
 	return cmd
 }

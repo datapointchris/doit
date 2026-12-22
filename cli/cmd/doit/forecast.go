@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
@@ -43,9 +42,6 @@ func newForecastRunCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var chosen *int
 			if cmd.Flags().Changed("budget") {
-				if budget < 1 {
-					return goclikit.UsageError(errors.New("--budget takes a whole number of minutes above 0"))
-				}
 				chosen = &budget
 			}
 			client, err := service.Open(cmd.Context())
@@ -64,7 +60,7 @@ func newForecastRunCommand() *cobra.Command {
 			return screens.Forecast(cmd.OutOrStdout(), reading, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
 	}
-	cmd.Flags().IntVar(&budget, "budget", 0, "Minutes a day to spend, overriding the register")
+	cmd.Flags().Var((*minutesAboveZero)(&budget), "budget", "Minutes a day to spend, overriding the register")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }

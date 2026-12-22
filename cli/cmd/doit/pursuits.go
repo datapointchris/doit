@@ -139,9 +139,6 @@ func newPursuitsLogCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			wanted := logWanted{assumeYes: assumeYes, noWrite: noWrite, ago: ago}
 			if cmd.Flags().Changed("minutes") {
-				if minutes < 1 {
-					return goclikit.UsageError(errors.New("--minutes takes a whole number of minutes above 0"))
-				}
 				wanted.minutes = &minutes
 			}
 			if cmd.Flags().Changed("item") {
@@ -154,7 +151,7 @@ func newPursuitsLogCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&ago, "ago", "", "Log something you did earlier: a span such as 30s, 90m, 3h, 2d or 1w")
-	cmd.Flags().IntVar(&minutes, "minutes", 0, "How long it took, in whole minutes (asked for when a pursuit is measured in time)")
+	cmd.Flags().Var((*minutesAboveZero)(&minutes), "minutes", "How long it took, in whole minutes (asked for when a pursuit is measured in time)")
 	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false, "Run the pursuit's on_log command without asking")
 	cmd.Flags().BoolVar(&noWrite, "no-write", false, "Log only; never touch the owning app")
 	cmd.Flags().StringVar(&item, "item", "", "The id of the choice you did, among the pursuit's current ones. Refused, naming the ids "+

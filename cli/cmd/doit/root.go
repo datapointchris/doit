@@ -82,9 +82,7 @@ func newRootCommand() *cobra.Command {
 		Args:          cobra.ArbitraryArgs,
 		RunE:          runRoot(tui),
 	})
-	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
-		return goclikit.UsageError(err)
-	})
+	root.SetFlagErrorFunc(refusedFlag)
 	cobrahelp.Install(root)
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddGroup(
