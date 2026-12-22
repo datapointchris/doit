@@ -3,7 +3,9 @@
 Every error answers `{"error": <status text>, "message": <reason>}`: one the
 service raises, a refused bearer from pyapiauth, a request FastAPI could not
 validate, and the router's own 404 and 405. A client decoding one error decodes
-them all.
+them all. A request this release does not take adds a `code`: `unknown_field` for
+a body field it does not declare, and `unknown_route` for a path or method it
+does not serve.
 
 A layer below the routes raises a `RequestFailed`, so it decides what the caller
 is told and the routes never catch. A bug is not one of these: it reaches the log
@@ -54,12 +56,18 @@ class Unavailable(RequestFailed):
     status = 503
 
 
-def body(status: int, message: str) -> dict[str, str]:
+# The codes of a request this release of the service does not take. A client at
+# another release sends one, so it reads the code and reports both versions.
+UNKNOWN_FIELD = 'unknown_field'
+UNKNOWN_ROUTE = 'unknown_route'
+
+
+def body(status: int, message: str, code: str | None = None) -> dict[str, str]:
     try:
         phrase = HTTPStatus(status).phrase
     except ValueError:
         phrase = 'Error'
-    return {'error': phrase, 'message': message}
+    return {'error': phrase, 'message': message, **({'code': code} if code else {})}
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -71,9 +79,12 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(HTTPException)
     async def refused(request: Request, error: HTTPException) -> JSONResponse:
-        return JSONResponse(body(error.status_code, str(error.detail)), status_code=error.status_code, headers=error.headers)
+        # A name that selects nothing is a `NotFound`, so these two statuses here are the router's own.
+        code = UNKNOWN_ROUTE if error.status_code in (404, 405) else None
+        return JSONResponse(body(error.status_code, str(error.detail), code), status_code=error.status_code, headers=error.headers)
 
     @app.exception_handler(RequestValidationError)
     async def malformed(request: Request, error: RequestValidationError) -> JSONResponse:
         problems = '; '.join(f'{".".join(str(part) for part in problem["loc"])}: {problem["msg"]}' for problem in error.errors())
-        return JSONResponse(body(422, problems or 'the request is malformed'), status_code=422)
+        code = UNKNOWN_FIELD if any(problem['type'] == 'extra_forbidden' for problem in error.errors()) else None
+        return JSONResponse(body(422, problems or 'the request is malformed', code), status_code=422)

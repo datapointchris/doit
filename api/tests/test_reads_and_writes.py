@@ -471,6 +471,26 @@ def test_a_forecast_is_shown_by_a_prefix_of_its_time_or_the_newest_without_one(s
     assert store.newest_reading_time(MACHINE) == '2026-10-31T23:30:00-05:00'
 
 
+def test_a_request_from_another_release_is_refused_with_a_code_that_a_mistake_lacks(store):
+    """The CLI reads the code to report both versions, and a refusal without one as a mistake in what was typed."""
+    client = client_for(store)
+    refused = [
+        client.post('/api/v1/forecasts', json={'budget_minutes': 45, 'new': 1}),
+        client.get('/api/v1/new'),
+        client.delete('/api/v1/forecasts'),
+        client.post('/api/v1/forecasts', json={'budget_minutes': 0}),
+        client.get('/api/v1/forecasts/2026'),
+    ]
+
+    assert [(answer.status_code, answer.json().get('code')) for answer in refused] == [
+        (422, 'unknown_field'),
+        (404, 'unknown_route'),
+        (405, 'unknown_route'),
+        (422, None),
+        (404, None),
+    ]
+
+
 def test_forecasts_are_listed_whole_unless_summaries_are_asked_for(store):
     """A released CLI refuses a listed forecast that lacks its rows."""
     client = client_for(store)

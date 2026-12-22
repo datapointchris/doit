@@ -61,12 +61,13 @@ func ThisDesk(version string) *Desk {
 func failureKind(err error) string {
 	var none *service.NoAnswer
 	var missing *service.MissingField
+	var unserved *service.NotServed
 	var version *ViewVersionError
 	var refused *service.Refused
 	switch {
 	case errors.As(err, &none):
 		return Unreachable
-	case errors.As(err, &missing), errors.As(err, &version):
+	case errors.As(err, &missing), errors.As(err, &unserved), errors.As(err, &version):
 		return Unreadable
 	case errors.Is(err, login.ErrNeedsLogin), errors.Is(err, goclilogin.ErrNotConfigured):
 		return LoginRefused

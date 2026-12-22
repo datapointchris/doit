@@ -21,7 +21,7 @@ type panel struct {
 	Rows []row `json:"rows"`
 }
 
-func TestAnAnswerMissingAFieldTheVerbNeedsIsRefusedNamingTheFieldAndTheServicesVersion(t *testing.T) {
+func TestAServiceAtAnotherReleaseIsRefusedNamingItsVersion(t *testing.T) {
 	answers := map[string]string{
 		"/api/v1/whole":        `{"rows": [{"key": "a", "minutes": 20, "group": null}]}`,
 		"/api/v1/missing":      `{"rows": [{"key": "a", "minutes": 20, "group": "x"}, {"key": "b", "group": "x"}]}`,
@@ -30,6 +30,11 @@ func TestAnAnswerMissingAFieldTheVerbNeedsIsRefusedNamingTheFieldAndTheServicesV
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer t" {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"error": "Unprocessable Content", "message": "body.new: Extra inputs are not permitted", "code": "unknown_field"}`))
 			return
 		}
 		_, _ = w.Write([]byte(answers[r.URL.Path]))
@@ -50,5 +55,11 @@ func TestAnAnswerMissingAFieldTheVerbNeedsIsRefusedNamingTheFieldAndTheServicesV
 	}
 	if !strings.Contains(err.Error(), "rows[1].minutes") || !strings.Contains(err.Error(), "version 3.4.0") || ExitCode(err) != 1 {
 		t.Errorf("refusal %q exits %d; want it to name the field and the version, and exit 1", err, ExitCode(err))
+	}
+
+	err = client.Post(t.Context(), "/write", map[string]any{"new": 1}, false, nil)
+	var unserved *NotServed
+	if !errors.As(err, &unserved) || unserved.ServiceVersion != "3.4.0" {
+		t.Errorf("a field the service does not declare: got %v; want a NotServed carrying version 3.4.0", err)
 	}
 }

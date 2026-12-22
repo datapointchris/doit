@@ -153,6 +153,44 @@ func (m *MissingField) Error() string {
 		m.Where, version, method, m.Route, m.Field)
 }
 
+// DoitVersion is the release of the doit making the requests. The binary sets
+// it at start from the version it was built with.
+var DoitVersion = "dev"
+
+// notServedCodes are the codes the service answers a body field it does not
+// declare with, and a path or method it does not serve.
+var notServedCodes = []string{"unknown_field", "unknown_route"}
+
+// NotServed is the service refusing a request that its release does not take.
+// It names both versions and concludes nothing from them, because either side
+// can be the older one.
+type NotServed struct {
+	Where string
+	// Request is the method and the route.
+	Request string
+	Message string
+	// ServiceVersion is "" where it could not be read.
+	ServiceVersion string
+}
+
+func (n *NotServed) Error() string {
+	answered := n.ServiceVersion
+	if answered == "" {
+		answered = "unread"
+	}
+	return fmt.Sprintf("%s does not take %s: %s (versions: doit %s, service %s)",
+		n.Where, n.Request, n.Message, strings.TrimPrefix(DoitVersion, "v"), answered)
+}
+
+// withVersion reads the service's version into err where err is a NotServed.
+func (c *Client) withVersion(ctx context.Context, err error) error {
+	var unserved *NotServed
+	if errors.As(err, &unserved) {
+		unserved.ServiceVersion, _ = c.Version(ctx)
+	}
+	return err
+}
+
 // NoAnswerExit is what a command exits with where no answer came, the one
 // failure that the same command run later can outlast.
 const NoAnswerExit = 4
@@ -174,7 +212,7 @@ func (c *Client) Get(ctx context.Context, path string, query url.Values, answer 
 	route := Prefix + path
 	body, err := c.read(ctx, route, query, budget)
 	if err != nil {
-		return nil, err
+		return nil, c.withVersion(ctx, err)
 	}
 	if err := c.decode(ctx, http.MethodGet, route, body, answer); err != nil {
 		return nil, err
@@ -303,7 +341,7 @@ func (c *Client) unanswered(response *http.Response, attempts string) *NoAnswer 
 func (c *Client) decoded(ctx context.Context, method, route string, response *http.Response, answer any) error {
 	body, err := c.answered(response, method+" "+route)
 	if err != nil || answer == nil {
-		return err
+		return c.withVersion(ctx, err)
 	}
 	return c.decode(ctx, method, route, body, answer)
 }
@@ -318,7 +356,8 @@ func LaterSendCanStore(err error) bool {
 		return true
 	}
 	var missing *MissingField
-	if errors.As(err, &missing) {
+	var unserved *NotServed
+	if errors.As(err, &missing) || errors.As(err, &unserved) {
 		return false
 	}
 	var refused *Refused
@@ -386,9 +425,13 @@ func (c *Client) answered(response *http.Response, request string) ([]byte, erro
 	if status < 200 || status >= 300 {
 		var said struct {
 			Message string `json:"message"`
+			Code    string `json:"code"`
 		}
 		if json.Unmarshal(body, &said) != nil || said.Message == "" {
 			said.Message = fmt.Sprintf("%s answered %s with HTTP %d", c.where, request, status)
+		}
+		if slices.Contains(notServedCodes, said.Code) {
+			return nil, &NotServed{Where: c.where, Request: request, Message: said.Message}
 		}
 		return nil, &Refused{Status: status, Message: said.Message}
 	}

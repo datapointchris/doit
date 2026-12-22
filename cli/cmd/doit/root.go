@@ -115,6 +115,7 @@ func (e exitCode) Error() string { return "" }
 
 // execute runs the tree on os.Args and returns the process's exit status.
 func execute() int {
+	service.DoitVersion = version
 	err := goclikit.Execute(context.Background(), newRootCommand(), autoupdate.Config{Update: updateConfig()})
 	var chosen exitCode
 	if err != nil && !errors.As(err, &chosen) && !errors.Is(err, goclikit.ErrReported) {

@@ -47,6 +47,8 @@ The Python in `src/doit` is the rules that the service runs, and holds no comman
 - **`cli/internal/service` is the Go client of the service.** A route's call is a method that names
   the path and the Go type of its answer. Each field that type declares without `omitempty` is one
   the verb needs, and an answer lacking it is refused with the service's version, never drawn empty.
+  The service codes a request its release does not take: `unknown_field` or `unknown_route`. The
+  client prints both versions for either code, and treats neither as a mistake in what was typed.
 - **The `cli/` release stream** builds `doit_<version>_<os>_<arch>.tar.gz` for each platform in
   `cli-build`'s matrix, with `checksums.txt`. `doit update` installs from it, and so does a
   machine's own package manager.
