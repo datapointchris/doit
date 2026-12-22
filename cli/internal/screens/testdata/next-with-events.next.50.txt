@@ -22,4 +22,4 @@ What now · Mon 02 Nov ───────────────────
    bike      skipped
 
   owed rows by score: days overdue × cost × focus
-· the rest by when each comes due
+  · the rest by when each comes due

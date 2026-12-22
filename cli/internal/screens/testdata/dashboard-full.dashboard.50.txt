@@ -34,7 +34,7 @@ BOOKS  1 reading · 3 queued
            ↳ life books start 78
   → life books list
   partial — articles: life answered 503 to GET
-/articles: restarting
+  /articles: restarting
 
 UPCOMING  3 ahead
   Mon 02   Dentist on Elm Street       today 15:30
@@ -63,6 +63,6 @@ MAINTENANCE  3 due
   → doit review due   → doit review list
 
   dotfiles    unavailable — dotfiles: ClickHouse
-answered 401, so the desk checks could not be read
-this round
+  answered 401, so the desk checks could not be
+  read this round
   behind · piano · garden · letters  ·  doit pursuits list

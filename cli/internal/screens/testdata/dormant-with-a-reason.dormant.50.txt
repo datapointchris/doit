@@ -6,4 +6,4 @@ Dormant ────────────────────────
 
   Cold is the time since the last one.
   doit pursuits list shows it beside what each
-owes.
+  owes.

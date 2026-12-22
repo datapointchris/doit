@@ -254,10 +254,13 @@ func (pr *printer) write(text string) {
 // cut prints l on one line, cut at the console's width.
 func (pr *printer) cut(l line) { pr.write(l.clipped(pr.widths.Console).paint(pr.p)) }
 
-// wrap prints l wrapped at the console's width.
+// wrap prints l wrapped at the console's width, each line under l's own
+// leading spaces, so a wrapped row stays under its heading.
 func (pr *printer) wrap(l line) {
-	for _, piece := range l.wrapped(pr.widths.Console) {
-		pr.write(piece.paint(pr.p))
+	plain := l.plain()
+	indent := len(plain) - len(strings.TrimLeft(plain, " "))
+	for _, piece := range l.slice(indent, len(plain)).wrapped(max(1, pr.widths.Console-indent)) {
+		pr.write(plain[:indent] + piece.paint(pr.p))
 	}
 }
 

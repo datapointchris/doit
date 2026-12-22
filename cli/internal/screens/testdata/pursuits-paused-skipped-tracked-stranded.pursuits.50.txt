@@ -12,10 +12,10 @@ Pursuits ───────────────────────�
   sketch                            tracked     l…
 
   owed rows by score: days overdue × cost × focus
-· the rest by when each comes due · tracked is
-logged and never due · doit pursuits edit
+  · the rest by when each comes due · tracked is
+  logged and never due · doit pursuits edit
 
   Offers over the last 90d with no pursuit:
     retired-habit  1  desk
   Renaming a pursuit strands its counts. Naming it
-back in the register picks them up again.
+  back in the register picks them up again.

@@ -10,4 +10,4 @@ Pursuits ───────────────────────�
   old-pile         cost 1    3 waiting, limit 10     read 2h ago  room for 7  skipped
 
   owed rows by score: days overdue × cost × focus · the rest by when each comes due · doit pursuits
-edit
+  edit
