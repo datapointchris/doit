@@ -891,8 +891,9 @@ class Views:
     def readings(self) -> list[forecast.Reading]:
         return [forecast.reading_from(held) for held in self.store.readings()]
 
-    def forecast_list(self) -> list[dict]:
-        return [forecast.answered(reading) for reading in self.readings()]
+    def forecast_list(self, summaries: bool = False) -> list[dict]:
+        answer = forecast.summarized if summaries else forecast.answered
+        return [answer(reading) for reading in self.readings()]
 
     def forecast_show(self, handle: str) -> dict:
         held = self.store.newest_reading(handle)

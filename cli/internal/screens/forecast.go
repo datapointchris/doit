@@ -59,7 +59,7 @@ func Forecast(w io.Writer, reading service.Reading, widths Widths, p gotermstyle
 
 // Forecasts prints every stored reading, oldest first, by when it was taken,
 // on which machine, at what budget, and what its estimates rest on.
-func Forecasts(w io.Writer, readings []service.Reading, widths Widths, p gotermstyle.Palette) error {
+func Forecasts(w io.Writer, readings []service.ReadingSummary, widths Widths, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: widths}
 	pr.rule(line{}.add("Forecasts", gotermstyle.CodeCyan))
 	table := indentedTable(widths, []printedtable.Column{{}, {}, {Right: true, Whole: true}, {}})

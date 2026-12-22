@@ -22,6 +22,16 @@ type Reading struct {
 	Estimates string `json:"estimates"`
 }
 
+// ReadingSummary is one forecast as a list of them prints it, without what it predicted.
+type ReadingSummary struct {
+	// Generated is when it was taken, as an ISO 8601 instant.
+	Generated     string `json:"generated"`
+	Machine       string `json:"machine"`
+	BudgetMinutes int    `json:"budget_minutes"`
+	// Estimates says how many durations were measured and how many assumed.
+	Estimates string `json:"estimates"`
+}
+
 // ReadingRow is one pursuit's row of a reading, each cell as it prints.
 type ReadingRow struct {
 	Name  string `json:"name"`
@@ -72,9 +82,15 @@ func (c *Client) Forecast(ctx context.Context, handle string) (json.RawMessage, 
 }
 
 // Forecasts reads every stored reading, oldest first, and answers the body it came in too.
-func (c *Client) Forecasts(ctx context.Context) (json.RawMessage, []Reading, error) {
-	var answer []Reading
-	raw, err := c.Get(ctx, "/forecasts", nil, &answer)
+// The body holds each reading whole where whole is set, and its summary alone
+// otherwise, because a whole reading carries every pursuit's prediction.
+func (c *Client) Forecasts(ctx context.Context, whole bool) (json.RawMessage, []ReadingSummary, error) {
+	query := url.Values{}
+	if !whole {
+		query.Set("summaries", "true")
+	}
+	var answer []ReadingSummary
+	raw, err := c.Get(ctx, "/forecasts", query, &answer)
 	return raw, answer, err
 }
 

@@ -117,7 +117,7 @@ func newForecastListCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			raw, readings, err := client.Forecasts(cmd.Context())
+			raw, readings, err := client.Forecasts(cmd.Context(), asJSON)
 			if err != nil {
 				return err
 			}

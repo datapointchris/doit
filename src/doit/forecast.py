@@ -450,6 +450,16 @@ def answered(reading: Reading) -> dict:
     return {**dc.asdict(reading), 'rows': reading_rows(reading), 'estimates': source_summary(reading)}
 
 
+def summarized(reading: Reading) -> dict:
+    """The part of `answered` that one line of `doit forecast list` prints, with none of what was predicted."""
+    return {
+        'generated': reading.generated,
+        'machine': reading.machine,
+        'budget_minutes': reading.budget_minutes,
+        'estimates': source_summary(reading),
+    }
+
+
 def trend_rows(verdicts: list[Verdict]) -> list[dict]:
     """Each verdict's row of `doit forecast trend`, each cell as it prints.
 

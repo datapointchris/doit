@@ -79,7 +79,7 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				readAnswer(t, answerName, &answer)
 				err = Forecast(&out, answer, widths, palette)
 			case "forecasts":
-				var answer []service.Reading
+				var answer []service.ReadingSummary
 				readAnswer(t, answerName, &answer)
 				err = Forecasts(&out, answer, widths, palette)
 			case "trend":

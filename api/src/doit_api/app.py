@@ -484,9 +484,20 @@ def create_app(*, settings: Settings, store: Store, views: Views, verifier, fore
         return views.end_focus(body.reason, caller.who)
 
     @api.get('/forecasts')
-    def forecast_list(caller: Person) -> list[dict]:
+    def forecast_list(
+        caller: Person,
+        summaries: Annotated[
+            bool,
+            Query(
+                description=(
+                    "Answer only each forecast's generated, machine, budget_minutes and estimates. "
+                    'Without it each forecast is whole, as a CLI released before summaries reads it.'
+                )
+            ),
+        ] = False,
+    ) -> list[dict]:
         """Every forecast taken, oldest first."""
-        return views.forecast_list()
+        return views.forecast_list(summaries)
 
     @api.post('/forecasts', status_code=201)
     def forecast_take(body: ForecastBody, caller: Person) -> dict:

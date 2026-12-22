@@ -471,6 +471,17 @@ def test_a_forecast_is_shown_by_a_prefix_of_its_time_or_the_newest_without_one(s
     assert store.newest_reading_time(MACHINE) == '2026-10-31T23:30:00-05:00'
 
 
+def test_forecasts_are_listed_whole_unless_summaries_are_asked_for(store):
+    """A released CLI refuses a listed forecast that lacks its rows."""
+    client = client_for(store)
+    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+    taken = client.post('/api/v1/forecasts', json={'budget_minutes': 45}).json()
+
+    assert client.get('/api/v1/forecasts').json() == [taken]
+    summary = {name: taken[name] for name in ('generated', 'machine', 'budget_minutes', 'estimates')}
+    assert client.get('/api/v1/forecasts', params={'summaries': True}).json() == [summary]
+
+
 HOURS_SCHEMA = json.loads((Path(__file__).resolve().parents[2] / 'schemas' / 'hours-with-claude.schema.json').read_text())
 
 
