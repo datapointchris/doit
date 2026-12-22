@@ -49,7 +49,7 @@ class Config:
 
 def loaded(text: str, name: str) -> dict:
     try:
-        document = yaml.safe_load(text) or {}
+        document = yaml.load(text, Loader=pursuits.SafeLoader) or {}
     except yaml.YAMLError as error:
         raise BadRequest(f'{name} is not YAML: {error}') from error
     if not isinstance(document, dict):

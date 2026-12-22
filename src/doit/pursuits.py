@@ -78,6 +78,14 @@ from doit.window import Refused
 from doit.window import first_instant
 from doit.window import span_or_refuse
 
+# The loader for every document a person edits: libyaml's where PyYAML was built
+# with it, as its wheels are, because the service parses each document on every
+# view and the pure-Python loader is several times slower.
+try:
+    from yaml import CSafeLoader as SafeLoader
+except ImportError:
+    from yaml import SafeLoader  # type: ignore[assignment]
+
 # How many of its own intervals a pursuit goes quiet for before it reads as dormant.
 DORMANT_INTERVALS = 3
 
@@ -357,7 +365,7 @@ class RegisterError(Exception):
 def parse_register(text: str, where: object) -> dict:
     """The register's YAML as a mapping, refused with ``where`` named where it is not one."""
     try:
-        document = yaml.safe_load(text) or {}
+        document = yaml.load(text, Loader=SafeLoader) or {}
     except yaml.YAMLError as error:
         mark = getattr(error, 'problem_mark', None)
         at = f' at line {mark.line + 1}, column {mark.column + 1}' if mark is not None else ''
