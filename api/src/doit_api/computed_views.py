@@ -16,7 +16,6 @@ import dataclasses as dc
 import datetime as dt
 import logging
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 
 from doit import actor
 from doit import dashboard
@@ -44,7 +43,6 @@ from .errors import NotFound
 from .errors import RequestFailed
 from .errors import Unavailable
 from .readers import ingestion
-from .readers import life
 from .readers.apps import AppFailed
 from .readers.apps import ReadFailed
 from .readers.declared_reads import Readers
@@ -61,9 +59,6 @@ FUTURE_SKEW = dt.timedelta(minutes=1)
 # The zone furthest ahead of UTC. A client's day reads as the future only past its
 # date there, because a desk in any zone may already be on it.
 FURTHEST_AHEAD_ZONE = dt.timezone(dt.timedelta(hours=14))
-
-# The sections of life's overview that `pursuits.context_lines` draws from.
-CONTEXT_SECTIONS = ('events', 'countdowns')
 
 NO_PURSUITS = 'no pursuits yet: `doit pursuits edit` writes them'
 NO_FOCUS_TO_END = 'No focus is in force, so there is nothing to end'
@@ -330,16 +325,12 @@ class Views:
         Above the rows go today's events and the hours with Claude.
         """
         config, now = self.registered(), self.now()
-        # Neither read touches the store or the draw, so both run beside the draw's own reads.
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            reading_context = pool.submit(self.context, now)
-            reading_hours = pool.submit(self.hours_with_claude, now)
-            state = self.state(config, now)
-            if not pursuits.ordered_rows(state):
-                raise Conflict(NOTHING_TO_DRAW)
-            selection = self.drawn(config, state, now, machine, reroll)
-            context, context_error = reading_context.result()
-            hours, hours_error = reading_hours.result()
+        state = self.state(config, now)
+        if not pursuits.ordered_rows(state):
+            raise Conflict(NOTHING_TO_DRAW)
+        selection = self.drawn(config, state, now, machine, reroll)
+        context, context_error = self.context(now)
+        hours, hours_error = self.hours_with_claude(now)
         payload = pursuits.explain_payload(state)
         # Priced from the rounded payload rather than the state behind it, so a
         # row never says `due today` beside a `due` of 1.0 in the same answer.
@@ -400,7 +391,7 @@ class Views:
     def context(self, now: dt.datetime) -> tuple[list[str], str | None]:
         """The lines above the draw, and why they could not be read where they could not, so a failed read never passes for a quiet day."""
         try:
-            overview = life.overview(self.readers.app('life'), now, sections=CONTEXT_SECTIONS)
+            overview = self.readers.adapter_reads['life'](window.day_of(now), now)[0]
         except ReadFailed as error:
             source_failed('next-context', 'life', error.reason)
             return [], error.reason
@@ -748,12 +739,9 @@ class Views:
         bounds = window.day_of(now)
         registry = today.day_registry(config.registry)
         everything = [*registry.sources.values(), *registry.completions.values()]
-        # The sources round touches no store, so it runs beside `kept`, whose store writes stay on this thread.
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            reading = pool.submit(self.readers.results, everything, bounds, now)
-            kept = self.kept(config, now)
-            results = reading.result()
+        results = self.readers.results(everything, bounds, now)
         built = dashboard.arranged([*dashboard.source_lanes(registry, results), self.maintenance_lane(config, now)], None)
+        kept = self.kept(config, now)
         return today.assemble(registry, results, built, kept, bounds, now), results, kept
 
     def today(self) -> dict:
