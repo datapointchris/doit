@@ -39,13 +39,13 @@ USER_AGENT = 'doit-api (+https://github.com/datapointchris/doit)'
 MACHINE = 'doit-service'
 
 # How often the service takes a forecast unless told otherwise.
-DEFAULT_FORECAST_INTERVAL = '4h'
+DEFAULT_FORECAST_INTERVAL = dt.timedelta(hours=4)
 
 # How long a draw keeps answering `next`. Long enough to survive deciding what to
 # do, short enough that coming back after a task gives a fresh draw. Re-running
 # inside it is the common case, and a reshuffle there reads as the tool having
 # changed its mind.
-DEFAULT_DRAW_LIFETIME = '15m'
+DEFAULT_DRAW_LIFETIME = dt.timedelta(minutes=15)
 
 
 class Unconfigured(RuntimeError):
@@ -59,12 +59,15 @@ def required_env(name: str) -> str:
     return value
 
 
-def optional_env(name: str, default: str = '') -> str:
-    return os.environ.get(name, '').strip() or default
+def optional_env(name: str) -> str:
+    return os.environ.get(name, '').strip()
 
 
-def parse_interval(name: str, text: str) -> dt.timedelta:
-    interval = window.span(text.strip(), 'mhd')
+def interval_env(name: str, default: dt.timedelta) -> dt.timedelta:
+    text = optional_env(name)
+    if not text:
+        return default
+    interval = window.span(text, 'mhd')
     if not interval:
         raise Unconfigured(f'{name}={text!r} is not an interval; write a whole number and one of m, h or d, like 4h')
     return interval
@@ -171,8 +174,8 @@ class Settings:
     issuer: str
     public_url: str
     database_path: Path
-    forecast_interval: dt.timedelta = dt.timedelta(hours=4)
-    draw_lifetime: dt.timedelta = dt.timedelta(minutes=15)
+    forecast_interval: dt.timedelta = DEFAULT_FORECAST_INTERVAL
+    draw_lifetime: dt.timedelta = DEFAULT_DRAW_LIFETIME
     apps: dict[str, AppSettings] = field(default_factory=dict)
     github: GitHubSettings = GitHubSettings()
     clickhouse: ClickHouseSettings = ClickHouseSettings()
@@ -185,10 +188,8 @@ class Settings:
             issuer=required_env('DOIT_API_ISSUER'),
             public_url=required_env('DOIT_API_PUBLIC_URL').rstrip('/'),
             database_path=Path(required_env('DOIT_API_DATABASE')),
-            forecast_interval=parse_interval(
-                'DOIT_API_FORECAST_INTERVAL', optional_env('DOIT_API_FORECAST_INTERVAL', DEFAULT_FORECAST_INTERVAL)
-            ),
-            draw_lifetime=parse_interval('DOIT_API_DRAW_LIFETIME', optional_env('DOIT_API_DRAW_LIFETIME', DEFAULT_DRAW_LIFETIME)),
+            forecast_interval=interval_env('DOIT_API_FORECAST_INTERVAL', DEFAULT_FORECAST_INTERVAL),
+            draw_lifetime=interval_env('DOIT_API_DRAW_LIFETIME', DEFAULT_DRAW_LIFETIME),
             apps={
                 'life': app_settings('life', 'life-svc-doit', LIFE_SCOPES),
                 'learning': app_settings('learning', 'learning-svc-doit', LEARNING_SCOPES),

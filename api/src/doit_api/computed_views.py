@@ -49,6 +49,7 @@ from .readers.apps import AppFailed
 from .readers.apps import ReadFailed
 from .readers.declared_reads import Readers
 from .readers.declared_reads import source_failed
+from .settings import DEFAULT_DRAW_LIFETIME
 from .settings import MACHINE
 from .store import Store
 from .store import stamp
@@ -159,7 +160,7 @@ class Views:
         store: Store,
         readers: Readers,
         clock: Callable[[], dt.datetime] | None = None,
-        draw_lifetime: dt.timedelta = dt.timedelta(minutes=15),
+        draw_lifetime: dt.timedelta = DEFAULT_DRAW_LIFETIME,
     ) -> None:
         self.store = store
         self.readers = readers
