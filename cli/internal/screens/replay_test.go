@@ -21,9 +21,9 @@ import (
 var update = flag.Bool("update", false, "rewrite each recorded screen in testdata from what this package prints")
 
 // Each testdata/<answer>.<screen>.<width>.txt is what the screen prints for
-// testdata/<answer>.json at that terminal width. A recording is the layout the
-// screen prints for that answer. A table cell that does not fit is cut, as
-// printedtable cuts it. The answers hold invented rows in
+// testdata/<answer>.json at that terminal width. Only a screen that this
+// package lays out itself is recorded, because the layout of a printedtable is
+// that module's to test. The answers hold invented rows in
 // the shape the service answers. A screen replays when it prints the same
 // text, with its escapes, each line's trailing spaces and the blank lines that
 // end it stripped, because the end-of-file hook strips those from a recording.
@@ -62,10 +62,6 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				var answer service.Next
 				readAnswer(t, answerName, &answer)
 				err = Next(&out, answer, drawnAt, widths, palette)
-			case "explain":
-				var answer service.Next
-				readAnswer(t, answerName, &answer)
-				err = Explain(&out, answer, widths, palette)
 			case "happened", "happened-until":
 				var answer service.Happened
 				readAnswer(t, answerName, &answer)
@@ -74,18 +70,6 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				var answer service.Dashboard
 				readAnswer(t, answerName, &answer)
 				err = Dashboard(&out, answer, widths, palette)
-			case "forecast":
-				var answer service.Reading
-				readAnswer(t, answerName, &answer)
-				err = Forecast(&out, answer, widths, palette)
-			case "forecasts":
-				var answer []service.ReadingSummary
-				readAnswer(t, answerName, &answer)
-				err = Forecasts(&out, answer, widths, palette)
-			case "trend":
-				var answer service.Trend
-				readAnswer(t, answerName, &answer)
-				err = Trend(&out, answer, widths, palette)
 			case "pursuits":
 				var answer struct {
 					List   service.PursuitList `json:"list"`
@@ -93,10 +77,6 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				}
 				readAnswer(t, answerName, &answer)
 				err = PursuitList(&out, answer.List, answer.Offers, widths, palette)
-			case "drift":
-				var answer service.Drift
-				readAnswer(t, answerName, &answer)
-				err = Drift(&out, answer, true, widths, palette)
 			case "dormant":
 				var answer service.Dormant
 				readAnswer(t, answerName, &answer)
@@ -121,10 +101,6 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				var answer service.FocusStanding
 				readAnswer(t, answerName, &answer)
 				err = FocusStanding(&out, answer, widths, palette)
-			case "focuses":
-				var answer []service.Focus
-				readAnswer(t, answerName, &answer)
-				err = Focuses(&out, answer, widths, palette)
 			case "sources":
 				var answer service.Sources
 				readAnswer(t, answerName, &answer)

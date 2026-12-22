@@ -62,6 +62,19 @@ func Forecast(w io.Writer, reading service.Reading, widths Widths, p gotermstyle
 func Forecasts(w io.Writer, readings []service.ReadingSummary, widths Widths, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: widths}
 	pr.rule(line{}.add("Forecasts", gotermstyle.CodeCyan))
+	printIndented(pr, forecastsTable(readings, widths))
+	plural := "s"
+	if len(readings) == 1 {
+		plural = ""
+	}
+	pr.blank()
+	pr.wrap(line{}.add(fmt.Sprintf("  %d reading%s · ", len(readings), plural), "").
+		add("doit forecast trend", gotermstyle.CodeCyan).add(" grades the matured ones", ""))
+	return pr.written
+}
+
+// forecastsTable is each stored reading as its row, its time cut to the minute.
+func forecastsTable(readings []service.ReadingSummary, widths Widths) printedtable.Table {
 	table := indentedTable(widths, []printedtable.Column{{}, {}, {Right: true, Whole: true}, {}})
 	for _, reading := range readings {
 		taken := []rune(plain(reading.Generated))
@@ -73,15 +86,7 @@ func Forecasts(w io.Writer, readings []service.ReadingSummary, widths Widths, p 
 			printedtable.C(reading.Estimates, codeDim),
 		})
 	}
-	printIndented(pr, table)
-	plural := "s"
-	if len(readings) == 1 {
-		plural = ""
-	}
-	pr.blank()
-	pr.wrap(line{}.add(fmt.Sprintf("  %d reading%s · ", len(readings), plural), "").
-		add("doit forecast trend", gotermstyle.CodeCyan).add(" grades the matured ones", ""))
-	return pr.written
+	return table
 }
 
 // Trend prints what the readings whose window has closed predicted for each

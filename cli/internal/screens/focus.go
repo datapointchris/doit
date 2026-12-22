@@ -60,6 +60,12 @@ func Focuses(w io.Writer, focuses []service.Focus, widths Widths, p gotermstyle.
 		pr.wrap(line{}.add("  No focus has been set. Set one with `", "").add(FocusSetUsage, gotermstyle.CodeCyan).add("`.", ""))
 		return pr.written
 	}
+	printIndented(pr, focusesTable(focuses, widths))
+	return pr.written
+}
+
+// focusesTable is each focus as its row.
+func focusesTable(focuses []service.Focus, widths Widths) printedtable.Table {
 	table := indentedTable(widths, []printedtable.Column{
 		{Title: "set", Whole: true}, {Title: "by"}, {Title: "until", Whole: true}, {Title: "ended"}, {Title: "emphasis"}, {Title: "statement"},
 	})
@@ -81,8 +87,7 @@ func Focuses(w io.Writer, focuses []service.Focus, widths Widths, p gotermstyle.
 			printedtable.C(named, ""), printedtable.C(held.Statement, ""),
 		})
 	}
-	printIndented(pr, table)
-	return pr.written
+	return table
 }
 
 // howItEnded says how a focus out of force came to stop holding: it lapsed or was ended.
