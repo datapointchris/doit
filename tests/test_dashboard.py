@@ -475,8 +475,8 @@ def test_projects_lane_says_where_the_work_lands():
 
 
 def test_projects_lane_rows_carry_a_handle_you_can_type():
-    """The one lane that used to have no handle, because an item's only id was a
-    UUID sixty columns wide. Items carry a short number now and projects takes it."""
+    """The handle is built from the item's short number, which `projects items show` takes.
+    The item's UUID is too long to type."""
     lane = lanes_by_name(all_results())['projects']
 
     assert [row.handle for row in lane.rows] == [

@@ -51,12 +51,11 @@ def test_a_source_may_be_restricted_to_some_of_its_lanes():
 
 
 def test_a_declared_lane_survives_the_call_that_failed():
-    """The silent drop, closed for conforming sources.
+    """A conforming source names its lanes only in its payload, and a failed call has none.
 
-    A conforming source names its lanes only in its payload, so a failed call
-    used to take the lane off the dashboard entirely — reading as "nothing
-    outstanding" exactly when a backend is broken. Declaring `lanes` is the only
-    statement of what should have been there, so it doubles as the fallback.
+    The declared `lanes` are the only statement of what should have been there, so
+    each one is built unavailable. An empty answer here would name no missing lane
+    exactly when a backend is broken.
     """
     source = sources.Source(id='gh', command=['gh', 'search', 'prs'], lanes=('prs',))
     result = sources.Result(source='gh', exit_code=1, stderr='gh: could not authenticate', failure=sources.Failure.FAILED)

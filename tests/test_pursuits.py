@@ -762,8 +762,8 @@ def test_partial_minutes_roll_over_rather_than_stranding():
 
 
 def test_a_long_sitting_counts_for_every_minute_of_it():
-    """The failure the unit change exists to end: a 15-minute read and a 3-hour
-    read used to satisfy the pursuit identically."""
+    """A timed pursuit is paid in minutes. Paid by the sitting, a 15-minute read
+    and a 3-hour read would satisfy it identically."""
     brief = balance_state([zeroed('read', 1.0), done('read', 0.5, minutes=15)])
     long = balance_state([zeroed('read', 1.0), done('read', 0.5, minutes=180)])
 
@@ -1244,9 +1244,8 @@ def test_skip_for_takes_whole_days_or_weeks_only(duration):
 
 
 def test_did_counts_what_an_app_saw_and_the_journal_never_did():
-    """The inversion this column exists to end: a pursuit with a backend is done
-    inside that backend, so counting journal entries reported the busiest strand
-    as the idle one."""
+    """A pursuit with a backend is done inside that backend, so a count of journal
+    entries alone would report the busiest strand as the idle one."""
     row = drift([zeroed('study-computer-science', 90.0)], {'study-computer-science': [day(n) for n in range(1, 9)]})[
         'study-computer-science'
     ]
