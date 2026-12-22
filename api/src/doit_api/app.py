@@ -117,7 +117,7 @@ class CompletionBody(Strict):
 class NudgeBody(Strict):
     interval_minutes: int | None = Field(None, gt=0)
     every: str | None = Field(
-        None, description='The interval as typed: 4h, 90m, or a bare number of hours. Read in place of interval_minutes.'
+        None, description='The interval as a span in minutes or hours, such as 90m or 4h. Read in place of interval_minutes.'
     )
     last_nudged_at: str | None = Field(None, description='When the nudge last showed, ISO 8601 with an offset. Only moves later.')
 

@@ -656,9 +656,11 @@ class Views:
 
     def set_nudge(self, interval_minutes: int | None, nudged_at: str | None, every: str | None = None) -> dict:
         if every is not None:
-            interval_minutes = review.parse_duration_minutes(every)
-            if not interval_minutes:
-                raise BadRequest(f'every={every!r} is not a duration like 4h, 90m, or a bare number of hours')
+            try:
+                length = window.span_or_refuse(every, 'How often the nudge may show', 'mh')
+            except window.Refused as error:
+                raise BadRequest(str(error)) from error
+            interval_minutes = length // dt.timedelta(minutes=1)
         if interval_minutes is not None and interval_minutes <= 0:
             raise BadRequest('interval_minutes must be a positive whole number')
         stamped = instant(nudged_at, 'last_nudged_at')

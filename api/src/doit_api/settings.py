@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import datetime as dt
 import os
-import re
 from dataclasses import dataclass
 from dataclasses import field
 from pathlib import Path
+
+from doit import window
 
 # The per-product halves of the client naming: `doit-cli-<machine>` for a
 # person's device login and `doit-svc-<service>` for a service's
@@ -46,9 +47,6 @@ DEFAULT_FORECAST_INTERVAL = '4h'
 # changed its mind.
 DEFAULT_DRAW_LIFETIME = '15m'
 
-INTERVAL = re.compile(r'(\d+)([mhd])')
-INTERVAL_UNITS = {'m': 'minutes', 'h': 'hours', 'd': 'days'}
-
 
 class Unconfigured(RuntimeError):
     """A variable the service cannot start without is unset or unreadable."""
@@ -66,10 +64,10 @@ def optional_env(name: str, default: str = '') -> str:
 
 
 def parse_interval(name: str, text: str) -> dt.timedelta:
-    match = INTERVAL.fullmatch(text.strip())
-    if not match or int(match.group(1)) == 0:
+    interval = window.span(text.strip(), 'mhd')
+    if not interval:
         raise Unconfigured(f'{name}={text!r} is not an interval; write a whole number and one of m, h or d, like 4h')
-    return dt.timedelta(**{INTERVAL_UNITS[match.group(2)]: int(match.group(1))})
+    return interval
 
 
 @dataclass(frozen=True)

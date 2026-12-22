@@ -57,12 +57,3 @@ def test_the_template_names_every_field_an_item_may_declare():
     install writes and what the file being hand-edited carries at its head."""
     for field in [*review.ITEM_FIELDS, *review.BLOCKS]:
         assert re.search(rf'\b{field}\b', review.TEMPLATE), f'{field} is read by review and absent from its template'
-
-
-def test_parse_duration_minutes():
-    assert review.parse_duration_minutes('4h') == 240
-    assert review.parse_duration_minutes('90m') == 90
-    assert review.parse_duration_minutes('4') == 240, 'a bare number means hours'
-    assert review.parse_duration_minutes(' 30m ') == 30
-    assert review.parse_duration_minutes('soon') is None
-    assert review.parse_duration_minutes('') is None

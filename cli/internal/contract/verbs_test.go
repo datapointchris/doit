@@ -336,8 +336,8 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 		if held, err := os.ReadFile(read[1]); err != nil || string(held) != "90\n" {
 			t.Errorf("the shell gate reads %s, which holds %q (%v)", read[1], held, err)
 		}
-		if _, stderr, exit := on.run(t, "review", "nudge-every", "soon"); exit != 2 {
-			t.Errorf("an interval that is no duration exited %d, wanting the usage exit 2: %s", exit, stderr)
+		if _, stderr, exit := on.run(t, "review", "nudge-every", "4"); exit != 2 {
+			t.Errorf("an interval with no unit exited %d, wanting the usage exit 2: %s", exit, stderr)
 		}
 	})
 

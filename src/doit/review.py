@@ -20,7 +20,6 @@ item under a heading in the pursuits document instead.
 """
 
 import datetime as dt
-import re
 
 from doit.cadence import is_due
 from doit.cadence import overdue_days
@@ -170,13 +169,3 @@ def nudge_due(held: dict, now: dt.datetime) -> bool:
         return True
     interval = dt.timedelta(minutes=held.get('interval_minutes') or DEFAULT_NUDGE_MINUTES)
     return now - dt.datetime.fromisoformat(last.replace('Z', '+00:00')) >= interval
-
-
-def parse_duration_minutes(dur: str) -> int | None:
-    """'4h' → 240, '90m' → 90, bare '4' → hours. None if unparsable."""
-    match = re.fullmatch(r'(\d+)\s*([hm]?)', dur.strip())
-    if not match:
-        return None
-    count = int(match.group(1))
-    unit = match.group(2) or 'h'  # a bare number means hours
-    return count * 60 if unit == 'h' else count
