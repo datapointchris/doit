@@ -186,7 +186,7 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 			{[]string{"read-library", "--no-write"}, 2, ""},
 			{[]string{"chores", "--ago", "3x", "--no-write"}, 2, ""},
 			{[]string{"chores", "--ago", "3h", "--on", "2026-07-17", "--no-write"}, 2, ""},
-			{[]string{"--no-write"}, 1, ""},
+			{[]string{"--no-write"}, 2, ""},
 		} {
 			printed, stderr, exit := on.run(t, append([]string{"pursuits", "log"}, refused.args...)...)
 			if exit != refused.exit || !strings.Contains(stderr, refused.said) {
@@ -254,8 +254,8 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 			t.Errorf("a resume left the skips %+v, the newest not ending now", skips)
 		}
 		resets := len(served.events(t, "", "reset"))
-		if _, stderr, exit := on.run(t, "pursuits", "reset"); exit != 1 {
-			t.Errorf("a reset of every pursuit with nobody to confirm exited %d: %s", exit, stderr)
+		if _, stderr, exit := on.run(t, "pursuits", "reset"); exit != 2 {
+			t.Errorf("a reset of every pursuit with nobody to confirm exited %d, wanting the usage exit 2: %s", exit, stderr)
 		}
 		if after := len(served.events(t, "chores", "reset")); after != reset+1 {
 			t.Errorf("a reset of chores wrote %d reset events of it", after-reset)

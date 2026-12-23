@@ -68,7 +68,10 @@ func newRootCommand() *cobra.Command {
 			"once more of them wait than its limit. A focus is where attention goes until a last day,\n" +
 			"set with `doit focus set`.\n" +
 			"A lane is one list on the dashboard: what one app says is outstanding. A review item is\n" +
-			"something to revisit on a cadence.",
+			"something to revisit on a cadence.\n\n" +
+			"A command exits 2 for a mistake in what was typed, 4 where the service gave no answer, so\n" +
+			"the same command may work later, and 1 for any other failure or where there was nothing\n" +
+			"to act on.",
 		Example: "  doit                                 the board, where a key completes a row\n" +
 			"  doit dashboard                       everything outstanding, every lane at a glance\n" +
 			"  doit next                            what to do now, from your pursuits\n" +

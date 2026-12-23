@@ -182,12 +182,21 @@ type logWanted struct {
 	noWrite    bool
 }
 
+// pursuitUnnamed is the usage error of a command that needs a pursuit's name,
+// where none was passed and nobody can be asked. verb names the command.
+func pursuitUnnamed(verb string) error {
+	return goclikit.UsageError(fmt.Errorf("which pursuit? Pass it as the argument:  doit pursuits %s <pursuit>", verb))
+}
+
 // logPursuit logs one pursuit, asking for whatever was not passed where
-// someone can answer. Every log held on this desk is sent first. The
-// service's check matches the name and refuses bad minutes or items, so
+// someone can answer. Every log held on this desk is sent before the new one.
+// The service's check matches the name and refuses bad minutes or items, so
 // nothing runs or is written before it passes.
 func logPursuit(cmd *cobra.Command, wanted logWanted) error {
 	ctx, out, errOut := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+	if wanted.name == "" && !canAsk() {
+		return pursuitUnnamed("log")
+	}
 	client, err := service.Open(ctx)
 	if err != nil {
 		return err
@@ -197,7 +206,7 @@ func logPursuit(cmd *cobra.Command, wanted logWanted) error {
 	if err != nil {
 		return err
 	}
-	check, err := checkedPursuit(cmd, client, wanted, "log")
+	check, err := checkedPursuit(cmd, client, wanted)
 	if errors.Is(err, errAbandoned) {
 		_, _ = fmt.Fprintln(errOut, "  Nothing logged.")
 		return exitCode(1)
@@ -292,18 +301,14 @@ func sentHeld(cmd *cobra.Command, client *service.Client, held pursuits.HeldLogs
 }
 
 // checkedPursuit is the service's check of the pursuit wanted, asking which
-// pursuit where none was named. A name typed at the question that matches no
-// one pursuit is said and asked again. verb names the command, for the line
-// that says how to name the pursuit with no terminal.
-func checkedPursuit(cmd *cobra.Command, client *service.Client, wanted logWanted, verb string) (service.LogCheck, error) {
+// pursuit where none was named, so a caller with nobody to ask refuses an
+// unnamed one first. A name typed at the question that matches no one pursuit
+// is said and asked again.
+func checkedPursuit(cmd *cobra.Command, client *service.Client, wanted logWanted) (service.LogCheck, error) {
 	ctx, out, errOut := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	name, prompted := wanted.name, false
 	for {
 		if name == "" {
-			if !canAsk() {
-				_, _ = fmt.Fprintf(errOut, "Which pursuit? Pass it as the argument:  doit pursuits %s <pursuit>\n", verb)
-				return service.LogCheck{}, exitCode(1)
-			}
 			if !prompted {
 				register, err := client.Register(ctx)
 				if err != nil {
@@ -420,6 +425,13 @@ func newPursuitsSkipCommand() *cobra.Command {
 		ValidArgsFunction: completePursuitNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, out, errOut := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+			var name string
+			if len(args) > 0 {
+				name = args[0]
+			}
+			if name == "" && !canAsk() {
+				return pursuitUnnamed("skip")
+			}
 			client, err := service.Open(ctx)
 			if err != nil {
 				return err
@@ -427,13 +439,6 @@ func newPursuitsSkipCommand() *cobra.Command {
 			body := map[string]any{"id": service.NewWriteID(time.Now()), "machine": actor.MachineName(), "actor": actor.Identity()}
 			if duration != "" {
 				body["for"] = duration
-			}
-			var name string
-			if len(args) > 0 {
-				name = args[0]
-			} else if !canAsk() {
-				_, _ = fmt.Fprintln(errOut, "Which pursuit? Pass it as the argument:  doit pursuits skip <pursuit>")
-				return exitCode(1)
 			}
 			var passed service.Skipped
 			for prompted := false; ; {
@@ -553,6 +558,9 @@ func newPursuitsResetCommand() *cobra.Command {
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, out, errOut := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+			if len(args) == 0 && !assumeYes && !canAsk() {
+				return goclikit.UsageError(errors.New("resetting every pursuit discards every balance. Pass --yes to do it unattended"))
+			}
 			client, err := service.Open(ctx)
 			if err != nil {
 				return err
@@ -566,11 +574,6 @@ func newPursuitsResetCommand() *cobra.Command {
 					return err
 				}
 				count := len(register.Pursuits)
-				if !canAsk() {
-					_, _ = fmt.Fprintf(errOut, "Resetting all %d pursuits discards every balance. Pass --yes to do it unattended.\n", count)
-					_, _ = fmt.Fprintln(errOut, "  Nothing reset.")
-					return exitCode(1)
-				}
 				palette := gotermstyle.PaletteFor(os.Stdout)
 				if !confirmed(out, "  "+palette.Paint(gotermstyle.CodeYellow, fmt.Sprintf("Reset all %d pursuits", count))+
 					" — every accrued balance is discarded. [y/N] ") {

@@ -86,6 +86,10 @@ func newForecastShowCommand() *cobra.Command {
 				return err
 			}
 			raw, reading, err := client.Forecast(cmd.Context(), handle)
+			if err != nil && handle != "" {
+				return refusedAsTyped(err)
+			}
+			// With no timestamp, a 404 is nothing stored yet rather than a mistyped name.
 			if err != nil {
 				return err
 			}
@@ -153,7 +157,7 @@ func newForecastTrendCommand() *cobra.Command {
 			}
 			raw, trend, err := client.Trend(cmd.Context(), horizon)
 			if err != nil {
-				return err
+				return refusedAsTyped(err)
 			}
 			if len(trend.Rows) == 0 {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "No reading is %d days old yet, so nothing can be graded:  doit forecast run\n", trend.Days)
@@ -165,7 +169,8 @@ func newForecastTrendCommand() *cobra.Command {
 			return screens.Trend(cmd.OutOrStdout(), trend, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
 	}
-	cmd.Flags().IntVar(&days, "days", 0, "Which horizon to grade, in days")
+	cmd.Flags().IntVar(&days, "days", 0, "Which horizon to grade, in days: one that a forecast predicts. Any other is refused, "+
+		"naming each that is. The service's default where omitted")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }
