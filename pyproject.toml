@@ -93,9 +93,6 @@ analyzeUnannotatedFunctions = true
 
 [tool.bandit]
 exclude_dirs = ["tests"]
-# The draw picks at random by design, so the PRNG check fires on the design
-# rather than on a defect.
-skips = ["B311"]
 
 [tool.codespell]
 check-filenames = true

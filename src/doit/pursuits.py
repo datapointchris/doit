@@ -1459,9 +1459,8 @@ def offer_provenance(draw: dict, name: str) -> dict:
     return {
         'draw_id': draw.get('draw_id'),
         'was_offered': name in offered,
-        # Named for the list it indexes: every row that was on screen, pins
-        # among them. A field naming the draw instead would read as a rank
-        # among the sampled half, which is not a list anything displays.
+        # Named for the list it indexes: every row that was on screen, the owed
+        # rows first and then the rows that fill what they leave.
         'rank_offered': offered.index(name) + 1 if name in offered else None,
     }
 
