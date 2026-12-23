@@ -1,9 +1,9 @@
 """What the service is configured with, read from the environment and nowhere else.
 
-The same image runs under compose or as a Kubernetes Deployment, so every value
-arrives as a variable. The issuer, the public URL and the database are required:
-a refusal at startup names the variable nothing set, where a compiled-in default
-would answer with an outage that reads like someone else's.
+The same image runs under compose or as the Kubernetes StatefulSet in `deploy/`,
+so every value arrives as a variable. The issuer, the public URL and the database
+are required: a refusal at startup names the variable nothing set, where a
+compiled-in default would answer with an outage that reads like someone else's.
 
 Each app the service reads is optional. One left unset is a lane that says which
 variable is missing, so the service still starts while a credential is on its way,
