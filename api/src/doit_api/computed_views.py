@@ -192,7 +192,7 @@ class Views:
         return pursuits.build_state(
             config.pursuits,
             now,
-            self.store.journal(),
+            self.store.journal_without_state_snapshots(),
             cycles=config.cycles,
             append=append,
             machine=MACHINE,
@@ -885,7 +885,14 @@ class Views:
         minutes = budget or config.forecast.get('budget_minutes') or forecast.DEFAULT_BUDGET_MINUTES
         live = self.state(config, now)
         reading = forecast.forecast_from(
-            config.pursuits, now, float(minutes), live, self.store.journal(), config.cycles, self.current_focus(), machine=MACHINE
+            config.pursuits,
+            now,
+            float(minutes),
+            live,
+            self.store.journal_without_state_snapshots(),
+            config.cycles,
+            self.current_focus(),
+            machine=MACHINE,
         )
         with self.store.write() as connection:
             self.store.add_reading(connection, dc.asdict(reading), stamp(now))
@@ -909,7 +916,7 @@ class Views:
         if days not in forecast.HORIZONS:
             raise BadRequest(f'days must be one of {", ".join(str(horizon) for horizon in forecast.HORIZONS)}')
         stored = self.readings()
-        verdicts = forecast.grade(stored, self.store.journal(), self.now(), days, self.config().pursuits)
+        verdicts = forecast.grade(stored, self.store.journal_without_state_snapshots(), self.now(), days, self.config().pursuits)
         return {
             'days': days,
             'readings': len(forecast.matured(stored, self.now(), days)),

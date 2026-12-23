@@ -501,6 +501,18 @@ class Store:
             rows = connection.execute('SELECT record FROM journal_events ORDER BY occurred_at, id').fetchall()
         return [json.loads(row['record']) for row in rows]
 
+    def journal_without_state_snapshots(self) -> list[dict]:
+        """Every journal entry as `journal` orders them, each without its `state_at_log`.
+
+        That snapshot is most of an entry's bytes and no view reads it, so SQLite
+        cuts it out before Python parses the rest.
+        """
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT json_remove(record, '$.state_at_log') AS record FROM journal_events ORDER BY occurred_at, id"
+            ).fetchall()
+        return [json.loads(row['record']) for row in rows]
+
     @staticmethod
     def append_records(connection: sqlite3.Connection, records: list[dict], recorded_by: str, at: str) -> int:
         """Store each record not already held by its id, and say how many were new."""
