@@ -1,4 +1,4 @@
-# forge-toolchain: 70
+# forge-toolchain: 71
 fail_fast: true
 default_stages: [pre-commit]
 repos:
@@ -385,7 +385,9 @@ repos:
 
       - id: vue-prettier
         name: prettier (vue)
-        entry: bash -c 'cd cli/web && npx prettier --write .'
+        # --no-install: npx otherwise downloads the newest prettier wherever the
+        # component's lock holds none.
+        entry: bash -c 'cd cli/web && npx --no-install prettier --write .'
         language: system
         pass_filenames: false
         files: '^cli/web/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
