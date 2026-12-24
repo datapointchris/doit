@@ -65,8 +65,8 @@ FOCUSED_ROW_CAP = 10
 # is owed above what is next, and three owed trips would hide every date ahead.
 LANE_ROW_CAPS = {'tasks': 5, 'learning': 5, 'upcoming': 8}
 
-# The `life overview` schema this build understands. A newer one is reported
-# rather than half-read: dotfiles and ichrisbirch install independently.
+# The newest `life overview` schema that this build understands. A newer one is
+# reported rather than half-read, because life and this service release apart.
 # v3 task rows carry no priority; a row's position in the list is its rank.
 # v4 holds no issues section, because the tracker is slate's.
 # v5 holds no project_items section, because projects are the projects app's.
