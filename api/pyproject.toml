@@ -12,7 +12,7 @@ description = "Holds doit's register and journal with their history, and compute
 requires-python = ">=3.13"
 dependencies = [
     "doit",
-    "fastapi>=0.120",
+    "fastapi>=0.133.0",
     "uvicorn>=0.38",
     # Verifies the RFC 9068 access token on every request, with the FastAPI
     # dependencies each route admits a caller through.
