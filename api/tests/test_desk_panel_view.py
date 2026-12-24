@@ -23,19 +23,37 @@ def recorded(name: str):
     return json.loads((RECORDED / name).read_text())
 
 
+def life_overview(request) -> dict:
+    """The overview life composes from its recorded board, tasks and events."""
+    board, tasks, events = recorded('life-habits-day.json'), recorded('life-tasks.json'), recorded('life-events.json')
+    return {
+        'schema_version': 5,
+        'generated_at': NOW.isoformat(),
+        'tasks': {'items': tasks, 'total': len(tasks)},
+        'habits': {
+            'due_today': board['due'],
+            'completed_today': board['completed'],
+            'current_total': board['current_total'],
+            'checklists': board['checklists'],
+        },
+        'books': {'reading': [], 'next_up': [], 'next_up_total': 0},
+        'articles': {'current': None, 'unread': [], 'unread_total': 0, 'last_read_at': None, 'read_last_30_days': 0},
+        'countdowns': {'items': [], 'total': 0},
+        'events': {'items': events, 'total': len(events)},
+        'warnings': [],
+    }
+
+
 def life():
     """life's API answering from what it recorded: fourteen habits, two done and one with a checklist, three tasks and two events."""
     return stand_in(
         'life',
         {
-            '/habits/day': lambda request: recorded('life-habits-day.json'),
+            '/overview': life_overview,
             '/habits/completed': lambda request: recorded('life-habits-completed.json'),
             '/tasks': lambda request: recorded('life-tasks.json'),
-            '/events': lambda request: recorded('life-events.json'),
             '/books': lambda request: [],
             '/articles': lambda request: [],
-            '/articles/current': lambda request: None,
-            '/countdowns': lambda request: [],
         },
     )
 

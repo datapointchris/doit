@@ -15,9 +15,7 @@ from jsonschema import Draft7Validator
 
 from doit import sources
 from doit_api.readers import clickhouse
-from doit_api.readers import life
 from doit_api.readers import projects
-from doit_api.readers.apps import ReadFailed
 from doit_api.readers.declared_reads import Readers
 from doit_api.readers.github import GitHub
 from doit_api.settings import MACHINE
@@ -45,51 +43,18 @@ def item(id_, *projects, position=0):
     }
 
 
-# Answers in the shapes life's API publishes, one route per read the overview makes.
-LIFE_ROUTES = {
-    '/tasks': lambda request: [
-        {'id': 1, 'name': 'File taxes', 'category': 'Chores'},
-        {'id': 2, 'name': 'Call the bank', 'category': 'Chores'},
-    ],
-    '/habits/day': lambda request: {'date': '2026-11-02', 'due': [{'id': 7, 'name': 'Stretch'}], 'completed': [], 'current_total': 1},
-    '/books': lambda request: [
-        {'id': 1, 'title': 'Dune', 'progress': 'reading'},
-        {'id': 2, 'title': 'Emma', 'progress': 'unread'},
-        {'id': 3, 'title': 'Ulysses', 'progress': 'read'},
-    ],
-    '/articles/current': lambda request: {'id': 10, 'title': 'Current', 'save_date': '2026-10-01T00:00:00Z'},
-    '/articles': lambda request: (
-        [{'id': 11, 'title': 'Read one', 'last_read_date': '2026-10-30T00:00:00Z'}]
-        if request.url.params.get('archived') == 'true'
-        else [
-            {'id': 12, 'title': 'Newer', 'save_date': '2026-10-20T00:00:00Z'},
-            {'id': 10, 'title': 'Current', 'save_date': '2026-10-01T00:00:00Z'},
-            {'id': 13, 'title': 'Older', 'save_date': '2026-09-01T00:00:00Z'},
-        ]
-    ),
-    '/countdowns': lambda request: [
-        {'id': 1, 'name': 'Passport', 'due_date': '2026-11-10'},
-        {'id': 2, 'name': 'Gone', 'due_date': '2026-10-01'},
-    ],
-    '/events': lambda request: [{'id': 1, 'name': 'Concert', 'date': '2026-11-02T20:00:00-05:00', 'venue': 'Hall'}],
+# The overview life's API composes, cut to what the dashboard's lanes read.
+LIFE_OVERVIEW = {
+    'schema_version': 5,
+    'generated_at': '2026-11-02T12:00:00+00:00',
+    'tasks': {'items': [{'id': 1, 'name': 'File taxes', 'category': 'Chores'}], 'total': 1},
+    'habits': {'due_today': [{'id': 7, 'name': 'Stretch'}], 'completed_today': [], 'current_total': 1, 'checklists': []},
+    'books': {'reading': [], 'next_up': [], 'next_up_total': 0},
+    'articles': {'current': None, 'unread': [], 'unread_total': 0, 'last_read_at': None, 'read_last_30_days': 0},
+    'countdowns': {'items': [], 'total': 0},
+    'events': {'items': [], 'total': 0},
+    'warnings': [],
 }
-
-
-def test_the_overview_is_composed_from_one_read_per_section_as_the_cli_composes_it():
-    document = life.overview(stand_in('life', LIFE_ROUTES), NOW)
-
-    assert document['tasks']['total'] == 2
-    assert [book['title'] for book in document['books']['reading']] == ['Dune']
-    assert [book['title'] for book in document['books']['next_up']] == ['Emma']
-    assert [article['title'] for article in document['articles']['unread']] == ['Older', 'Newer']
-    assert document['articles']['read_last_30_days'] == 1
-    assert [countdown['name'] for countdown in document['countdowns']['items']] == ['Passport']
-    assert document['warnings'] == []
-
-    forbidden = {**LIFE_ROUTES, '/books': lambda request: httpx2.Response(403, json={'error': 'Forbidden', 'message': 'scope missing'})}
-    with pytest.raises(ReadFailed) as refused:
-        life.overview(stand_in('life', forbidden), NOW)
-    assert refused.value.refused
 
 
 # Answers in the shapes projects' API publishes, for the two reads its focus makes.
@@ -113,19 +78,14 @@ def test_the_focus_is_the_highest_ranked_active_project_split_into_next_and_bloc
     assert (document['next_total'], document['blocked_total']) == (1, 1)
 
 
-def test_a_section_whose_read_fails_degrades_only_its_lane_and_logs_the_source(store, caplog):
-    routes = {
-        **LIFE_ROUTES,
-        '/books': lambda request: httpx2.Response(503, json={'error': 'Unavailable', 'message': 'the book store is restarting'}),
-    }
-    client = client_for(store, apps={'life': stand_in('life', routes)})
+def test_a_source_whose_read_fails_degrades_only_its_lanes_and_logs_the_source(store, caplog):
+    client = client_for(store, apps={'life': stand_in('life', {'/overview': lambda request: LIFE_OVERVIEW})})
     client.put('/api/v1/documents/sources', json={'text': 'sources:\n  life:\n    adapter: life\n  learning:\n    adapter: learning\n'})
 
     with caplog.at_level(logging.ERROR, logger='doit_api'):
         lanes = {lane['name']: lane for lane in client.get('/api/v1/dashboard').json()['lanes']}
 
     assert lanes['tasks']['status'] == 'ok'
-    assert lanes['books']['reason'] == 'books: life answered 503 to GET /books: the book store is restarting'
     assert lanes['learning']['status'] == 'unavailable'
     assert (
         lanes['learning']['reason']

@@ -76,7 +76,7 @@ class Readers:
         self.clickhouse_settings = clickhouse_settings
         self.clickhouse_client = clickhouse_client
         self.adapter_reads: dict[str, Callable[[Bounds, dt.datetime], tuple[object, str]]] = {
-            'life': lambda bounds, now: (life.overview(self.app('life'), now), ''),
+            'life': lambda bounds, now: (life.overview(self.app('life')), ''),
             'learning': lambda bounds, now: (learning.overview(self.app('learning')), ''),
             'meso': lambda bounds, now: (meso.cycles(self.app('meso')), ''),
             'meso-feedback': lambda bounds, now: (meso.open_feedback(self.app('meso')), ''),

@@ -375,10 +375,10 @@ def test_a_resolve_digs_into_a_nested_list():
 
 
 def test_a_resolve_accepts_a_single_object_where_a_list_would_do():
-    # life overview hands back the next project item as an object, having already
+    # life overview hands back the current article as an object, having already
     # picked it. The register should not need a wrapper command to unwrap that.
-    document = {'projects': {'items': {'next': {'title': 'Ship the CLI', 'id': 'abc'}}}}
-    resolved = resolution('build', {'items': 'projects.items.next', 'label': 'title', 'id': 'id'}, document)
+    document = {'articles': {'current': {'title': 'Ship the CLI', 'id': 'abc'}}}
+    resolved = resolution('build', {'items': 'articles.current', 'label': 'title', 'id': 'id'}, document)
     assert resolved['choices'][0]['label'] == 'Ship the CLI'
     assert resolved['choices'][0]['id'] == 'abc'
 

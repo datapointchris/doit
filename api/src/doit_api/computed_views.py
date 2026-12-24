@@ -63,9 +63,6 @@ FUTURE_SKEW = dt.timedelta(minutes=1)
 # date there, because a desk in any zone may already be on it.
 FURTHEST_AHEAD_ZONE = dt.timezone(dt.timedelta(hours=14))
 
-# The sections of life's overview that `pursuits.context_lines` draws from.
-CONTEXT_SECTIONS = ('events', 'countdowns')
-
 NO_PURSUITS = 'no pursuits yet: `doit pursuits edit` writes them'
 NO_FOCUS_TO_END = 'No focus is in force, so there is nothing to end'
 NOTHING_TO_DRAW = 'nothing to draw: every pursuit is paused, past its term, or tracked'
@@ -401,7 +398,7 @@ class Views:
     def context(self, now: dt.datetime) -> tuple[list[str], str | None]:
         """The lines above the draw, and why they could not be read where they could not, so a failed read never passes for a quiet day."""
         try:
-            overview = life.overview(self.readers.app('life'), now, sections=CONTEXT_SECTIONS)
+            overview = life.overview(self.readers.app('life'))
         except ReadFailed as error:
             source_failed('next-context', 'life', error.reason)
             return [], error.reason

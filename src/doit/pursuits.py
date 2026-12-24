@@ -1707,7 +1707,7 @@ def choices_from(name: str, config: dict, document: object, backend: str) -> dic
     label_field = config['label']
     rows = dig(document, config['items']) if config.get('items') else document
     # A backend that already picked the one thing returns an object, not a list of
-    # one — `life overview` does exactly this for the next project item. Treating it
+    # one — `life overview` does exactly this for the current article. Treating it
     # as a single row keeps the register from needing a wrapper command.
     if isinstance(rows, dict):
         rows = [rows]
