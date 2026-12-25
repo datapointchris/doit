@@ -1,7 +1,7 @@
 """The service on a temporary store, for the Go doit's contract test in cli/internal/contract.
 
 It serves every route as the deployed service does, on the real clock, with
-`conftest.TOKEN` the one token it accepts. life answers `/tasks` with TASKS, so a
+`stand_ins.TOKEN` the one token it accepts. life answers `/tasks` with TASKS, so a
 pursuit that resolves there offers choices. ingestion is read at
 `DOIT_API_INGESTION_URL` where the test sets it, sending `service-token`, and
 every other app is unconfigured. It prints the port it listens on, on
@@ -16,10 +16,10 @@ import sys
 from pathlib import Path
 
 import uvicorn
-from conftest import Tokens
-from conftest import Verifier
-from conftest import stand_in
-from conftest import unconfigured_apps
+from stand_ins import Tokens
+from stand_ins import Verifier
+from stand_ins import stand_in
+from stand_ins import unconfigured_apps
 
 from doit_api.app import create_app
 from doit_api.computed_views import Views

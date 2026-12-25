@@ -1,6 +1,6 @@
 import json
 
-from conftest import client_for
+from stand_ins import client_for
 
 from doit import piles
 from doit_api.readers.declared_reads import Readers

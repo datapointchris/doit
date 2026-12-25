@@ -80,12 +80,13 @@ ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = false
 # tests/ and api/tests each hold a conftest.py and no __init__.py, so `mypy .`
-# maps both to the module `conftest` and aborts. Deriving names from the path
-# makes them tests.conftest and api.tests.conftest.
+# alone maps both to the module `conftest` and aborts. With the bases below, it
+# names them tests.conftest and conftest.
 explicit_package_bases = true
-# The src directories resolve `doit.*` and `doit_api.*` to the packages. Without
-# them, ignore_missing_imports turns every first-party import into `Any`.
-mypy_path = ["src", "api/src"]
+# The src directories resolve `doit.*` and `doit_api.*` to the packages.
+# pytest puts api/tests on sys.path, and its tests import `stand_ins` from there
+# by name, so mypy reads that directory as a base too.
+mypy_path = ["src", "api/src", "api/tests"]
 
 [tool.pyright]
 typeCheckingMode = "standard"

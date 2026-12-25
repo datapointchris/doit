@@ -4,10 +4,10 @@ import datetime as dt
 import json
 from pathlib import Path
 
-from conftest import NOW
-from conftest import client_for
-from conftest import stand_in
 from jsonschema import Draft7Validator
+from stand_ins import NOW
+from stand_ins import client_for
+from stand_ins import stand_in
 
 from doit import journal
 from doit import pursuits

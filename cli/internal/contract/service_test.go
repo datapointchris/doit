@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// token is the one token the service accepts, conftest.TOKEN in api/tests.
+// token is the one token the service accepts, TOKEN in api/tests/stand_ins.py.
 const token = "person-token"
 
 // service is the Python service, started from api/tests/serve_on_a_temporary_store.py.

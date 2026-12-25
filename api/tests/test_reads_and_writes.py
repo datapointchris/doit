@@ -5,13 +5,13 @@ from pathlib import Path
 
 import httpx2
 import pytest
-from conftest import NOW
-from conftest import client_for
-from conftest import served
-from conftest import stand_in
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jsonschema import Draft7Validator
+from stand_ins import NOW
+from stand_ins import client_for
+from stand_ins import served
+from stand_ins import stand_in
 
 from doit import sources
 from doit_api.readers import clickhouse
