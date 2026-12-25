@@ -8,7 +8,7 @@ that owns the domain, not here.
 
 doit covers what a person does themselves, and that includes the person's own review of the fleet.
 The `learn-the-fleet` heading offers that review one item a day. The review register keeps
-`align-notes-and-obsession-with-fleet`. Slate and fleet track the engineering work that agents do,
+`align-obsession-with-fleet`. Slate and fleet track the engineering work that agents do,
 so no pursuit or daily list carries it. When a fleet job files inbox rows, doit sees them as the
 inbox pile, never as a register item.
 
