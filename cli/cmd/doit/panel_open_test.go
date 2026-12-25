@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // recorder appends its name and each argument, tab-separated, as one line of $FAKE_ARGV.
@@ -73,7 +74,7 @@ func TestPanelOpenNamesAMissingWatchWithExit4AndANoticeAndAMissingWebviewrsWithE
 	if err != nil {
 		t.Fatal(err)
 	}
-	watch := &http.Server{Handler: http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+	watch := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost || request.URL.Path != "/page-codes" {
 			http.NotFound(response, request)
 			return
