@@ -70,7 +70,11 @@ LANE_ROW_CAPS = {'tasks': 5, 'learning': 5, 'upcoming': 8}
 # v3 task rows carry no priority; a row's position in the list is its rank.
 # v4 holds no issues section, because the tracker is slate's.
 # v5 holds no project_items section, because projects are the projects app's.
-LIFE_SCHEMA_VERSION = 5
+# v6 holds no articles section, because the articles list is the content library's.
+LIFE_SCHEMA_VERSION = 6
+
+# The adapter whose source reads the content library's articles list.
+CONTENT_LIBRARY_ARTICLES = 'content-library-articles'
 
 # The `GET /overview` schema of nomad's API this build understands. A newer one
 # is reported the same way.
@@ -304,25 +308,26 @@ def book_row(label: str, book: dict) -> Row:
 
 
 def build_articles_lane(results: dict[str, sources.Result], today: dt.date) -> LaneView:
-    payload, reason = life_context(results, ('articles',))
-    if payload is None:
-        return unavailable('articles', 'ARTICLES', reason)
+    """The content library's articles list: what is being read, then the newest unread."""
+    result = results.get(CONTENT_LIBRARY_ARTICLES)
+    if result is None or not isinstance(result.payload, dict):
+        return unavailable('articles', 'ARTICLES', sources.reason(CONTENT_LIBRARY_ARTICLES, result))
 
-    section = payload.get('articles') or {}
-    current = section.get('current')
+    section = result.payload
+    reading = section.get('reading') or []
     unread = section.get('unread') or []
     unread_total = section.get('unread_total', len(unread))
 
-    rows = [article_row('reading', current)] if current else []
+    rows = [article_row('reading', article) for article in reading]
     rows += [article_row('next', article) for article in unread[:QUEUE_ROWS]]
     return LaneView(
         name='articles',
         title='ARTICLES',
         meta=f'{unread_total} unread{article_reading(section, today)}',
         rows=rows,
-        total=unread_total + (1 if current else 0),
-        hints=['life articles list'],
-        reason=reason,
+        total=unread_total + len(reading),
+        hints=['content-library lists show articles --state unread'],
+        reason=sources.first_line(result.stderr),
     )
 
 
@@ -335,8 +340,8 @@ def article_reading(section: dict, today: dt.date) -> str:
     read leaves the count to speak for itself — a bare "0 read" says less than the
     backlog already did.
 
-    Both fields are read defensively, because an life release may carry neither.
-    Without them the lane shows the unread count alone.
+    Both fields are read defensively, so a payload carrying neither shows the
+    unread count alone.
     """
     read_recently = section.get('read_last_30_days')
     if read_recently:
@@ -361,7 +366,7 @@ def article_row(label: str, article: dict) -> Row:
         label,
         clean(article.get('title', '')),
         source_host(article.get('url', '')),
-        handle=view_handle('life articles show', article),
+        handle=view_handle('content-library items show', article, key='key'),
     )
 
 
@@ -1022,7 +1027,6 @@ LIFE_LANES = (
     ('tasks', build_tasks_lane),
     (lanemodel.HABITS, build_habits_lane),
     ('books', build_books_lane),
-    ('articles', build_articles_lane),
     (UPCOMING, build_upcoming_lane),
 )
 
@@ -1096,6 +1100,11 @@ def projects_adapter(result: sources.Result) -> list[LaneView]:
     return [build_projects_lane({'projects': result}, dt.date.today())]
 
 
+def content_library_articles_adapter(result: sources.Result) -> list[LaneView]:
+    """The content library's articles list, as one lane."""
+    return [build_articles_lane({CONTENT_LIBRARY_ARTICLES: result}, dt.date.today())]
+
+
 def learning_adapter(result: sources.Result) -> list[LaneView]:
     """learning's overview model, as one lane."""
     return [build_learning_lane({'learning': result}, dt.date.today())]
@@ -1109,6 +1118,7 @@ SHIPPED_ADAPTERS = (
     ('life', life_adapter, tuple(name for name, _ in LIFE_LANES)),
     ('projects', projects_adapter, ('projects',)),
     ('learning', learning_adapter, ('learning',)),
+    (CONTENT_LIBRARY_ARTICLES, content_library_articles_adapter, ('articles',)),
     ('meso', meso_adapter, ('training',)),
     ('meso-feedback', meso_feedback_adapter, (MESO_FEEDBACK,)),
     (INGESTION_REVIEW, ingestion_review_adapter, (INGESTION_REVIEW,)),

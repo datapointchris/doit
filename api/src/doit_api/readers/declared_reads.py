@@ -41,6 +41,7 @@ from doit.window import Bounds
 
 from ..settings import ClickHouseSettings
 from . import clickhouse
+from . import content_library
 from . import fleet
 from . import ingestion
 from . import learning
@@ -83,6 +84,8 @@ class Readers:
             'nomad': lambda bounds, now: (nomad.overview(self.app('nomad')), ''),
             'projects': lambda bounds, now: (projects.focus(self.app('projects')), ''),
             'ingestion-review': lambda bounds, now: (ingestion.review(self.app('ingestion')), ''),
+            'content-library-articles': lambda bounds, now: (content_library.articles(self.app('content-library'), now), ''),
+            'content-library-articles-read': lambda bounds, now: (content_library.read_in(self.app('content-library'), bounds), ''),
             'prs': lambda bounds, now: self.github.open_pull_requests(now),
             'dotfiles': lambda bounds, now: (clickhouse.desk_checks_document(self.clickhouse_settings, now, self.clickhouse_client), ''),
             'learning-completed': lambda bounds, now: learning.completed(self.app('learning'), bounds),

@@ -229,32 +229,5 @@
       }
     ],
     "next_up_total": 40
-  },
-  "articles": {
-    "current": {
-      "id": 5,
-      "title": "\n\tAn Article Being Read\n  ",
-      "url": "https://example.com/a",
-      "is_current": true
-    },
-    "unread": [
-      {
-        "id": 6,
-        "title": "The Next Article"
-      },
-      {
-        "id": 7,
-        "title": "Another Queued Article"
-      },
-      {
-        "id": 8,
-        "title": "A Third Queued Article"
-      },
-      {
-        "id": 9,
-        "title": "A Fourth Queued Article"
-      }
-    ],
-    "unread_total": 60
   }
 }

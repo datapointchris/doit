@@ -132,7 +132,7 @@ class ClickHouseSettings:
 
 
 def app_settings(name: str, client_id: str, scopes: tuple[str, ...]) -> AppSettings:
-    prefix = f'DOIT_API_{name.upper()}'
+    prefix = f'DOIT_API_{name.upper().replace("-", "_")}'
     return AppSettings(
         name=name,
         url=optional_env(f'{prefix}_URL').rstrip('/'),
@@ -150,7 +150,6 @@ LIFE_SCOPES = (
     'life.overview.read',
     'life.habits.read',
     'life.tasks.read',
-    'life.articles.read',
     'life.books.read',
 )
 LEARNING_SCOPES = ('learning.overview.read', 'learning.completed.read')
@@ -159,6 +158,7 @@ NOMAD_SCOPES = ('nomad.overview.read',)
 PROJECTS_SCOPES = ('projects.items.read',)
 SLATE_SCOPES = ('slate.records.read',)
 INGESTION_SCOPES = ('ingestion.review.read', 'ingestion.review.place')
+CONTENT_LIBRARY_SCOPES = ('content-library.lists.read',)
 FLEET_SCOPES = ('fleet.inbox.counts.read', 'fleet.quiz-answers.read', 'fleet.warehouse.skill-runs.read')
 
 
@@ -199,6 +199,7 @@ class Settings:
                 'slate': app_settings('slate', 'slate-svc-doit', SLATE_SCOPES),
                 'ingestion': app_settings('ingestion', 'ingestion-svc-doit', INGESTION_SCOPES),
                 'fleet': app_settings('fleet', 'fleet-svc-doit', FLEET_SCOPES),
+                'content-library': app_settings('content-library', 'content-library-svc-doit', CONTENT_LIBRARY_SCOPES),
             },
             github=GitHubSettings(
                 client_id=optional_env('DOIT_API_GITHUB_CLIENT_ID'),

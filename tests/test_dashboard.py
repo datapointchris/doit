@@ -39,6 +39,7 @@ def all_results() -> dict:
         'projects': ok('projects-next.json'),
         'learning': ok('learning-overview.json'),
         'review': ok('review-list.json'),
+        dashboard.CONTENT_LIBRARY_ARTICLES: ok('content-library-articles.json'),
     }
 
 
@@ -51,6 +52,7 @@ def lanes_by_name(results: dict) -> dict:
     built = [build(results, TODAY) for _, build in dashboard.LIFE_LANES]
     built.append(dashboard.build_projects_lane(results, TODAY))
     built.append(dashboard.build_learning_lane(results, TODAY))
+    built.append(dashboard.build_articles_lane(results, TODAY))
     built.append(dashboard.build_maintenance_lane(results, TODAY))
     return {lane.name: lane for lane in built}
 
@@ -58,7 +60,7 @@ def lanes_by_name(results: dict) -> dict:
 def test_every_lane_builds_from_fixtures():
     lanes = lanes_by_name(all_results())
 
-    covered = {name for name, _ in dashboard.LIFE_LANES} | {'projects', 'learning', 'maintenance'}
+    covered = {name for name, _ in dashboard.LIFE_LANES} | {'projects', 'learning', 'articles', 'maintenance'}
 
     assert set(lanes) == covered
     assert all(lane.available for lane in lanes.values())
@@ -71,6 +73,7 @@ ADAPTER_PAYLOADS: dict[str, dict | list] = {
     'life': {},
     'projects': {},
     'learning': {},
+    'content-library-articles': {},
     'meso': [],
     'meso-feedback': [],
     'ingestion-review': {'items': []},
@@ -253,15 +256,10 @@ def test_articles_are_their_own_lane():
 
 
 def articles_lane_with(**fields) -> Lane:
-    """The articles lane built from the fixture with its section patched.
-
-    The committed fixture carries neither read field, so patching here is what
-    keeps `test_articles_are_their_own_lane` a live guard on the older payload.
-    """
-    payload = fixture('life-overview.json')
-    payload['articles'].update(fields)
+    """The articles lane built from the content library's fixture with its read fields patched."""
+    payload = {**fixture('content-library-articles.json'), **fields}
     results = all_results()
-    results['life'] = sources.Result(source='', payload=payload, exit_code=0)
+    results[dashboard.CONTENT_LIBRARY_ARTICLES] = sources.Result(source='', payload=payload, exit_code=0)
     return lanes_by_name(results)['articles']
 
 
@@ -378,7 +376,7 @@ def test_a_handle_is_the_read_verb_not_a_write():
 
     assert lanes['tasks'].rows[0].handle.startswith('life tasks show ')
     assert lanes['books'].rows[0].handle.startswith('life books show ')
-    assert lanes['articles'].rows[0].handle.startswith('life articles show ')
+    assert lanes['articles'].rows[0].handle == 'content-library items show url/example.com/a'
     assert lanes['learning'].rows[0].handle.startswith('learning resources show ')
     assert lanes['projects'].rows[0].handle.startswith('projects items show ')
 
@@ -860,7 +858,7 @@ def test_two_sources_of_upcoming_are_one_lane_where_the_first_stood() -> None:
 
     built = dashboard.source_lanes(sources.registry_from_document(document), results)
 
-    assert [lane.name for lane in built] == ['upcoming', 'learning', 'tasks', 'habits', 'books', 'articles']
+    assert [lane.name for lane in built] == ['upcoming', 'learning', 'tasks', 'habits', 'books']
     assert {row.handle.split()[0] for row in built[0].rows} == {'life', 'nomad'}
 
 

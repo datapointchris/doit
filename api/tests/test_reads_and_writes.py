@@ -45,12 +45,11 @@ def item(id_, *projects, position=0):
 
 # The overview life's API composes, cut to what the dashboard's lanes read.
 LIFE_OVERVIEW = {
-    'schema_version': 5,
+    'schema_version': 6,
     'generated_at': '2026-11-02T12:00:00+00:00',
     'tasks': {'items': [{'id': 1, 'name': 'File taxes', 'category': 'Chores'}], 'total': 1},
     'habits': {'due_today': [{'id': 7, 'name': 'Stretch'}], 'completed_today': [], 'current_total': 1, 'checklists': []},
     'books': {'reading': [], 'next_up': [], 'next_up_total': 0},
-    'articles': {'current': None, 'unread': [], 'unread_total': 0, 'last_read_at': None, 'read_last_30_days': 0},
     'countdowns': {'items': [], 'total': 0},
     'events': {'items': [], 'total': 0},
     'warnings': [],

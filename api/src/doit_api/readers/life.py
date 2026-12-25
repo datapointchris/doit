@@ -34,6 +34,5 @@ def window(bounds: Bounds, *, zoned: bool = False) -> dict[str, object]:
 COMPLETIONS: dict[str, Callable[[App, Bounds], object]] = {
     'life-habits': lambda life, bounds: life.get('/habits/completed', window(bounds, zoned=True)),
     'life-tasks': lambda life, bounds: life.get('/tasks', {'status': 'completed', **window(bounds)}),
-    'life-articles': lambda life, bounds: life.get('/articles', window(bounds)),
     'life-books': lambda life, bounds: life.get('/books', window(bounds, zoned=True)),
 }

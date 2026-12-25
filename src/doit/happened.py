@@ -272,11 +272,11 @@ FLAT_COMPLETIONS: tuple[tuple[str, str, str, str, str, str, tuple[str, ...]], ..
     (
         'articles',
         'ARTICLES',
-        'life-articles',
+        'content-library-articles-read',
         'title',
-        'last_read_date',
+        'read_at',
         '',
-        ('life', 'articles', 'list', '--since', SINCE, '--until', UNTIL, '--json'),
+        ('content-library', 'lists', 'show', 'articles', '--read-after', SINCE, '--read-before', UNTIL, '--json'),
     ),
     (
         'books',

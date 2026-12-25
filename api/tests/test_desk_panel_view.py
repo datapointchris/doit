@@ -27,7 +27,7 @@ def life_overview(request) -> dict:
     """The overview life composes from its recorded board, tasks and events."""
     board, tasks, events = recorded('life-habits-day.json'), recorded('life-tasks.json'), recorded('life-events.json')
     return {
-        'schema_version': 5,
+        'schema_version': 6,
         'generated_at': NOW.isoformat(),
         'tasks': {'items': tasks, 'total': len(tasks)},
         'habits': {
@@ -37,7 +37,6 @@ def life_overview(request) -> dict:
             'checklists': board['checklists'],
         },
         'books': {'reading': [], 'next_up': [], 'next_up_total': 0},
-        'articles': {'current': None, 'unread': [], 'unread_total': 0, 'last_read_at': None, 'read_last_30_days': 0},
         'countdowns': {'items': [], 'total': 0},
         'events': {'items': events, 'total': len(events)},
         'warnings': [],
@@ -53,7 +52,6 @@ def life():
             '/habits/completed': lambda request: recorded('life-habits-completed.json'),
             '/tasks': lambda request: recorded('life-tasks.json'),
             '/books': lambda request: [],
-            '/articles': lambda request: [],
         },
     )
 

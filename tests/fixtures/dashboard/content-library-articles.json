@@ -1,0 +1,33 @@
+{
+  "reading": [
+    {
+      "key": "url/example.com/a",
+      "title": "\n\tAn Article Being Read\n  ",
+      "url": "https://example.com/a",
+      "read_at": null
+    }
+  ],
+  "unread": [
+    {
+      "key": "url/example.com/next",
+      "title": "The Next Article",
+      "url": "",
+      "read_at": null
+    },
+    {
+      "key": "url/example.com/another",
+      "title": "Another Queued Article",
+      "url": "",
+      "read_at": null
+    },
+    {
+      "key": "url/example.com/third",
+      "title": "A Third Queued Article",
+      "url": "",
+      "read_at": null
+    }
+  ],
+  "unread_total": 60,
+  "read_last_30_days": 0,
+  "last_read_at": null
+}
