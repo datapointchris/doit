@@ -10,17 +10,21 @@ uvicorn closes the listener on SIGTERM, waits for in-flight requests and exits 0
 gives before SIGKILL. Each app call carries its own deadline, but the GitHub read
 chains one call per installation and page, so a dashboard can outlast the drain.
 A request still open when it ends is cut off, and the client sees no answer. The
-forecast loop's thread is a daemon and stops with the process.
+forecast loop's thread and the warehouse relay's are daemons and stop with the
+process. A change the relay had not shipped stays in the outbox for the next start.
 """
 
 from __future__ import annotations
 
+import logging
 import logging.config
+from importlib.metadata import version
 
 import uvicorn
 from pyapiauth import LazyVerifier
 
 from . import log_format
+from . import warehouse_relay
 from .app import create_app
 from .computed_views import Views
 from .forecasting import ForecastLoop
@@ -34,6 +38,8 @@ from .store import Store
 
 GRACEFUL_SHUTDOWN_SECONDS = 25
 
+log = logging.getLogger(__name__)
+
 
 def factory():
     """The production app, wired from `Settings.from_environment()`."""
@@ -45,6 +51,11 @@ def factory():
         settings.clickhouse,
     )
     views = Views(store, readers, draw_lifetime=settings.draw_lifetime)
+    relay = None
+    if warehouse_relay.configured():
+        relay = warehouse_relay.WarehouseRelay(store, warehouse_relay.otlp_sender(version('doit')))
+    else:
+        log.warning('warehouse_relay_off', extra={'reason': 'no OTLP endpoint is set, so the outbox keeps every change'})
     return create_app(
         settings=settings,
         store=store,
@@ -53,6 +64,7 @@ def factory():
             settings.issuer, settings.client_id_prefix, service_prefix=settings.service_client_id_prefix, user_agent=USER_AGENT
         ),
         forecast_loop=ForecastLoop(views, settings.forecast_interval),
+        warehouse_relay=relay,
     )
 
 

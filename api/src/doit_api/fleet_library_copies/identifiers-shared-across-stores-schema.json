@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/datapointchris/terminal-library-fleet/identifiers-shared-across-stores-schema.json",
+  "title": "Identifiers shared across stores",
+  "description": "Every identity that more than one store carries, so a reader joins them. A resource's `metadata.identifiers` validates here. Each property's name is the identifier's key there, and its description is what it identifies. `x-otel-attribute` is the attribute an OpenTelemetry span, log or event carries it under, and `x-warehouse-column` the column a warehouse table names it. A trace has no attribute, because OpenTelemetry carries it in every span's and log record's own trace id. No two identifiers share a spelling, once case and punctuation are dropped. A consumer copies this file byte for byte under this `$id`, and the catalog's copied-values fails a copy whose bytes differ.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "flow": {
+      "description": "One cause followed through the fleet.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.flow.id",
+      "x-warehouse-column": "flow_id"
+    },
+    "claude-session": {
+      "description": "One Claude Code session.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "session.id",
+      "x-warehouse-column": "session_id"
+    },
+    "fleet-run": {
+      "description": "One execution of a fleet job, by the id silver.runs gives it. A queued job and its run are one row under one number, so a job waiting in the queue already carries its run's id.",
+      "type": "integer",
+      "minimum": 1,
+      "x-otel-attribute": "fleet.run.id",
+      "x-warehouse-column": "run_id"
+    },
+    "machine-run": {
+      "description": "One run of a fleet tool on a machine, as gold.machine_runs names it: its source's prefix, then that source's own id.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.machine_run.id",
+      "x-warehouse-column": "machine_run_id"
+    },
+    "github-actions-run": {
+      "description": "One GitHub Actions workflow run, by the id GitHub gives it.",
+      "type": "integer",
+      "minimum": 1,
+      "x-otel-attribute": "cicd.pipeline.run.id",
+      "x-warehouse-column": "github_actions_run_id"
+    },
+    "claude-code-task-run": {
+      "description": "One background task Claude Code ran in a session, by the id its task notification carries.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.claude_code_task_run.id",
+      "x-warehouse-column": "claude_code_task_run_id"
+    },
+    "dotfiles-run": {
+      "description": "One run of a dotfiles verb, by the id its run record carries.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.dotfiles_run.id",
+      "x-warehouse-column": "dotfiles_run_id"
+    },
+    "psyche-eval-run": {
+      "description": "One evaluation run psyche keeps in its eval_run table.",
+      "type": "integer",
+      "minimum": 1,
+      "x-otel-attribute": "fleet.psyche_eval_run.id",
+      "x-warehouse-column": "psyche_eval_run_id"
+    },
+    "ypl-sync-run": {
+      "description": "One sync of the YouTube library ypl keeps in its sync_runs table.",
+      "type": "integer",
+      "minimum": 1,
+      "x-otel-attribute": "fleet.ypl_sync_run.id",
+      "x-warehouse-column": "ypl_sync_run_id"
+    },
+    "homelab-apply-run": {
+      "description": "One plan, apply, container operation or backup trigger, by the id the homelab apply worker's runs table gives it.",
+      "type": "integer",
+      "minimum": 1,
+      "x-otel-attribute": "fleet.homelab_apply_run.id",
+      "x-warehouse-column": "homelab_apply_run_id"
+    },
+    "repo": {
+      "description": "One registered repo, by its registry name.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "vcs.repository.name",
+      "x-warehouse-column": "repo"
+    },
+    "commit": {
+      "description": "One git commit.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "vcs.ref.head.revision",
+      "x-warehouse-column": "commit_sha"
+    },
+    "pull-request": {
+      "description": "One pull request in a repo.",
+      "type": "integer",
+      "minimum": 1,
+      "x-otel-attribute": "vcs.change.id",
+      "x-warehouse-column": "pull_request_number"
+    },
+    "slate-record": {
+      "description": "One slate issue, initiative or idea, by its number.",
+      "type": "integer",
+      "minimum": 1,
+      "x-otel-attribute": "fleet.issue",
+      "x-warehouse-column": "record_number"
+    },
+    "slate-worklog": {
+      "description": "One worklog of a slate record, by its record's number and its place among that record's worklogs, such as 4941.2.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*\\.[1-9][0-9]*$",
+      "x-otel-attribute": "fleet.worklog",
+      "x-warehouse-column": "worklog"
+    },
+    "machine": {
+      "description": "One box, by its lowercased short hostname.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "host.name",
+      "x-warehouse-column": "machine"
+    },
+    "inbox-row": {
+      "description": "One row of the fleet's inbox.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.inbox.key",
+      "x-warehouse-column": "inbox_key"
+    },
+    "ingestion-item": {
+      "description": "One item that ingestion landed, by the key it derives from the item's artifact, such as reddit/t3_aq7ggd.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "ingestion.item.key",
+      "x-warehouse-column": "item_key"
+    },
+    "agent-kind": {
+      "description": "One kind of agent the fleet runs.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.run.kind",
+      "x-warehouse-column": "run_kind"
+    },
+    "scheduled-job": {
+      "description": "One job on the fleet's schedule.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.job",
+      "x-warehouse-column": "job"
+    },
+    "trace": {
+      "description": "One OpenTelemetry trace.",
+      "type": "string",
+      "minLength": 1,
+      "x-warehouse-column": "trace_id"
+    },
+    "tool-use": {
+      "description": "One tool call in a Claude Code session.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "gen_ai.tool.call.id",
+      "x-warehouse-column": "tool_use_id"
+    },
+    "api-message": {
+      "description": "One response from the model.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "gen_ai.response.id",
+      "x-warehouse-column": "message_id"
+    },
+    "actor": {
+      "description": "One principal acting through a fleet service, by the name its token carries: a service's client id, such as slate-svc-fleet-runs, or a person's login.",
+      "type": "string",
+      "minLength": 1,
+      "x-otel-attribute": "fleet.actor",
+      "x-warehouse-column": "actor"
+    }
+  },
+  "examples": [
+    {"slate-record": 4048, "flow": "15649f0a01fbfb6964ab2a27b6389a35", "repo": "fleet", "actor": "slate-svc-fleet-runs"},
+    {"fleet-run": 99764, "flow": "15e9fbb736eda140b80fb4195f898787", "scheduled-job": "desks-reports-import"}
+  ]
+}

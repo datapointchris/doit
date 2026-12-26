@@ -1,6 +1,6 @@
 """doit's store: one SQLite database holding the config, the journal and what the service computed.
 
-Three kinds of table live here.
+Four kinds of table live here.
 
 **Config, versioned.** The three documents a person edits (`pursuits`,
 `review`, `sources`) are kept as their text in `documents`, comments and
@@ -28,6 +28,15 @@ it was stored.
 cache and the nudge are small rows the service rewrites. Offers are counted twice,
 as a lifetime total and as a row per day, because a report over a window can only
 read the second.
+
+**The warehouse outbox.** Each change to a shipped table writes a row to
+`warehouse_outbox` in the transaction that made it, holding the changed row
+whole. Triggers write it, and `ship_each_table` keeps the triggers in step with
+the tables each time the store opens, so a table or column added later ships
+with nothing written for it. `NOT_SHIPPED` names each table left out and why.
+A table's rows as they stood when it first shipped are copied in as a
+`snapshot`. Every write holds the one writer lock, so `seq` is the order the
+changes committed in, and the relay in `warehouse_relay` ships past it.
 
 A timestamp the service writes is ISO 8601 UTC text with its `Z`, to the
 millisecond, so a column sorts as it reads. A record's own times keep the offset
@@ -329,6 +338,23 @@ ALTER TABLE pursuits DROP COLUMN weight;
 ALTER TABLE pursuits_history DROP COLUMN weight;
 """
 
+# Each change to a shipped table, waiting for the relay to ship it. `event_id` is
+# random, so a resend carries the same id and a store restored from a backup
+# mints no id it shipped before. `row` is every stored column, as it stands after
+# an insert or an update and as it stood before a delete.
+WAREHOUSE_OUTBOX_SCHEMA = """
+CREATE TABLE warehouse_outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL UNIQUE,
+    table_name TEXT NOT NULL,
+    record_key TEXT NOT NULL CHECK (json_valid(record_key)),
+    operation TEXT NOT NULL CHECK (operation IN ('snapshot', 'insert', 'update', 'delete')),
+    row TEXT NOT NULL CHECK (json_valid(row)),
+    actor TEXT,
+    changed_at TEXT NOT NULL
+);
+"""
+
 # Applied in order, each once. `PRAGMA user_version` holds how many have run. A
 # change to the schema is appended here, never made to an entry a database has run.
 MIGRATIONS = (
@@ -340,7 +366,94 @@ MIGRATIONS = (
     DELAY_COST_AND_FOCUSES_SCHEMA,
     PILES_SCHEMA,
     WEIGHT_DROPPED_SCHEMA,
+    WAREHOUSE_OUTBOX_SCHEMA,
 )
+
+# Each table whose changes stay out of the warehouse, and why. Every other table
+# ships, except the outbox and the `_history` tables, whose versions each ship as
+# they are written.
+NOT_SHIPPED = {
+    'draws': 'the standing draw, rewritten at each draw',
+    'evidence_cache': "the apps' last answers, rewritten at each read",
+    'nudge': "the shell nudge's interval and last showing, rewritten at each showing",
+    'offer_counts': 'the lifetime total, which offer_counts_by_day holds day by day',
+    'imports': 'nothing writes it',
+}
+
+# The column naming the login that made a row, in the order a table is asked.
+ACTOR_COLUMNS = ('recorded_by', 'edited_by', 'set_by')
+
+OPERATIONS = (('insert', 'NEW'), ('update', 'NEW'), ('delete', 'OLD'))
+NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+
+
+def shipped_tables(connection: sqlite3.Connection) -> list[str]:
+    names = (row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"))
+    return [
+        name
+        for name in names
+        if not name.startswith('sqlite_') and not name.endswith('_history') and name != 'warehouse_outbox' and name not in NOT_SHIPPED
+    ]
+
+
+def outbox_values(table: str, image: str, operation: str, connection: sqlite3.Connection) -> str:
+    """The outbox row's values for one row of `table`, read through `image`: NEW, OLD or the bare table."""
+    info = connection.execute(f'PRAGMA table_xinfo({table})').fetchall()
+    stored = [column[1] for column in info if column[6] == 0]
+    key = [column[1] for column in sorted(info, key=lambda column: column[5]) if column[5] > 0] or ['rowid']
+    prefix = f'{image}.' if image else ''
+    actor = next((f'{prefix}{column}' for column in ACTOR_COLUMNS if column in stored), 'NULL')
+    record_key = ', '.join(f'{prefix}{column}' for column in key)
+    row = ', '.join(f"'{column}', {prefix}{column}" for column in stored)
+    return f"lower(hex(randomblob(16))), '{table}', json_array({record_key}), '{operation}', json_object({row}), {actor}, {NOW}"
+
+
+OUTBOX_COLUMNS = 'event_id, table_name, record_key, operation, row, actor, changed_at'
+
+
+def outbox_trigger(table: str, operation: str, image: str, connection: sqlite3.Connection) -> str:
+    return (
+        f'CREATE TRIGGER {table}_ships_each_{operation} AFTER {operation.upper()} ON {table}\n'
+        f'    BEGIN\n'
+        f'        INSERT INTO warehouse_outbox ({OUTBOX_COLUMNS})\n'
+        f'        VALUES ({outbox_values(table, image, operation, connection)});\n'
+        f'    END'
+    )
+
+
+def ship_each_table(connection: sqlite3.Connection) -> None:
+    """Give each shipped table the triggers that write its changes to the outbox, and copy in each newly shipped table's rows.
+
+    A trigger whose text differs from the one wanted, as after a column is added,
+    is made again. A table that had no triggers ships its rows as they stand, once.
+    """
+    triggers = dict(connection.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").fetchall())
+    for table in shipped_tables(connection):
+        names = [f'{table}_ships_each_{operation}' for operation, _ in OPERATIONS]
+        newly_shipped = not any(name in triggers for name in names)
+        for name, (operation, image) in zip(names, OPERATIONS, strict=True):
+            wanted = outbox_trigger(table, operation, image, connection)
+            if triggers.get(name) != wanted:
+                connection.execute(f'DROP TRIGGER IF EXISTS {name}')
+                connection.execute(wanted)
+        if newly_shipped:
+            connection.execute(
+                f'INSERT INTO warehouse_outbox ({OUTBOX_COLUMNS}) SELECT {outbox_values(table, "", "snapshot", connection)} FROM {table}'
+            )
+
+
+@dataclass(frozen=True)
+class OutboxRow:
+    """One change waiting in the outbox, as the relay ships it."""
+
+    seq: int
+    event_id: str
+    table_name: str
+    key: list
+    operation: str
+    row: dict
+    actor: str | None
+    changed_at: str
 
 
 def stamp(at: dt.datetime) -> str:
@@ -379,6 +492,8 @@ class Store:
             ran = connection.execute('PRAGMA user_version').fetchone()[0]
             for number, migration in enumerate(MIGRATIONS[ran:], start=ran + 1):
                 connection.executescript(f'BEGIN; {migration} PRAGMA user_version = {number}; COMMIT;')
+        with self.write() as connection:
+            ship_each_table(connection)
 
     @contextlib.contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -404,6 +519,38 @@ class Store:
     def ping(self) -> None:
         with self.connect() as connection:
             connection.execute('SELECT 1').fetchone()
+
+    def unshipped(self, most_rows: int, most_bytes: int) -> list[OutboxRow]:
+        """The oldest changes waiting in the outbox, up to `most_rows` and `most_bytes` of rows, and always the first."""
+        with self.connect() as connection:
+            rows = connection.execute(
+                f'SELECT seq, {OUTBOX_COLUMNS} FROM warehouse_outbox ORDER BY seq LIMIT ?',
+                (most_rows,),
+            ).fetchall()
+        batch: list[OutboxRow] = []
+        size = 0
+        for row in rows:
+            size += len(row['row'])
+            if batch and size > most_bytes:
+                break
+            batch.append(
+                OutboxRow(
+                    seq=row['seq'],
+                    event_id=row['event_id'],
+                    table_name=row['table_name'],
+                    key=json.loads(row['record_key']),
+                    operation=row['operation'],
+                    row=json.loads(row['row']),
+                    actor=row['actor'],
+                    changed_at=row['changed_at'],
+                )
+            )
+        return batch
+
+    def forget_shipped(self, through: int) -> None:
+        """Remove each change up to `through`, once the collector holds them."""
+        with self.write() as connection:
+            connection.execute('DELETE FROM warehouse_outbox WHERE seq <= ?', (through,))
 
     def document(self, name: str) -> Document | None:
         with self.connect() as connection:
