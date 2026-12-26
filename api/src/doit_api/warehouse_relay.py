@@ -141,7 +141,7 @@ def otlp_sender(version: str, endpoint: str | None = None, timeout: float | None
         built = InMemoryLogRecordExporter()
         provider = LoggerProvider(resource=resource)
         provider.add_log_record_processor(SimpleLogRecordProcessor(built))
-        logger = provider.get_logger(SCOPE, version)
+        logger = provider.get_logger(SCOPE, version=version)
         observed = time.time_ns()
         for change in changes:
             logger.emit(
