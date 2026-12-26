@@ -249,8 +249,10 @@ Every external effect the service has goes through one wrapper:
   of the store's `warehouse_outbox` as a `doit.resource_changed` OTLP log record. Each change to a
   shipped table writes its outbox row in the transaction that made it, through triggers that
   `store.ship_each_table` reconciles at every open. So a new table ships unless `NOT_SHIPPED` names
-  it with its reason. The relay runs only where an OTLP endpoint is set. Elsewhere the outbox keeps
-  every change, and the service logs `warehouse_relay_off` at start.
+  it with its reason. The relay runs only where `DOIT_API_WAREHOUSE_LOGS_URL` names the collector.
+  OpenTelemetry's own endpoint variables never start it. A desk session inherits those, so a
+  scratch store would ship its fixtures. Elsewhere the outbox keeps every change, and the service
+  logs `warehouse_relay_off` at start.
   `schemas/store-change-record.schema.json` is the source of the record's shape. When a migration
   changes a shipped table's columns, the same commit changes that file.
   `test_store_change_schema.py` fails where the two differ.

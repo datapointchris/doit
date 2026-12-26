@@ -4,9 +4,17 @@ The relay reads the outbox in `seq` order, hands a batch to the collector as one
 OTLP export, and removes the batch from the outbox only once the collector has
 taken it. So a change may ship twice, and its second copy carries the same
 CloudEvents id, which the warehouse collapses on. When the collector refuses a
-batch for its content, the relay logs the batch and passes over it, because the
-collector would refuse it again. Any other failure leaves the batch for the next
-pass, after a wait that doubles up to `RETRY_CEILING_SECONDS`.
+batch for its content, the relay halves it and sends each half, until the
+refused change is alone. That change is logged and passed over, because the
+collector would refuse it again, and no other change is lost with it. Until the
+collector has taken a batch, the relay passes over nothing. A refusal of every
+change then means a wrong address rather than a bad change. Any other failure
+leaves the batch for the next pass, after a wait that doubles up to
+`RETRY_CEILING_SECONDS`.
+
+After each batch, the relay waits as long as the batch's bytes take at
+`PACE_BYTES_PER_SECOND`. So a snapshot of the whole store drains into the
+collector rather than filling its queue.
 
 Each record's attributes take OpenTelemetry's `cloudevents.*` names. Its subject
 is `doit/<table>/<key>`, each key column escaped as a path segment, so every
@@ -14,7 +22,8 @@ change to one row is found under one name. `fleet.actor` is the login that made
 the write, where the row names one, under the attribute the fleet library's
 identifiers schema gives it. Its body is the outbox row as JSON.
 
-One process runs the relay, because one pod serves the store.
+Run one relay per store. Two would ship each batch twice and race on
+`forget_shipped`.
 """
 
 from __future__ import annotations
@@ -23,7 +32,6 @@ import datetime as dt
 import enum
 import json
 import logging
-import os
 import socket
 import threading
 import time
@@ -60,10 +68,7 @@ BATCH_ROWS = 250
 BATCH_BYTES = 4 << 20
 POLL_SECONDS = 5.0
 RETRY_CEILING_SECONDS = 60.0
-
-# OpenTelemetry's own settings for where logs go. The exporter reads either, and
-# OTEL_EXPORTER_OTLP_HEADERS beside them.
-ENDPOINT_VARIABLES = ('OTEL_EXPORTER_OTLP_LOGS_ENDPOINT', 'OTEL_EXPORTER_OTLP_ENDPOINT')
+PACE_BYTES_PER_SECOND = 1 << 20
 
 IDENTIFIERS_COPY = Path(__file__).parent / 'fleet_library_copies' / 'identifiers-shared-across-stores-schema.json'
 ACTOR_ATTRIBUTE = json.loads(IDENTIFIERS_COPY.read_text())['properties']['actor']['x-otel-attribute']
@@ -76,11 +81,6 @@ class Answer(enum.Enum):
 
 
 Send = Callable[[list[OutboxRow]], Answer]
-
-
-def configured() -> bool:
-    """Whether OpenTelemetry's environment names a collector to ship to."""
-    return any(os.environ.get(name) for name in ENDPOINT_VARIABLES)
 
 
 def subject_of(change: OutboxRow) -> str:
@@ -121,15 +121,13 @@ def nanoseconds_of(stamp: str) -> int:
     return int(dt.datetime.fromisoformat(stamp).timestamp() * 1_000_000_000)
 
 
-def otlp_sender(version: str, endpoint: str | None = None, timeout: float | None = None) -> Send:
-    """A sender that hands the collector each batch as one export, and reads whether it took the batch.
+def otlp_sender(version: str, endpoint: str, timeout: float | None = None) -> Send:
+    """A sender that hands the collector at `endpoint`, the full logs URL, each batch as one export.
 
     The exporter keeps the HTTP status to itself, so a response hook on its
     session records the last one. A 400 or a 413 refuses what the batch holds,
     and any other failure is about the collector or the way to it. The exporter
-    retries a 429, 502, 503 or 504 and a lost connection itself, within its
-    timeout. `endpoint` is the full logs URL, and None reads OpenTelemetry's
-    environment.
+    retries what it judges transient, within its timeout, before it answers.
     """
     status: list[int | None] = [None]
     session = requests.Session()
@@ -168,6 +166,7 @@ class WarehouseRelay:
         self.store = store
         self.send = send
         self.failures = 0
+        self.has_taken = False
         self.stopping = threading.Event()
         self.thread = threading.Thread(target=self.run, name='warehouse-relay', daemon=True)
 
@@ -193,18 +192,40 @@ class WarehouseRelay:
         if not batch:
             self.failures = 0
             return POLL_SECONDS
-        answer = self.send(batch)
         span = {'first_seq': batch[0].seq, 'last_seq': batch[-1].seq, 'changes': len(batch)}
-        if answer is Answer.FAILED:
+        refused = self.deliver(batch)
+        if refused is None:
             log.warning('warehouse_batch_failed', extra=span)
             return self.backoff()
-        if answer is Answer.REFUSED:
-            log.error('warehouse_batch_refused', extra=span)
-        else:
-            log.debug('warehouse_batch_shipped', extra=span)
+        if refused and not self.has_taken:
+            log.error('warehouse_batch_refused_before_any_taken', extra={**span, 'refused': len(refused)})
+            return self.backoff()
+        for change in refused:
+            log.error(
+                'warehouse_change_refused',
+                extra={'seq': change.seq, 'event_id': change.event_id, 'subject': subject_of(change), 'operation': change.operation},
+            )
+        log.debug('warehouse_batch_shipped', extra=span)
         self.store.forget_shipped(batch[-1].seq)
         self.failures = 0
-        return 0.0
+        return sum(len(body_of(change)) for change in batch) / PACE_BYTES_PER_SECOND
+
+    def deliver(self, changes: list[OutboxRow]) -> list[OutboxRow] | None:
+        """Send `changes`, and answer those the collector refused for their content, or None where it failed."""
+        answer = self.send(changes)
+        if answer is Answer.TAKEN:
+            self.has_taken = True
+            return []
+        if answer is Answer.FAILED:
+            return None
+        if len(changes) == 1:
+            return changes
+        half = len(changes) // 2
+        first = self.deliver(changes[:half])
+        if first is None:
+            return None
+        second = self.deliver(changes[half:])
+        return None if second is None else first + second
 
     def backoff(self) -> float:
         self.failures += 1

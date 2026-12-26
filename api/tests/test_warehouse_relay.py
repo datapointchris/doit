@@ -80,7 +80,7 @@ def test_a_logged_entry_ships_under_its_cloudevents_attributes_and_stays_until_t
     assert relay.ship_one_batch() == POLL_SECONDS
     assert len(store.unshipped(250, 1 << 20)) == held
 
-    assert relay.ship_one_batch() == 0.0
+    assert 0 < relay.ship_one_batch() < 1
     assert relay.ship_one_batch() == POLL_SECONDS
     assert store.unshipped(250, 1 << 20) == []
     logged = [record for record in collector.records if record['body']['key'] == [entry['id']]]
@@ -101,13 +101,23 @@ def test_a_logged_entry_ships_under_its_cloudevents_attributes_and_stays_until_t
     assert {record['body']['table_name'] for record in collector.records} >= {'documents', 'pursuits'}
 
 
-def test_a_batch_the_collector_refuses_for_its_content_is_passed_over(store, collector):
+def test_a_refused_change_holds_back_no_other_and_nothing_is_passed_over_before_the_collector_takes_one(store, collector):
+    held = store.unshipped(250, 1 << 20)
+    if held:
+        store.forget_shipped(held[-1].seq)
     with store.write() as connection:
+        Store.add_completion(connection, 'stretch', '2026-12-25', 'chris', '2026-12-25T12:00:00.000Z')
         Store.add_completion(connection, 'stretch', '2026-12-26', 'chris', '2026-12-26T12:00:00.000Z')
-    collector.statuses = [400]
+    relay = relay_to(store, collector)
 
-    assert relay_to(store, collector).ship_one_batch() == 0.0
-    assert (store.unshipped(250, 1 << 20), collector.records) == ([], [])
+    collector.statuses = [400, 400, 400]
+    assert relay.ship_one_batch() == POLL_SECONDS
+    assert (len(store.unshipped(250, 1 << 20)), collector.records) == (2, [])
+
+    collector.statuses = [400, 400]
+    assert 0 < relay.ship_one_batch() < 1
+    assert store.unshipped(250, 1 << 20) == []
+    assert [record['body']['key'] for record in collector.records] == [['stretch', '2026-12-26']]
 
 
 def test_a_store_from_before_the_outbox_ships_each_row_it_held_once_with_its_day_and_minutes(tmp_path: Path):

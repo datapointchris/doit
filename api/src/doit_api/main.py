@@ -52,10 +52,10 @@ def factory():
     )
     views = Views(store, readers, draw_lifetime=settings.draw_lifetime)
     relay = None
-    if warehouse_relay.configured():
-        relay = warehouse_relay.WarehouseRelay(store, warehouse_relay.otlp_sender(version('doit')))
+    if settings.warehouse_logs_url:
+        relay = warehouse_relay.WarehouseRelay(store, warehouse_relay.otlp_sender(version('doit'), settings.warehouse_logs_url))
     else:
-        log.warning('warehouse_relay_off', extra={'reason': 'no OTLP endpoint is set, so the outbox keeps every change'})
+        log.warning('warehouse_relay_off', extra={'reason': 'DOIT_API_WAREHOUSE_LOGS_URL is unset, so the outbox keeps every change'})
     return create_app(
         settings=settings,
         store=store,
