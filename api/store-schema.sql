@@ -105,7 +105,7 @@ CREATE TABLE journal_events (
     record TEXT NOT NULL CHECK (json_valid(record)),
     recorded_by TEXT NOT NULL,
     stored_at TEXT NOT NULL
-);
+, occurred_on TEXT, minutes REAL);
 CREATE TABLE nudge (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     interval_minutes INTEGER CHECK (interval_minutes IS NULL OR interval_minutes > 0),
@@ -359,17 +359,17 @@ CREATE INDEX journal_events_by_time ON journal_events (occurred_at);
 CREATE TRIGGER journal_events_ships_each_delete AFTER DELETE ON journal_events
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'journal_events', json_array(OLD.id), 'delete', json_object('id', OLD.id, 'pursuit', OLD.pursuit, 'event', OLD.event, 'occurred_at', OLD.occurred_at, 'machine', OLD.machine, 'actor', OLD.actor, 'record', OLD.record, 'recorded_by', OLD.recorded_by, 'stored_at', OLD.stored_at), OLD.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'journal_events', json_array(OLD.id), 'delete', json_object('id', OLD.id, 'pursuit', OLD.pursuit, 'event', OLD.event, 'occurred_at', OLD.occurred_at, 'machine', OLD.machine, 'actor', OLD.actor, 'record', OLD.record, 'recorded_by', OLD.recorded_by, 'stored_at', OLD.stored_at, 'occurred_on', OLD.occurred_on, 'minutes', OLD.minutes), OLD.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER journal_events_ships_each_insert AFTER INSERT ON journal_events
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'journal_events', json_array(NEW.id), 'insert', json_object('id', NEW.id, 'pursuit', NEW.pursuit, 'event', NEW.event, 'occurred_at', NEW.occurred_at, 'machine', NEW.machine, 'actor', NEW.actor, 'record', NEW.record, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'journal_events', json_array(NEW.id), 'insert', json_object('id', NEW.id, 'pursuit', NEW.pursuit, 'event', NEW.event, 'occurred_at', NEW.occurred_at, 'machine', NEW.machine, 'actor', NEW.actor, 'record', NEW.record, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at, 'occurred_on', NEW.occurred_on, 'minutes', NEW.minutes), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER journal_events_ships_each_update AFTER UPDATE ON journal_events
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'journal_events', json_array(NEW.id), 'update', json_object('id', NEW.id, 'pursuit', NEW.pursuit, 'event', NEW.event, 'occurred_at', NEW.occurred_at, 'machine', NEW.machine, 'actor', NEW.actor, 'record', NEW.record, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'journal_events', json_array(NEW.id), 'update', json_object('id', NEW.id, 'pursuit', NEW.pursuit, 'event', NEW.event, 'occurred_at', NEW.occurred_at, 'machine', NEW.machine, 'actor', NEW.actor, 'record', NEW.record, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at, 'occurred_on', NEW.occurred_on, 'minutes', NEW.minutes), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER offer_counts_by_day_ships_each_delete AFTER DELETE ON offer_counts_by_day
     BEGIN
@@ -474,17 +474,17 @@ CREATE TRIGGER review_completions_keeps_what_an_update_replaced AFTER UPDATE ON 
 CREATE TRIGGER review_completions_ships_each_delete AFTER DELETE ON review_completions
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'review_completions', json_array(OLD.id), 'delete', json_object('id', OLD.id, 'entry', OLD.entry, 'done_on', OLD.done_on, 'recorded_by', OLD.recorded_by, 'stored_at', OLD.stored_at), OLD.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'review_completions', json_array(OLD.entry, OLD.done_on), 'delete', json_object('id', OLD.id, 'entry', OLD.entry, 'done_on', OLD.done_on, 'recorded_by', OLD.recorded_by, 'stored_at', OLD.stored_at), OLD.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER review_completions_ships_each_insert AFTER INSERT ON review_completions
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'review_completions', json_array(NEW.id), 'insert', json_object('id', NEW.id, 'entry', NEW.entry, 'done_on', NEW.done_on, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'review_completions', json_array(NEW.entry, NEW.done_on), 'insert', json_object('id', NEW.id, 'entry', NEW.entry, 'done_on', NEW.done_on, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER review_completions_ships_each_update AFTER UPDATE ON review_completions
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'review_completions', json_array(NEW.id), 'update', json_object('id', NEW.id, 'entry', NEW.entry, 'done_on', NEW.done_on, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'review_completions', json_array(NEW.entry, NEW.done_on), 'update', json_object('id', NEW.id, 'entry', NEW.entry, 'done_on', NEW.done_on, 'recorded_by', NEW.recorded_by, 'stored_at', NEW.stored_at), NEW.recorded_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE INDEX review_entries_history_by_key ON review_entries_history (id, valid_from);
 CREATE TRIGGER review_entries_keeps_what_a_delete_removed AFTER DELETE ON review_entries

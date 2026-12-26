@@ -179,8 +179,9 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
   round-trips it through the editor. Never in the repo: it is personal, and the repo is public.
 - **Records** — the journal, review completions, offered counts, forecast readings and the nudge's
   last showing, in the service's store. A Go verb reaches them only through `cli/internal/service`.
-  Every change to them but the nudge's last showing ships to the warehouse as it commits. A program outside doit reads them
-  there, from `silver.doit_journal_events`, `silver.doit_review_completions`,
+  Each change to them ships to the warehouse as it commits, except in the tables
+  `store.NOT_SHIPPED` names. A program outside doit reads them there, from
+  `silver.doit_journal_events`, `silver.doit_review_completions`,
   `silver.doit_forecast_readings` and `gold.doit_journal_entries`.
 - **A machine's own** — `$XDG_CONFIG_HOME/doit/config.toml` names the service, its issuer and the
   machine's client. `$XDG_CACHE_HOME/doit/` holds what the shell reads with no request,
@@ -250,6 +251,9 @@ Every external effect the service has goes through one wrapper:
   `store.ship_each_table` reconciles at every open. So a new table ships unless `NOT_SHIPPED` names
   it with its reason. The relay runs only where an OTLP endpoint is set. Elsewhere the outbox keeps
   every change, and the service logs `warehouse_relay_off` at start.
+  `schemas/store-change-record.schema.json` is the source of the record's shape. When a migration
+  changes a shipped table's columns, the same commit changes that file.
+  `test_store_change_schema.py` fails where the two differ.
 - **A failed read** raises `ReadFailed`, and `readers.declared_reads` logs it at error as
   `source_failed` with the source's name. An alert is filed on that line, so keep its name and its
   `source` field. **A failed write** raises `WriteFailed`, and `computed_views.refusal_of` maps it

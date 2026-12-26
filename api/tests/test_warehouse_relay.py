@@ -110,21 +110,23 @@ def test_a_batch_the_collector_refuses_for_its_content_is_passed_over(store, col
     assert (store.unshipped(250, 1 << 20), collector.records) == ([], [])
 
 
-def test_a_store_from_before_the_outbox_ships_each_row_it_held_once(tmp_path: Path):
+def test_a_store_from_before_the_outbox_ships_each_row_it_held_once_with_its_day_and_minutes(tmp_path: Path):
     path = tmp_path / 'doit.db'
     connection = sqlite3.connect(path, isolation_level=None)
     before = MIGRATIONS[: MIGRATIONS.index(WAREHOUSE_OUTBOX_SCHEMA)]
     for number, migration in enumerate(before, start=1):
         connection.executescript(f'BEGIN; {migration} PRAGMA user_version = {number}; COMMIT;')
-    at = '2026-12-01T12:00:00.000Z'
+    at = '2026-12-01T17:00:00.000Z'
+    record = json.dumps({'occurred_at': '2026-12-01T12:00:00-05:00', 'duration_minutes': 45})
     connection.execute(
-        'INSERT INTO journal_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', ('e1', 'walk', 'done', at, 'desk', None, '{}', 'chris', at)
+        'INSERT INTO journal_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', ('e1', 'walk', 'done', at, 'desk', None, record, 'chris', at)
     )
     connection.close()
 
     Store(path)
     reopened = Store(path)
 
-    assert [(row.table_name, row.operation, row.key) for row in reopened.unshipped(250, 1 << 20)] == [
-        ('journal_events', 'snapshot', ['e1'])
+    shipped = reopened.unshipped(250, 1 << 20)
+    assert [(row.table_name, row.operation, row.key, row.row['occurred_on'], row.row['minutes']) for row in shipped] == [
+        ('journal_events', 'snapshot', ['e1'], '2026-12-01', 45.0)
     ]

@@ -14,7 +14,8 @@ as of any instant, and two reads diff.
 **Records, appended.** The journal, forecast readings and the desk nudge's answers
 are events. Each is keyed on what identifies it: a journal entry's UUIDv7, a
 reading's machine and moment, and an answer's nudge and answer. So a write sent
-again adds nothing.
+again adds nothing. A journal entry keeps its day and its minutes beside it, as
+`doit.journal` reads them, so a reader outside doit takes doit's answer.
 
 **Review completions and desk nudge answers, appended and versioned.** Each is
 an event a person can get wrong, so one can be taken back. A nudge's timing
@@ -34,8 +35,10 @@ read the second.
 whole. Triggers write it, and `ship_each_table` keeps the triggers in step with
 the tables each time the store opens, so a table or column added later ships
 with nothing written for it. `NOT_SHIPPED` names each table left out and why.
-A table's rows as they stood when it first shipped are copied in as a
-`snapshot`. Every write holds the one writer lock, so `seq` is the order the
+When a table first ships, its rows as they stand are copied in as `snapshot`
+rows. Each migration drops the triggers first, so every table ships a snapshot
+again once it ends. A row ships under a key that never names another row later.
+Every write holds the one writer lock, so `seq` is the order the
 changes committed in, and the relay in `warehouse_relay` ships past it.
 
 A timestamp the service writes is ISO 8601 UTC text with its `Z`, to the
@@ -58,6 +61,8 @@ from collections.abc import Iterable
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+from doit import journal
 
 BUSY_TIMEOUT_MS = 10_000
 
@@ -339,9 +344,9 @@ ALTER TABLE pursuits_history DROP COLUMN weight;
 """
 
 # Each change to a shipped table, waiting for the relay to ship it. `event_id` is
-# random, so a resend carries the same id and a store restored from a backup
-# mints no id it shipped before. `row` is every stored column, as it stands after
-# an insert or an update and as it stood before a delete.
+# fixed in the row, so a resend carries the same id. It is random, so a store
+# restored from a backup mints no id it shipped before. `row` is every stored
+# column, as it stands after an insert or an update and as it stood before a delete.
 WAREHOUSE_OUTBOX_SCHEMA = """
 CREATE TABLE warehouse_outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -355,6 +360,30 @@ CREATE TABLE warehouse_outbox (
 );
 """
 
+
+def journal_answers(record: dict, now: dt.datetime) -> tuple[str | None, float | None]:
+    """An entry's day in the zone of `now` and its minutes, each as `doit.journal` reads them."""
+    day = journal.local_day(record, now)
+    return (day.isoformat() if day else None, journal.recorded_minutes(record))
+
+
+def add_journal_answers(connection: sqlite3.Connection) -> None:
+    """Keep each journal entry's day and minutes beside it, filling the entries already held.
+
+    A reader outside doit, such as the warehouse, then takes doit's answer rather
+    than reading the record again by rules of its own. The day is in the
+    service's zone, as every view of doit's reads it.
+    """
+    connection.execute('ALTER TABLE journal_events ADD COLUMN occurred_on TEXT')
+    connection.execute('ALTER TABLE journal_events ADD COLUMN minutes REAL')
+    now = dt.datetime.now().astimezone()
+    rows = connection.execute('SELECT id, record FROM journal_events').fetchall()
+    connection.executemany(
+        'UPDATE journal_events SET occurred_on = ?, minutes = ? WHERE id = ?',
+        [(*journal_answers(json.loads(row[1]), now), row[0]) for row in rows],
+    )
+
+
 # Applied in order, each once. `PRAGMA user_version` holds how many have run. A
 # change to the schema is appended here, never made to an entry a database has run.
 MIGRATIONS = (
@@ -367,6 +396,7 @@ MIGRATIONS = (
     PILES_SCHEMA,
     WEIGHT_DROPPED_SCHEMA,
     WAREHOUSE_OUTBOX_SCHEMA,
+    add_journal_answers,
 )
 
 # Each table whose changes stay out of the warehouse, and why. Every other table
@@ -396,11 +426,36 @@ def shipped_tables(connection: sqlite3.Connection) -> list[str]:
     ]
 
 
+def record_key_columns(table: str, connection: sqlite3.Connection) -> list[str]:
+    """The columns that key each shipped row of `table`, chosen so a key never names another row later.
+
+    They are the primary key, unless the key is a rowid that SQLite gives again once
+    the newest row is deleted, as a review completion's id is after a take-back.
+    Such a table ships under its first unique constraint, where it has one.
+    """
+    info = connection.execute(f'PRAGMA table_xinfo({table})').fetchall()
+    primary = [column[1] for column in sorted(info, key=lambda column: column[5]) if column[5] > 0]
+    declared = connection.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()[0]
+    reused = not primary or (len(primary) == 1 and is_rowid_alias(info, primary[0]) and 'AUTOINCREMENT' not in declared.upper())
+    unique = [
+        [column[2] for column in connection.execute(f'PRAGMA index_info({index[1]})')]
+        for index in connection.execute(f'PRAGMA index_list({table})')
+        if index[2] and index[3] == 'u'
+    ]
+    if reused and unique:
+        return unique[0]
+    return primary or ['rowid']
+
+
+def is_rowid_alias(info: list, column: str) -> bool:
+    return next(row[2] for row in info if row[1] == column).upper() == 'INTEGER'
+
+
 def outbox_values(table: str, image: str, operation: str, connection: sqlite3.Connection) -> str:
     """The outbox row's values for one row of `table`, read through `image`: NEW, OLD or the bare table."""
     info = connection.execute(f'PRAGMA table_xinfo({table})').fetchall()
     stored = [column[1] for column in info if column[6] == 0]
-    key = [column[1] for column in sorted(info, key=lambda column: column[5]) if column[5] > 0] or ['rowid']
+    key = record_key_columns(table, connection)
     prefix = f'{image}.' if image else ''
     actor = next((f'{prefix}{column}' for column in ACTOR_COLUMNS if column in stored), 'NULL')
     record_key = ', '.join(f'{prefix}{column}' for column in key)
@@ -421,11 +476,24 @@ def outbox_trigger(table: str, operation: str, image: str, connection: sqlite3.C
     )
 
 
+def stop_shipping(connection: sqlite3.Connection) -> None:
+    """Drop every table's outbox triggers, so a migration may drop or rename a column they name.
+
+    `ship_each_table` then finds each table without triggers once the migrations
+    end, and ships its rows as they stand. A row that a migration deleted ships
+    no delete.
+    """
+    names = connection.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name GLOB '*_ships_each_*'").fetchall()
+    for (name,) in names:
+        connection.execute(f'DROP TRIGGER {name}')
+
+
 def ship_each_table(connection: sqlite3.Connection) -> None:
     """Give each shipped table the triggers that write its changes to the outbox, and copy in each newly shipped table's rows.
 
     A trigger whose text differs from the one wanted, as after a column is added,
     is made again. A table that had no triggers ships its rows as they stand, once.
+    That is a table shipped for the first time, or any table after a migration ran.
     """
     triggers = dict(connection.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").fetchall())
     for table in shipped_tables(connection):
@@ -490,8 +558,20 @@ class Store:
         with self.connect() as connection:
             connection.execute('PRAGMA journal_mode = WAL')
             ran = connection.execute('PRAGMA user_version').fetchone()[0]
+            if MIGRATIONS[ran:]:
+                stop_shipping(connection)
             for number, migration in enumerate(MIGRATIONS[ran:], start=ran + 1):
-                connection.executescript(f'BEGIN; {migration} PRAGMA user_version = {number}; COMMIT;')
+                if isinstance(migration, str):
+                    connection.executescript(f'BEGIN; {migration} PRAGMA user_version = {number}; COMMIT;')
+                    continue
+                connection.execute('BEGIN')
+                try:
+                    migration(connection)
+                    connection.execute(f'PRAGMA user_version = {number}')
+                except BaseException:
+                    connection.execute('ROLLBACK')
+                    raise
+                connection.execute('COMMIT')
         with self.write() as connection:
             ship_each_table(connection)
 
@@ -661,26 +741,29 @@ class Store:
         return [json.loads(row['record']) for row in rows]
 
     @staticmethod
-    def append_records(connection: sqlite3.Connection, records: list[dict], recorded_by: str, at: str) -> int:
+    def append_records(connection: sqlite3.Connection, records: list[dict], recorded_by: str, now: dt.datetime) -> int:
         """Store each record not already held by its id, and say how many were new."""
         added = 0
         for record in records:
+            when = journal.occurred(record)
             cursor = connection.execute(
                 """
-                INSERT INTO journal_events (id, pursuit, event, occurred_at, machine, actor, record, recorded_by, stored_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO journal_events
+                    (id, pursuit, event, occurred_at, occurred_on, minutes, machine, actor, record, recorded_by, stored_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (id) DO NOTHING
                 """,
                 (
                     record['id'],
                     str(record.get('pursuit') or ''),
                     record['event'],
-                    utc_of(str(record.get('occurred_at') or record.get('logged_at') or '')),
+                    stamp(when) if when else '',
+                    *journal_answers(record, now),
                     str(record.get('machine') or ''),
                     record.get('actor'),
                     json.dumps(record, separators=(',', ':'), default=str),
                     recorded_by,
-                    at,
+                    stamp(now),
                 ),
             )
             added += cursor.rowcount
@@ -690,7 +773,7 @@ class Store:
         if not records:
             return 0
         with self.write() as connection:
-            return self.append_records(connection, records, recorded_by, stamp(now))
+            return self.append_records(connection, records, recorded_by, now)
 
     def review_stamps(self) -> dict[str, str]:
         """Each entry's newest completion day, the map a review reads as `last`."""
