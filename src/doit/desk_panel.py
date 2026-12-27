@@ -368,7 +368,9 @@ def condensed_habits(day: today.Day, result: sources.Result | None) -> dict:
 def checked_version(version: int) -> int:
     """`version`, where the view comes in it."""
     if version not in VERSIONS:
-        raise ValueError(f'the desk panel view comes in versions {", ".join(map(str, VERSIONS))}, and {version} is none of them')
+        raise ValueError(
+            f'schema_version {version} is not a version of the desk panel view. It comes in versions {" and ".join(map(str, VERSIONS))}.'
+        )
     return version
 
 
