@@ -49,7 +49,7 @@ func goalNow(goal service.Goal) (string, string) {
 	case goal.EndedAt != nil:
 		return "ended " + instantDay(*goal.EndedAt), codeDim
 	case goal.Current == nil:
-		return "starts " + goal.Settings.StartsOn, codeDim
+		return "starts " + goal.Shown.StartsOn, codeDim
 	case goal.Current.DoneText == nil:
 		return goal.Current.SpanText + " · unread: " + deref(goal.Current.Error), gotermstyle.CodeYellow
 	}
@@ -61,7 +61,7 @@ func goalNow(goal service.Goal) (string, string) {
 func GoalReadings(w io.Writer, shown service.GoalReadings, widths Widths, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: widths}
 	goal := shown.Goal
-	pr.wrap(line{}.add(goal.Name, gotermstyle.CodeCyan).add(" · "+goal.Settings.Statement, ""))
+	pr.wrap(line{}.add(goal.Name, gotermstyle.CodeCyan).add(" · "+goal.Shown.Statement, ""))
 	pr.wrap(line{}.add(goalMeasureLine(goal), codeDim))
 	pr.blank()
 	perYear := "a year"
@@ -69,7 +69,7 @@ func GoalReadings(w io.Writer, shown service.GoalReadings, widths Widths, p gote
 		perYear = goal.Unit + " a year"
 	}
 	finish := "target met"
-	if target := goal.Settings.Target; target != nil {
+	if target := goal.Shown.Target; target != nil {
 		finish = fmt.Sprintf("%s %s by", formatAmount(*target), goal.Unit)
 	}
 	table := printedtable.Table{Width: widths.Layout, Columns: []printedtable.Column{
@@ -108,10 +108,10 @@ func GoalReadings(w io.Writer, shown service.GoalReadings, widths Widths, p gote
 // and its period from its first day.
 func goalMeasureLine(goal service.Goal) string {
 	parts := []string{"measure " + goal.MeasureWords}
-	if goal.Settings.Pursuit != nil && goal.Settings.Measure != "pursuit" {
-		parts = append(parts, "paces "+*goal.Settings.Pursuit)
+	if goal.Shown.Pursuit != nil && goal.Shown.Measure != "pursuit" {
+		parts = append(parts, "paces "+*goal.Shown.Pursuit)
 	}
-	return strings.Join(append(parts, goal.Settings.Period+" from "+goal.Settings.StartsOn), " · ")
+	return strings.Join(append(parts, goal.Shown.Period+" from "+goal.Shown.StartsOn), " · ")
 }
 
 // goalStanding prints where a goal stands now, and its period that waits.
@@ -206,7 +206,7 @@ func GoalHistory(w io.Writer, history service.GoalHistory, widths Widths, p gote
 // GoalWritten prints a goal a set or an end wrote, said as what happened.
 func GoalWritten(w io.Writer, said string, goal service.Goal, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: Widths{}}
-	pr.whole(line{}.add(said+" ", "").add(goal.Name, gotermstyle.CodeCyan).add(": "+goal.AsksText+" from "+goal.Settings.StartsOn, ""))
+	pr.whole(line{}.add(said+" ", "").add(goal.Name, gotermstyle.CodeCyan).add(": "+goal.AsksText+" from "+goal.Shown.StartsOn, ""))
 	goalStanding(pr, goal)
 	return pr.written
 }

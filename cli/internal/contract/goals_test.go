@@ -90,7 +90,7 @@ func TestGoalVerbsSetShowAndReviewAPeriodThroughTheService(t *testing.T) {
 	run(0, "goals", "set", "read-weekly", "--amount", "360")
 	var shown serviceclient.GoalReadings
 	read("urn:doit:goal-readings:v1", &shown, "goals", "show", "read-weekly")
-	if settings := shown.Goal.Settings; settings.Amount != 360 || settings.Statement != "Read eight hours a week" {
+	if settings := shown.Goal.Shown; settings.Amount != 360 || settings.Statement != "Read eight hours a week" {
 		t.Errorf("a set of --amount 360 left %+v", settings)
 	}
 

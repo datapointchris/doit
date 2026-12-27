@@ -9,8 +9,9 @@ import (
 	"strconv"
 )
 
-// GoalSettings are a goal's settings, as schemas/goal-records.schema.json
-// describes each. A setting the goal leaves out is nil.
+// GoalSettings are a goal's settings typed for a screen, as
+// schemas/goal-records.schema.json describes each. A setting the goal leaves
+// out is nil, and one this doit does not know is not here.
 type GoalSettings struct {
 	Statement      string   `json:"statement"`
 	Measure        string   `json:"measure"`
@@ -30,8 +31,12 @@ type GoalSettings struct {
 // Goal is one goal as GET /goals answers it: its settings, the period it
 // stands in now, and its period that waits for review. A write names Version.
 type Goal struct {
-	Name         string       `json:"name"`
-	Settings     GoalSettings `json:"settings"`
+	Name string `json:"name"`
+	// Settings are the goal's settings, each value as the service sent it,
+	// so a set sends back whole a setting this doit does not know.
+	Settings map[string]json.RawMessage `json:"settings"`
+	// Shown is Settings typed, which a screen reads.
+	Shown        GoalSettings `json:"-"`
 	Unit         string       `json:"unit"`
 	MeasureWords string       `json:"measure_words"`
 	// AsksText is what each period asks, as a person says it, such as "8h a week".
@@ -50,6 +55,22 @@ type Goal struct {
 	Waiting *GoalPeriod `json:"waiting"`
 }
 
+// UnmarshalJSON decodes the goal, and its settings both as sent and typed.
+func (goal *Goal) UnmarshalJSON(data []byte) error {
+	type plain Goal
+	if err := json.Unmarshal(data, (*plain)(goal)); err != nil {
+		return err
+	}
+	var typed struct {
+		Settings GoalSettings `json:"settings"`
+	}
+	if err := json.Unmarshal(data, &typed); err != nil {
+		return err
+	}
+	goal.Shown = typed.Settings
+	return nil
+}
+
 // GoalPosition is where a goal stands in the period that holds today. Each
 // number is nil where the measure failed to read, and Error says why.
 type GoalPosition struct {
@@ -66,7 +87,8 @@ type GoalPosition struct {
 }
 
 // GoalPeriod is one closed period of a goal. Done is read live until the
-// review freezes it, and is nil where that read failed.
+// review freezes it, and is nil where that read failed. An end freezes it nil
+// where the measure cannot be read, and Note says why.
 type GoalPeriod struct {
 	Goal                   string   `json:"goal"`
 	StartsOn               string   `json:"starts_on"`
@@ -93,7 +115,7 @@ type GoalPeriod struct {
 // Goals is GET /goals.
 type Goals struct {
 	Goals []Goal `json:"goals"`
-	// Waiting is how many closed periods of running goals wait for review.
+	// Waiting is how many goals have a closed period that waits for review.
 	Waiting int `json:"waiting"`
 }
 

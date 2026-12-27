@@ -131,17 +131,11 @@ func newGoalsSetCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			held, found, err := client.HeldGoal(cmd.Context(), args[0])
+			held, _, err := client.HeldGoal(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
-			settings := map[string]json.RawMessage{}
-			if found {
-				if settings, err = settingsOf(held.Settings); err != nil {
-					return err
-				}
-			}
-			settings = appliedTo(settings, changed)
+			settings := appliedTo(held.Settings, changed)
 			delete(settings, "unit")
 			raw, set, err := client.SetGoal(cmd.Context(), args[0], settings, held.Version)
 			if err != nil {
@@ -196,19 +190,6 @@ func rateBasisOf(changed map[string]json.RawMessage) error {
 	changed["minutes_per_unit"], _ = json.Marshal(minutes)
 	changed["rate_basis"] = json.RawMessage(`"assumed"`)
 	return nil
-}
-
-// settingsOf is a goal's settings as the map a set sends back whole.
-func settingsOf(settings service.GoalSettings) (map[string]json.RawMessage, error) {
-	data, err := json.Marshal(settings)
-	if err != nil {
-		return nil, err
-	}
-	var held map[string]json.RawMessage
-	if err := json.Unmarshal(data, &held); err != nil {
-		return nil, err
-	}
-	return held, nil
 }
 
 func newGoalsEndCommand() *cobra.Command {
