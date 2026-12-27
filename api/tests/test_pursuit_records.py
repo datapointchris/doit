@@ -40,6 +40,7 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
     created = client.post('/api/v1/pursuits', json={'name': 'walk', 'settings': WALK})
     created_again = client.post('/api/v1/pursuits', json={'name': 'walk', 'settings': WALK})
     commanded = client.post('/api/v1/pursuits', json={'name': 'mail', 'settings': {**WALK, 'resolve': {'command': 'mail --unread'}}})
+    slashed = client.post('/api/v1/pursuits', json={'name': 'walk/run', 'settings': WALK})
     loaded = client.get('/api/v1/documents/pursuits').json()
     version = records_of(client)['walk']['version']
     set_once = client.put('/api/v1/pursuits/walk', json={'settings': {**WALK, 'delay_cost': 5}, 'version': version})
@@ -63,6 +64,7 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
 
     assert (created.status_code, created_again.status_code, created_again.json()['changed']) == (201, 200, False)
     assert commanded.status_code == 422
+    assert slashed.json()['message'].startswith('pursuits: walk/run: a name holds no /')
     assert [set_once.status_code, set_stale.status_code, set_unversioned.status_code, saved_stale.status_code] == [200, 409, 428, 409]
     assert saved.status_code == 200
     assert after_save['walk']['settings'] == {**WALK, 'delay_cost': 5, 'notes': 'After lunch.'}

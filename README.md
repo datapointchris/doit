@@ -859,7 +859,8 @@ is one copy of each.
   <path>/<name>?version=` removes it. A `PUT` or `DELETE` naming a version that another write
   moved past is refused with 409, and one naming none with 428. A `POST` of a name that holds
   other settings is refused with 409. Each write is checked against the whole register it would
-  leave. `doit pursuits create`, `set` and
+  leave. A name holding a `/` is refused, because a set and a delete name the record in a path.
+  `doit pursuits create`, `set` and
   `delete` are those writes. `schemas/pursuit-records.schema.json`, `pile-records.schema.json` and
   `cycle-records.schema.json` are the shapes of the reads.
 - **A document save names the version it loaded.** `GET /api/v1/documents/<name>` answers a

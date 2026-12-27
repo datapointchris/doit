@@ -523,7 +523,11 @@ def checked_register(document: dict, where: object) -> tuple[dict, dict, list[Cy
     pursuit's name.
     """
     found = pursuits_from_document(document, where)
-    return found, piles_from_document(document, found, where), cycles_from_document(document, found, where)
+    piles, cycles = piles_from_document(document, found, where), cycles_from_document(document, found, where)
+    for label, names in (('', found), ('pile ', piles), ('cycle ', [cycle.name for cycle in cycles])):
+        if slashed := next((name for name in names if '/' in str(name)), None):
+            raise RegisterError(f'{label}{slashed}: a name holds no /, because each record is set and removed at a path ending in its name')
+    return found, piles, cycles
 
 
 def register_from_records(pursuits: dict[str, dict], piles: dict[str, dict], cycles: dict[str, dict]) -> dict:
