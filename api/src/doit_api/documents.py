@@ -15,8 +15,8 @@ refused, so a second writer never overwrites an edit it did not see. This is
 optimistic concurrency, as HTTP's `If-Match` does it. A timestamp would not
 serve: two saves in one millisecond, or on a test's fixed clock, share one. A
 save that sends the text already held writes nothing whatever version it names.
-So a client's retry of a save whose answer was lost is answered as the first
-send was.
+So a client's retry of a save whose answer was lost is answered 200, with the
+same `version` and `changed: false`, because the text is already held.
 """
 
 from __future__ import annotations

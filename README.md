@@ -69,7 +69,9 @@ doit today                   # every record at once: what the day still owes, an
 doit happened --since 7d     # what every record says happened over the week, and who did it
 ```
 
-Each `edit` opens the document the service holds, or its template where none is written yet. The
+Each `edit` opens the document the service holds, or its template where none is written yet. It
+sends a save only once the editor has written the file and exited 0. So quitting without writing,
+or backing out with vi's `:cq`, sends nothing. The
 service validates the whole text and stores nothing it refuses. A refusal names the first fault and
 reopens the editor on the text as you left it, so one typo never costs the edit. A save that fails
 any other way keeps the text in `$XDG_STATE_HOME/doit/<name>-unsaved.yml`, beside
@@ -77,7 +79,8 @@ any other way keeps the text in `$XDG_STATE_HOME/doit/<name>-unsaved.yml`, besid
 it while the service still holds that version. Where another save has moved the document since,
 or no version is kept beside the text, `edit` shows the kept edit as a diff against the text held
 and asks which to start from. A save refused because another save landed while you edited asks
-the same, at once. doit never rewrites a document itself, so your comments and layout survive.
+the same, at once. The kept edit stays until a save from either text lands. doit never rewrites a
+document itself, so your comments and layout survive.
 
 ## The grammar
 
@@ -784,8 +787,8 @@ is one copy of each.
   beside the text. The service refuses a version that another save moved past with 409, naming the
   version held, and a save naming none with 428. So two writers, such as a terminal and a page,
   never overwrite each other unseen. A save of the text already held succeeds whatever version it
-  names, so a save sent again after a lost answer is answered as the first was.
-  `schemas/document.schema.json` is the shape of the read.
+  names. So a save sent again after a lost answer is answered 200, with the same `version` and
+  `changed: false`. `schemas/document.schema.json` is the shape of the read.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a

@@ -21,13 +21,17 @@ import (
 )
 
 // editDocument edits one of the service's documents in the editor, starting from
-// its template where none is written yet. The save names the version the edit
-// loaded. The service validates the whole text and writes nothing it refuses.
-// A refusal names the first fault and reopens the edit with the text as it was
-// left. A save on a version that another save moved past keeps the edit, shows
-// it beside the text now held, and asks which to start from. A save that fails
-// any other way keeps the text on this desk, beside the version it loaded, and
-// the next edit starts from it. It reports whether a document now stands.
+// its template where none is written yet. It sends a save only once the editor
+// wrote the file and exited 0. The save names the version the edit loaded. The
+// service validates the whole text and writes nothing it refuses. A refusal
+// names the first fault and reopens the edit with the text as it was left. A
+// save on a version that another save moved past keeps the edit, shows it
+// beside the text now held, and asks which to start from. A save that fails any
+// other way keeps the text on this desk, beside the version it loaded. The next
+// edit starts from it while the service still holds that version, and
+// otherwise asks which text to start from. A kept edit goes once a save lands,
+// or where it holds the text the service holds. It reports whether a document
+// now stands.
 func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool, error) {
 	ctx, out, errOut := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	held, stored, err := loadDocument(ctx, client, name)
@@ -54,7 +58,18 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 		if err := os.WriteFile(editing, []byte(text), 0o600); err != nil {
 			return false, err
 		}
+		handed, err := os.Stat(editing)
+		if err != nil {
+			return false, err
+		}
 		if err := openInEditor(ctx, editing); err != nil {
+			if _, _, found := kept.read(); found {
+				return false, fmt.Errorf("%w, so %s was not saved, and the kept edit stays at %s", err, name, kept.text)
+			}
+			return false, fmt.Errorf("%w, so %s was not saved", err, name)
+		}
+		returned, err := os.Stat(editing)
+		if err != nil {
 			return false, err
 		}
 		edited, err := os.ReadFile(editing)
@@ -62,10 +77,10 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 			return false, err
 		}
 		text = string(edited)
-		if text == held.Text && stored {
-			kept.remove()
-			_, _ = fmt.Fprintf(out, "%s: no change.\n", name)
-			return true, nil
+		wrote := !returned.ModTime().Equal(handed.ModTime())
+		if !wrote || (text == held.Text && stored) {
+			leftUnsaved(out, name, kept, held.Text, wrote)
+			return stored, nil
 		}
 		_, err = client.SaveDocument(ctx, name, text, held.Version)
 		var refused *service.Refused
@@ -89,7 +104,7 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 			}
 			_, _ = fmt.Fprintln(errOut, yellow(errOut, name+": "+refused.Message))
 			if held, stored, err = loadDocument(ctx, client, name); err != nil {
-				return false, fmt.Errorf("%w, and the edit is kept at %s, where `doit %s edit` starts from it", err, kept.text, name)
+				return false, fmt.Errorf("%w, and the edit is kept at %s, where the next `doit %s edit` offers it", err, kept.text, name)
 			}
 			if text, err = startingText(out, errOut, name, kept, text, &loaded, held); err != nil {
 				return false, err
@@ -98,9 +113,25 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 			if keepErr := kept.write(text, held.Version); keepErr != nil {
 				return false, fmt.Errorf("%w, and the edit could not be kept at %s: %w", err, kept.text, keepErr)
 			}
-			return false, fmt.Errorf("%w, and the edit is kept at %s, where `doit %s edit` starts from it", err, kept.text, name)
+			return false, fmt.Errorf("%w, and the edit is kept at %s, where the next `doit %s edit` offers it", err, kept.text, name)
 		}
 	}
+}
+
+// leftUnsaved reports an edit that ends with nothing sent: the editor saved
+// nothing, or saved the text the service holds. A kept edit that differs from
+// that text stays, because no save has landed it.
+func leftUnsaved(out io.Writer, name string, kept keptEdit, held string, wrote bool) {
+	said := "no change"
+	if !wrote {
+		said = "the editor saved nothing, so nothing was sent"
+	}
+	if keptText, _, found := kept.read(); found && keptText != held {
+		_, _ = fmt.Fprintf(out, "%s: %s. The kept edit stays at %s.\n", name, said, kept.text)
+		return
+	}
+	kept.remove()
+	_, _ = fmt.Fprintf(out, "%s: %s.\n", name, said)
 }
 
 // loadDocument reads the document called name, or its template where none is
@@ -143,7 +174,8 @@ func (k keptEdit) read() (text string, loaded *string, found bool) {
 }
 
 // write keeps text as built on the version loaded. The old version goes
-// first, so a write cut short leaves text with no version, which reads as moved.
+// first, so a write cut short leaves text with no version, which the next edit
+// asks about.
 func (k keptEdit) write(text, loaded string) error {
 	if err := os.Remove(k.version); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -160,8 +192,8 @@ func (k keptEdit) remove() {
 }
 
 // startingText shows a kept edit beside the text the service holds, as a diff,
-// and asks which one the edit starts from. The kept edit names the version it
-// loaded, or nil where it names none, because a doit before versions kept it.
+// and asks which one the edit starts from. loaded is nil where no version file
+// sits beside the kept text.
 func startingText(out, errOut io.Writer, name string, kept keptEdit, keptText string, loaded *string, held service.Document) (string, error) {
 	if keptText == held.Text {
 		return held.Text, nil
@@ -175,6 +207,7 @@ func startingText(out, errOut io.Writer, name string, kept keptEdit, keptText st
 	if !canAsk() {
 		return "", fmt.Errorf("%s: the edit kept at %s may undo a save it never saw, and nobody is here to choose. Run `doit %s edit` at a terminal to choose which text to start from", name, kept.text, name)
 	}
+	_, _ = fmt.Fprintf(out, "  The kept edit stays at %s until a save from either text lands.\n", kept.text)
 	for {
 		answer, err := asked(out, "  Start from the kept edit or the saved text? [k/s] ")
 		if err != nil {
@@ -219,15 +252,18 @@ func paintedDiff(out io.Writer, diff string) string {
 }
 
 // openInEditor opens path in the person's editor, as gotermboard names it:
-// $VISUAL, then $EDITOR, then vi. It waits as long as the person edits.
+// $VISUAL, then $EDITOR, then vi. It waits as long as the person edits. An
+// editor that exits non-zero or is killed abandons the edit, as git takes a
+// commit message, because vi's `:cq` is how a person backs out.
 func openInEditor(ctx context.Context, path string) error {
 	editor := gotermboard.EditorCommand(ctx, path)
 	editor.Stdin, editor.Stdout, editor.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := editor.Run(); err != nil {
 		var exited *exec.ExitError
-		if !errors.As(err, &exited) {
-			return fmt.Errorf("could not open the editor %s: %w", editor.Path, err)
+		if errors.As(err, &exited) {
+			return fmt.Errorf("the editor %s ended with %s", editor.Path, exited.ProcessState)
 		}
+		return fmt.Errorf("could not open the editor %s: %w", editor.Path, err)
 	}
 	return nil
 }

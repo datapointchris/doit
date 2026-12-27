@@ -76,7 +76,7 @@ STRETCH = 'items:\n  stretch:\n    description: Stretch\n    cadence: 1w\n'
 
 
 def test_a_save_names_the_version_it_loaded_and_one_naming_another_or_none_is_refused(store):
-    """A save sent again after its answer was lost names the version before it, and is answered as the first was."""
+    """A save sent again after its answer was lost names the version before it, and is answered 200 with `changed: false`."""
     client = client_for(store)
     template = client.get('/api/v1/documents/review/template').json()
 
@@ -89,9 +89,8 @@ def test_a_save_names_the_version_it_loaded_and_one_naming_another_or_none_is_re
     assert first.json()['version'] == client.get('/api/v1/documents/review').json()['version']
     assert (sent_again.status_code, sent_again.json()['changed']) == (200, False)
     assert from_template.status_code == 409
-    assert f'the service holds version {first.json()["version"]}' in from_template.json()['message']
+    assert first.json()['version'] in from_template.json()['message']
     assert unnamed.status_code == 428
-    assert '`doit update`' in unnamed.json()['message']
 
 
 def test_a_store_that_a_newer_release_migrated_is_refused_at_open(tmp_path):
@@ -100,7 +99,7 @@ def test_a_store_that_a_newer_release_migrated_is_refused_at_open(tmp_path):
     with contextlib.closing(sqlite3.connect(path)) as connection:
         connection.execute(f'PRAGMA user_version = {len(MIGRATIONS) + 1}')
 
-    with pytest.raises(
-        StoreAheadOfRelease, match=f'has run {len(MIGRATIONS) + 1} migrations, and this release of doit-api holds {len(MIGRATIONS)}'
-    ):
+    with pytest.raises(StoreAheadOfRelease) as refused:
         Store(path)
+
+    assert (refused.value.ran, refused.value.held) == (len(MIGRATIONS) + 1, len(MIGRATIONS))

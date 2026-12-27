@@ -15,12 +15,7 @@
   "properties": {
     "name": {
       "type": "string",
-      "enum": [
-        "pursuits",
-        "review",
-        "sources"
-      ],
-      "description": "Which document it is."
+      "description": "Which document it is, as GET /api/v1/documents lists them."
     },
     "text": {
       "type": "string",
@@ -37,8 +32,8 @@
     },
     "version": {
       "type": "string",
-      "pattern": "^[0-9a-f]{16}$",
-      "description": "The version a save of an edit built on this text names, a hash of the text as an HTTP strong ETag is. A save also answers the version it left. The template at GET /api/v1/documents/{name}/template answers the empty string, which a save of text built on nothing saved names."
+      "minLength": 1,
+      "description": "The version a save of an edit built on this text names. It is opaque, as an HTTP ETag is: compare it only for equality, and send it back as it was read. A save also answers the version it left. The template at GET /api/v1/documents/{name}/template answers the empty string, which a save of text built on nothing saved names."
     }
   }
 }
