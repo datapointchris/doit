@@ -329,8 +329,14 @@ Shapes that look wrong and are not:
   files added when they moved onto the service.
 - **The store holds no `pursuits` row in `documents` once the fourteenth migration has run.**
   `move_register_into_records` turned the text into records, and `documents_history` keeps every
-  text the row held. `/documents/pursuits/versions` answers those texts, then the one the records
-  render now.
+  text the row held. Each write that changes the text the records render adds that text to
+  `pursuits_text_versions`, and the move adds the first. `/documents/pursuits/versions` answers
+  the held texts, then those.
+- **The fourteenth migration checks the held text against no rule.** The release that saved the
+  text checked it. A rule added later would otherwise change what a store still at thirteen
+  becomes, or stop it opening. So the move names a repeated cycle `tidy-up-2` rather than refuse
+  it, and its triggers name their columns as literals. It still reads the text with
+  `pursuits_text.parsed`, because that grammar is what the move applies.
 - **The record tables' history triggers fire only on `settings` or `edited_by`.** A tie in delay
   cost is broken by the written order, so each record keeps its `position`. A reorder moves only
   positions, and is no new version of any record.

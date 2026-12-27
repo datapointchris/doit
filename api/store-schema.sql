@@ -181,6 +181,12 @@ CREATE TABLE pursuits_history (name TEXT NOT NULL,
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
     paused INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.paused')) VIRTUAL,
  valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL, edited_by TEXT, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
+CREATE TABLE pursuits_text_versions (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    edited_by TEXT NOT NULL,
+    valid_from TEXT NOT NULL
+);
 CREATE TABLE review_completions (
     id INTEGER PRIMARY KEY,
     entry TEXT NOT NULL,

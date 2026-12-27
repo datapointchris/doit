@@ -360,7 +360,7 @@ def create_app(
     def document_list(caller: Person) -> list[dict]:
         """Every document a person can edit, with who last edited it and since when, both null where nobody has.
 
-        The pursuits document's are its newest record's.
+        The pursuits document's are the newest write's to its records.
         """
         held = {name: held_document(name) for name in documents.NAMES}
         return [
@@ -415,13 +415,13 @@ def create_app(
         """Every version of a document, oldest first, the current one last with no `valid_to`.
 
         The pursuits document's are each text saved before its records held it,
-        then the text its records render now.
+        then each text its records rendered after a write, with that write's login.
         """
         if name not in documents.NAMES:
             raise NotFound(f'no document named {name}')
         versions = store.document_versions(name)
-        if name == 'pursuits' and (rendered := documents.rendered_pursuits(store)) is not None:
-            versions.append({'text': rendered.text, 'edited_by': rendered.edited_by, 'valid_from': rendered.valid_from, 'valid_to': None})
+        if name == 'pursuits':
+            versions += store.pursuits_text_versions()
         return versions
 
     @api.get('/history/{table}')

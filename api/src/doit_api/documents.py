@@ -57,6 +57,7 @@ from .errors import NotFound
 from .store import Record
 from .store import Store
 from .store import records_of
+from .store import register_of
 from .store import stamp
 
 NAMES = ('pursuits', 'review', 'sources')
@@ -104,13 +105,6 @@ def checked(document: dict) -> tuple[dict, dict, list[Cycle]]:
         return pursuits.checked_register(document, 'pursuits')
     except pursuits.RegisterError as error:
         raise BadRequest(f'pursuits: {error}') from error
-
-
-def register_of(held: dict[str, list[Record]]) -> dict:
-    """The register the records hold, in its order, typed as a read of its text types it."""
-    return pursuits.register_from_records(
-        *({record.name: json.loads(record.settings) for record in held[block]} for block in pursuits_text.BLOCKS)
-    )
 
 
 def edited_text(text: str) -> dict:
@@ -206,8 +200,15 @@ def write_register(
     Every write of a pursuit, pile or cycle passes through here: a save of the
     text, a create, a set and a delete. A rename in the text is a delete beside
     a create, so a removed name is each one in ``held`` that ``wanted`` lacks.
+    Each write that changes the text the records render keeps that text, with
+    its writer, as the pursuits document's next version.
     """
-    return Store.write_records(connection, held, wanted, edited_by, at)
+    moved = Store.write_records(connection, held, wanted, edited_by, at)
+    text = pursuits_text.rendered(register_of(Store.records_in(connection)))
+    newest = Store.newest_pursuits_text(connection)
+    if newest is None or newest['text'] != text:
+        Store.add_pursuits_text(connection, text, edited_by, at)
+    return moved
 
 
 def refuse_saving_a_forecast_block(text: str, held_week: dict | None) -> None:
@@ -345,7 +346,7 @@ def stale_register(loaded: str, stands_at: str) -> Conflict:
 
 @dataclass(frozen=True)
 class Rendered:
-    """The pursuits document as the records render it, with the newest record's login and time."""
+    """The pursuits document as the records render it, with the login and time of the write that left it."""
 
     text: str
     version: str
@@ -358,11 +359,10 @@ def rendered_pursuits(store: Store) -> Rendered | None:
     with store.connect() as connection:
         held = Store.records_in(connection)
         week = Store.tracked_week_in(connection)
-    newest = max((record for records in held.values() for record in records), key=lambda record: record.valid_from, default=None)
-    if newest is None:
+        written = Store.newest_pursuits_text(connection)
+    if written is None or not any(held.values()):
         return None
-    text = pursuits_text.rendered(register_of(held))
-    return Rendered(text, register_version(held, week), newest.edited_by or '', newest.valid_from)
+    return Rendered(pursuits_text.rendered(register_of(held)), register_version(held, week), written['edited_by'], written['valid_from'])
 
 
 def config(store: Store) -> Config:

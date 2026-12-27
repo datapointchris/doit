@@ -493,7 +493,7 @@ def settings_text(block: str, settings: dict) -> str:
 
 
 def records_of(document: dict) -> dict[str, list[tuple[str, str]]]:
-    """Each block's records in a checked register, as each name and its settings column, in the register's order.
+    """Each block's records in a register, as each name and its settings column, in the register's order.
 
     A cycle's name keys its record, so its settings leave the name out. Notes
     holding nothing are left out, so a record's version moves only with what it says.
@@ -515,6 +515,16 @@ def stored_settings(block: str, entry: dict) -> dict:
     }
 
 
+PURSUITS_TEXT_VERSIONS_SCHEMA = """
+CREATE TABLE pursuits_text_versions (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    edited_by TEXT NOT NULL,
+    valid_from TEXT NOT NULL
+)
+"""
+
+
 def move_register_into_records(connection: sqlite3.Connection) -> None:
     """Make each pursuit, pile and cycle a record, from the pursuits document's text, which then leaves the documents.
 
@@ -526,6 +536,11 @@ def move_register_into_records(connection: sqlite3.Connection) -> None:
     place in the text's order, which breaks a tie in delay cost. A record the
     move leaves as it was keeps its `valid_from`, and one it changes keeps
     what it replaced in history.
+
+    The text was checked by the release that saved it, so the move checks it
+    against no rule of its own. The release's checks then never change what a
+    store still at thirteen migrations becomes. The triggers it writes name
+    their columns here for the same reason.
     """
     at = stamp(dt.datetime.now(dt.UTC))
     for table in RECORD_TABLES.values():
@@ -534,14 +549,16 @@ def move_register_into_records(connection: sqlite3.Connection) -> None:
         connection.execute(f'ALTER TABLE {table} ADD COLUMN edited_by TEXT')
         connection.execute(f'ALTER TABLE {table}_history ADD COLUMN edited_by TEXT')
         connection.execute(f'ALTER TABLE {table} ADD COLUMN position INTEGER')
+    connection.execute(PURSUITS_TEXT_VERSIONS_SCHEMA)
     held = connection.execute("SELECT text, edited_by FROM documents WHERE name = 'pursuits'").fetchone()
     if held is not None:
         moved = pursuits_text.parsed(held[0], 'pursuits', header_is_notes=False)
-        pursuits.checked_register(moved.document, 'pursuits')
+        renamed = cycle_names_made_unique(moved.document)
         records = records_of(moved.document)
         for block, table in RECORD_TABLES.items():
             rewrite_in_order(connection, table, records[block], held[1], at)
         connection.execute("DELETE FROM documents WHERE name = 'pursuits'")
+        Store.add_pursuits_text(connection, pursuits_text.rendered(register_of(Store.records_in(connection))), held[1], at)
         log.info(
             'register_moved_into_records',
             extra={
@@ -549,11 +566,47 @@ def move_register_into_records(connection: sqlite3.Connection) -> None:
                 'with_notes': sum('"notes"' in settings for rows in records.values() for _, settings in rows),
                 'comments_dropped': len(moved.unkept) + sum(len(comments) for comments in moved.blocks.values()),
                 'blocks_dropped': sorted(moved.blocks),
+                'cycles_renamed': renamed,
             },
         )
     for table in RECORD_TABLES.values():
-        for trigger in history_triggers(table, update_of='settings, edited_by'):
+        for trigger in history_triggers(table, ('settings', 'edited_by'), update_of='settings, edited_by'):
             connection.execute(trigger)
+
+
+def cycle_names_made_unique(document: dict) -> list[str]:
+    """Give each cycle that repeats an earlier cycle's name a suffix, as `tidy-up-2`, and say each it renamed.
+
+    A register saved before the records kept every cycle it declared, though two
+    shared a name, and each held its pursuits. A record is kept by its name, so
+    each such cycle keeps its effect under a name of its own.
+    """
+    cycles = document.get('cycles')
+    if not isinstance(cycles, list):
+        return []
+    taken = {str(cycle.get('name')) for cycle in cycles if isinstance(cycle, dict)}
+    seen: set[str] = set()
+    renamed = []
+    for cycle in cycles:
+        if not isinstance(cycle, dict):
+            continue
+        name = str(cycle.get('name'))
+        if name in seen:
+            suffix = 2
+            while f'{name}-{suffix}' in taken:
+                suffix += 1
+            cycle['name'] = f'{name}-{suffix}'
+            taken.add(cycle['name'])
+            renamed.append(f'{name} as {cycle["name"]}')
+        seen.add(str(cycle['name']))
+    return renamed
+
+
+def register_of(held: dict[str, list[Record]]) -> dict:
+    """The register the records hold, in its order, typed as a read of its text types it."""
+    return pursuits.register_from_records(
+        *({record.name: json.loads(record.settings) for record in held[block]} for block in pursuits_text.BLOCKS)
+    )
 
 
 def rewrite_in_order(connection: sqlite3.Connection, table: str, wanted: list[tuple[str, str]], edited_by: str, at: str) -> None:
@@ -650,6 +703,7 @@ NOT_SHIPPED = {
     'evidence_cache': "the apps' last answers, rewritten at each read",
     'offer_counts': 'the lifetime total, which offer_counts_by_day holds day by day',
     'imports': 'nothing writes it',
+    'pursuits_text_versions': 'each text the records rendered after a write, which the record tables, shipped, already hold',
     **dict.fromkeys(BROWSER_LOGIN_TABLES, "the page's login state: each started login's PKCE verifier and nonce, and each live session"),
 }
 
@@ -1024,7 +1078,8 @@ class Store:
 
         A record whose settings move keeps what it replaced in history. One that
         only moves place in the order keeps no version, because its table's
-        history triggers fire on its settings alone.
+        history triggers fire only on `settings` and `edited_by`, and a reorder
+        writes `position` alone.
         """
         moved: dict[str, dict[str, list[str]]] = {}
         for block, table in RECORD_TABLES.items():
@@ -1050,6 +1105,28 @@ class Store:
                 elif old.position != position:
                     connection.execute(f'UPDATE {table} SET position = ? WHERE name = ?', (position, name))
         return moved
+
+    @staticmethod
+    def add_pursuits_text(connection: sqlite3.Connection, text: str, edited_by: str, at: str) -> None:
+        """Keep ``text`` as the pursuits text that a write by ``edited_by`` at ``at`` left."""
+        connection.execute('INSERT INTO pursuits_text_versions (text, edited_by, valid_from) VALUES (?, ?, ?)', (text, edited_by, at))
+
+    @staticmethod
+    def newest_pursuits_text(connection: sqlite3.Connection) -> dict | None:
+        """The text the newest write of the records left, with who wrote it and when, or None where none was written."""
+        row = connection.execute('SELECT text, edited_by, valid_from FROM pursuits_text_versions ORDER BY id DESC LIMIT 1').fetchone()
+        return None if row is None else dict(zip(('text', 'edited_by', 'valid_from'), row, strict=True))
+
+    def pursuits_text_versions(self) -> list[dict]:
+        """Each text the records rendered after a write, oldest first, each closed by the next and the newest with no `valid_to`."""
+        with self.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT text, edited_by, valid_from, LEAD(valid_from) OVER (ORDER BY id) AS valid_to
+                FROM pursuits_text_versions ORDER BY id
+                """
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def journal(self) -> list[dict]:
         """Every journal entry, ordered by the instant it says the thing happened."""

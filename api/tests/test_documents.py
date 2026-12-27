@@ -92,12 +92,23 @@ pursuits:
     description: Stretch
     cadence: 1d
     delay_cost: 3
+
+cycles:
+  - name: tidy-up
+    until: 2026-09-05
+    cadence: {tasks: 1d}
+  - name: tidy-up
+    until: 2030-01-05
+    cadence: {tasks: 1d}
 """
 
 
 def test_the_move_makes_records_of_a_held_register_and_a_save_still_refuses_its_forecast_block(tmp_path, monkeypatch, caplog):
     """A register saved before the records still holds its text, and the store's next open moves it once.
 
+    The text holds a lapsed `tidy-up` cycle and a copy given a new `until`,
+    which the release that saved it accepted. The move names the copy
+    `tidy-up-2`, so the service starts and each cycle keeps its effect.
     Each comment in an entry lands in that entry's notes. The template's
     header and the `forecast` block are dropped, and the documents history
     keeps the text. A save of the held text still refuses the block, and
@@ -124,11 +135,18 @@ def test_the_move_makes_records_of_a_held_register_and_a_save_still_refuses_its_
     saved = save_document(client, 'pursuits', rendered)
 
     moves = [record for record in caplog.records if record.getMessage() == 'register_moved_into_records']
-    assert [(move.pursuits, move.with_notes, move.blocks_dropped) for move in moves] == [(2, 1, ['forecast'])]
+    assert [(move.pursuits, move.with_notes, move.blocks_dropped, move.cycles_renamed) for move in moves] == [
+        (2, 1, ['forecast'], ['tidy-up as tidy-up-2'])
+    ]
     assert [view.status_code for view in views] == [200, 200, 200, 200]
+    assert [record['name'] for record in client.get('/api/v1/cycles').json()['records']] == ['tidy-up', 'tidy-up-2']
     assert records['tasks']['settings']['notes'] == 'Tasks wait in life.\n\nThe oldest go first.\nThe query keeps the list short.'
     assert (records['tasks']['edited_by'], 'notes' in records['stretch']['settings']) == ('chris', False)
-    assert [version['text'] for version in client.get('/api/v1/documents/pursuits/versions').json()][0] == HELD
+    versions = client.get('/api/v1/documents/pursuits/versions').json()
+    assert [(version['text'], version['edited_by'], version['valid_to'] is None) for version in versions] == [
+        (HELD, 'chris', False),
+        (rendered, 'chris', True),
+    ]
     assert 'lines 3 to 4' in refused_unset
     assert '`doit tracked-week set --budget-minutes 90`' in refused_unset
     assert refused_set.status_code == 422

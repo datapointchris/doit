@@ -29,7 +29,11 @@ def records_of(client) -> dict[str, dict]:
 
 
 def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
-    """A save of the whole set built before a record write is refused, and a comment typed above an entry becomes its notes."""
+    """A save of the whole set built before a record write is refused, and a comment typed above an entry becomes its notes.
+
+    The documents page's versions panel reads `/documents/pursuits/versions`.
+    Each create, set, save and delete that lands leaves one version there.
+    """
     moments = (NOW + dt.timedelta(seconds=second) for second in itertools.count())
     client = client_for(store, clock=lambda: next(moments))
 
@@ -69,6 +73,9 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
     assert [len(read['records']) for read in reads.values()] == [2, 1, 1]
     assert [deleted_stale.status_code, deleted.json()['changed'], deleted_again.json()['changed']] == [409, True, False]
     assert list(records_of(client)) == ['walk']
+    versions = client.get('/api/v1/documents/pursuits/versions').json()
+    assert [version['valid_to'] is None for version in versions] == [False, False, False, True]
+    assert versions[2]['text'] == rendered
     assert [json.loads(row['settings'])['delay_cost'] for row in client.get('/api/v1/history/pursuits', params={'key': 'walk'}).json()] == [
         2,
         5,
