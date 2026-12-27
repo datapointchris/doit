@@ -14,6 +14,8 @@ from stand_ins import save_document
 from stand_ins import served
 from stand_ins import stand_in
 
+from doit import long_run
+from doit import measures
 from doit import sources
 from doit_api.readers import clickhouse
 from doit_api.readers import projects
@@ -306,6 +308,8 @@ def test_every_adapter_doit_registers_has_a_read():
     readers = Readers({}, GitHub(GitHubSettings()), ClickHouseSettings())
 
     assert set(sources.ADAPTERS) == set(readers.adapter_reads)
+    declared = {found.whole_set.read for found in measures.MEASURES.values() if found.whole_set is not None}
+    assert declared == set(readers.whole_set_reads) == set(long_run.HELD), 'every whole set a measure declares has a read and a parser'
 
 
 def test_the_desk_check_lane_names_only_the_machines_with_a_failing_check():

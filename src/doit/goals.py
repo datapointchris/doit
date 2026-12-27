@@ -53,6 +53,8 @@ SCHEMA_VERSION = 1
 WEEKS_A_YEAR = 52
 MONTHS_A_YEAR = 12
 DAYS_A_WEEK = 7
+# The days a goal's last year counts back over, from today's.
+LAST_YEAR_DAYS = 365
 
 PENDING = 'pending'
 UNREVIEWED = 'renewed_unreviewed'
@@ -425,6 +427,16 @@ def waiting(goal: Goal, rows: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] 
 def still_counts_its_pursuit(goal: Goal, rows: Sequence[Mapping[str, Any]], today: dt.date) -> bool:
     """Whether the goal still reads its pursuit: it paces it, or it counts the pursuit and a period's done has not frozen."""
     return holds_its_pursuit(goal, today) or (goal.measure == measures.PURSUIT and bool(pending(rows)))
+
+
+def last_year_starts(today: dt.date) -> dt.date:
+    """The first day of the last year that `doit goals show` and each long-run row price a pace at."""
+    return today - dt.timedelta(days=LAST_YEAR_DAYS)
+
+
+def last_year(now: dt.datetime) -> Bounds:
+    """The last year up to ``now``, from the first instant of `last_year_starts`."""
+    return Bounds(window.first_instant(last_year_starts(now.date())), now)
 
 
 def periods_left(goal: Goal, today: dt.date) -> int | None:

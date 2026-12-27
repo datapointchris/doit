@@ -52,7 +52,7 @@
         "asks_per_year",
         "pace_text",
         "weeks",
-        "settled",
+        "started_by_state",
         "pursuit_minutes",
         "error"
       ],
@@ -134,21 +134,21 @@
             "null"
           ],
           "format": "date",
-          "description": "The day the last year's pace reaches the total, or null where it is reached or nothing was done."
+          "description": "The day the last year's pace reaches the total. Null where the total is reached, or where the last year holds none done."
         },
         "asks_per_year": {
           "type": [
             "number",
             "null"
           ],
-          "description": "What the goal's target asks a year from now to its end, or null where it names no target and end."
+          "description": "What the rest of the total asks a year, from the goal's period holding today to its end. Null where the goal names no end, the end has passed, or nothing is left."
         },
         "pace_text": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Such as `at 16 a year all 330 are read in 2043; 258 by 2031-12-31 asks 52 a year`. Null for a rate."
+          "description": "Such as `at 16 a year all 330 are read in 2043; the 265 left by 2031-12-31 ask 53 a year`. Null for a rate."
         },
         "weeks": {
           "type": [
@@ -160,12 +160,15 @@
             "type": "number"
           }
         },
-        "settled": {
+        "started_by_state": {
           "type": [
-            "integer",
+            "object",
             "null"
           ],
-          "description": "How many started records are completed, kept as someday, or dropped, for slate.records_started. Null for every other measure."
+          "description": "How many started records stand in each of slate's states, such as `{\"active\": 2, \"completed\": 1}`, for slate.records_started. Null for every other measure, and where the read failed.",
+          "additionalProperties": {
+            "type": "integer"
+          }
         },
         "pursuit_minutes": {
           "type": [

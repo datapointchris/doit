@@ -141,9 +141,10 @@ type GoalLongRun struct {
 	AsksYear  *float64   `json:"asks_per_year"`
 	PaceText  *string    `json:"pace_text"`
 	Weeks     []float64  `json:"weeks"`
-	Settled   *int       `json:"settled"`
-	Minutes   *float64   `json:"pursuit_minutes"`
-	Error     *string    `json:"error"`
+	// StartedByState counts the started records in each of slate's states.
+	StartedByState map[string]int `json:"started_by_state"`
+	Minutes        *float64       `json:"pursuit_minutes"`
+	Error          *string        `json:"error"`
 }
 
 // YearDone is how many were done in one year.

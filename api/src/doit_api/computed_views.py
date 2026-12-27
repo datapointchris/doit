@@ -53,7 +53,6 @@ from .errors import Conflict
 from .errors import NotFound
 from .errors import RequestFailed
 from .errors import Unavailable
-from .goal_answers import MEASURED_OVER_DAYS
 from .goal_answers import MeasureReads
 from .goal_answers import PeriodFreeze
 from .goal_answers import goal_of_row
@@ -1355,38 +1354,42 @@ class Views:
         }
 
     def long_run_row(self, goal: goals.Goal, reads: MeasureReads, now: dt.datetime) -> dict:
-        """One goal's long-run row, as `doit.long_run` reads it, or a row that shows no figure and says why its read failed."""
+        """One goal's long-run row, as `doit.long_run` reads it, or a row that shows no figure and says why its read failed.
+
+        Its reads log under a source of their own. The goal's period reads the
+        same measure in the same list, so one failure of the app logs once under each.
+        """
+        source = long_run.source_of(goal)
         try:
             basis = long_run.basis_of(goal)
             if basis == long_run.APP_TOTAL:
-                found = reads.held(goal)
-                toward = self.done_toward_target(reads, goal, now) if goal.ends_on is not None else None
-                return long_run.total_row(goal, found, toward, self.minutes_on_pursuit(reads, goal, now), now)
+                found = reads.held(goal, source)
+                return long_run.total_row(goal, found, self.minutes_on_pursuit(reads, goal, now, source), now)
             if basis == long_run.TARGET:
-                last_year = Bounds(window.first_instant(now.date() - dt.timedelta(days=long_run.LAST_YEAR_DAYS)), now)
                 if now.date() < goal.starts_on:
-                    toward, per_year = 0.0, reads.done(goal, last_year)
+                    toward, per_year = 0.0, reads.done(goal, goals.last_year(now), source)
                 else:
-                    toward, per_year = reads.done_within(goal, [Bounds(window.first_instant(goal.starts_on), now), last_year])
-                return long_run.target_row(goal, toward, per_year, self.minutes_on_pursuit(reads, goal, now), now)
-            return long_run.rate_row(goal, reads.done_within(goal, long_run.rate_weeks(now)))
+                    spans = [Bounds(window.first_instant(goal.starts_on), now), goals.last_year(now)]
+                    toward, per_year = reads.done_within(goal, spans, source)
+                return long_run.target_row(goal, toward, per_year, self.minutes_on_pursuit(reads, goal, now, source), now)
+            return long_run.rate_row(goal, reads.done_within(goal, long_run.rate_weeks(now), source))
         except ReadFailed as error:
             return long_run.failed_row(goal, error.reason)
         except Exception as error:
             # A reader's own fault costs its row, never the list the other goals are in.
             reason = f'the long-run read of goal {goal.name} failed: {type(error).__name__}: {error}'
-            source_failed(f'goal:{goal.name}', measures.read_of(goal.measure), reason, exc_info=True)
+            source_failed(source, measures.read_of(goal.measure), reason, exc_info=True)
             return long_run.failed_row(goal, reason)
 
     @staticmethod
-    def minutes_on_pursuit(reads: MeasureReads, goal: goals.Goal, now: dt.datetime) -> float | None:
+    def minutes_on_pursuit(reads: MeasureReads, goal: goals.Goal, now: dt.datetime, source: str) -> float | None:
         """Every minute logged on the timed pursuit an app measure's goal paces, or None where it paces none."""
         if goal.measure == measures.PURSUIT:
             return None
         try:
             return reads.logged_minutes(goal.pursuit, long_run.ever(now))
         except ReadFailed as error:
-            source_failed(f'goal:{goal.name}', 'journal', error.reason)
+            source_failed(source, 'journal', error.reason)
             raise
 
     def goal_show(self, name: str, what_ifs: list[float]) -> dict:
@@ -1409,8 +1412,7 @@ class Views:
         goal = goal_of_row(row)
         timed = pursuits.is_timed(config.pursuits[goal.pursuit]) if goal.pursuit in config.pursuits else None
         today = now.date()
-        year_ago = today - dt.timedelta(days=MEASURED_OVER_DAYS)
-        measured, measured_error = self.read_done(reads, goal, Bounds(window.first_instant(year_ago), now))
+        measured, measured_error = self.read_done(reads, goal, goals.last_year(now))
         try:
             toward, toward_error = self.done_toward_target(reads, goal, now), None
         except ReadFailed as error:

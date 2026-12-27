@@ -28,9 +28,6 @@ from .readers.apps import ReadFailed
 from .readers.declared_reads import Readers
 from .readers.declared_reads import source_failed
 
-# The row of `doit goals show` priced at the measure's count over this many days before today.
-MEASURED_OVER_DAYS = 365
-
 
 class PeriodFreeze(NamedTuple):
     """How a write freezes one pending period: its first day, its done or None where unread, its review and its note."""
@@ -97,15 +94,16 @@ class MeasureReads:
                 self.built = self.state_of()
             return self.built
 
-    def done(self, goal: goals.Goal, bounds: Bounds) -> float:
-        """What the goal's measure counts inside ``bounds``, or ReadFailed naming why, its source logged."""
-        return self.done_within(goal, [bounds])[0]
+    def done(self, goal: goals.Goal, bounds: Bounds, source: str | None = None) -> float:
+        """What the goal's measure counts inside ``bounds``, or ReadFailed naming why, logged as ``source`` or the goal."""
+        return self.done_within(goal, [bounds], source)[0]
 
-    def done_within(self, goal: goals.Goal, spans: list[Bounds]) -> list[float]:
+    def done_within(self, goal: goals.Goal, spans: list[Bounds], source: str | None = None) -> list[float]:
         """What the goal's measure counts inside each of ``spans``, its rows read once over them all.
 
-        ReadFailed names why where they cannot be read, its source logged. A
-        measure with no completions adapter counts its whole set's rows.
+        ReadFailed names why where they cannot be read, logged as ``source``, or
+        as the goal where it names none. A measure with no completions adapter
+        counts its whole set's rows.
         """
         found = measures.MEASURES[goal.measure]
         try:
@@ -114,7 +112,9 @@ class MeasureReads:
             if goal.measure == 'life.habit_completions':
                 self.readers.habit(str(goal.measure_of))
             if found.adapter is None:
-                rows = self.readers.whole_set(goal.measure, goal.measure_of)
+                if found.whole_set is None:
+                    raise ReadFailed(f'{goal.measure} has no reader in this release of doit')
+                rows = self.readers.whole_set(found.whole_set.read, goal.measure_of)
             else:
                 whole = Bounds(min(bounds.start for bounds in spans), max(bounds.stop for bounds in spans))
                 rows = self.readers.completions_rows(found.adapter, whole, self.now)
@@ -123,11 +123,11 @@ class MeasureReads:
             except ValueError as error:
                 raise ReadFailed(str(error)) from error
         except ReadFailed as error:
-            source_failed(f'goal:{goal.name}', measures.read_of(goal.measure), error.reason)
+            source_failed(source or f'goal:{goal.name}', measures.read_of(goal.measure), error.reason)
             raise
 
-    def held(self, goal: goals.Goal) -> long_run.Held:
-        """Everything the goal's app holds of its measure, or ReadFailed naming why, its source logged.
+    def held(self, goal: goals.Goal, source: str) -> long_run.Held:
+        """Everything the goal's app holds of its measure, or ReadFailed naming why, logged as ``source``.
 
         A whole set whose answer dates none of its done ones is dated by the
         measure's completions over every day.
@@ -137,14 +137,14 @@ class MeasureReads:
         if whole is None:
             raise ReadFailed(f'{goal.measure} has no whole set to read goal {goal.name} against')
         try:
-            answer = self.readers.whole_set(goal.measure, goal.measure_of)
+            answer = self.readers.whole_set(whole.read, goal.measure_of)
             rows = None if whole.dated else self.readers.completions_rows(str(found.adapter), long_run.ever(self.now), self.now)
             try:
-                return long_run.held(goal.measure, goal.measure_of, answer, rows, self.now)
+                return long_run.held(whole.read, goal.measure_of, answer, rows, self.now)
             except (ValueError, TypeError) as error:
                 raise ReadFailed(str(error)) from error
         except ReadFailed as error:
-            source_failed(f'goal:{goal.name}', whole.read, error.reason)
+            source_failed(source, whole.read, error.reason)
             raise
 
     def pursuit_done(self, name: str, bounds: Bounds) -> float:

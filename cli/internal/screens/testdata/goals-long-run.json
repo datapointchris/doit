@@ -23,8 +23,8 @@
       "ended_at": null,
       "end_reason": null,
       "set_by": "chris",
-      "set_at": "2026-12-26T20:00:00.009Z",
-      "valid_from": "2026-12-26T20:00:00.009Z",
+      "set_at": "2026-12-27T01:00:00.009Z",
+      "valid_from": "2026-12-27T01:00:00.009Z",
       "version": "22ca4eb364d33c5c",
       "current": null,
       "waiting": null
@@ -49,8 +49,8 @@
       "ended_at": null,
       "end_reason": null,
       "set_by": "chris",
-      "set_at": "2026-12-26T20:00:00.010Z",
-      "valid_from": "2026-12-26T20:00:00.010Z",
+      "set_at": "2026-12-27T01:00:00.010Z",
+      "valid_from": "2026-12-27T01:00:00.010Z",
       "version": "7c6eb723a3ef3a4f",
       "current": {
         "starts_on": "2026-12-01",
@@ -59,8 +59,8 @@
         "amount": 2.5737704918032787,
         "done": 0.0,
         "left": 2.5737704918032787,
-        "even_pace": 2.1448087566225005,
-        "days_behind": 25.833333495370372,
+        "even_pace": 2.1448087575834363,
+        "days_behind": 25.833333506944445,
         "done_text": "0 of 2.57 · 2.57 left",
         "error": null
       },
@@ -83,8 +83,8 @@
       "ended_at": null,
       "end_reason": null,
       "set_by": "chris",
-      "set_at": "2026-12-26T20:00:00.011Z",
-      "valid_from": "2026-12-26T20:00:00.011Z",
+      "set_at": "2026-12-27T01:00:00.011Z",
+      "valid_from": "2026-12-27T01:00:00.011Z",
       "version": "bbb4da81f90ce233",
       "current": {
         "starts_on": "2026-12-01",
@@ -120,8 +120,8 @@
       "ended_at": null,
       "end_reason": null,
       "set_by": "chris",
-      "set_at": "2026-12-26T20:00:00.012Z",
-      "valid_from": "2026-12-26T20:00:00.012Z",
+      "set_at": "2026-12-27T01:00:00.012Z",
+      "valid_from": "2026-12-27T01:00:00.012Z",
       "version": "8e673157cd941c67",
       "current": {
         "starts_on": "2026-12-01",
@@ -130,8 +130,8 @@
         "amount": 0.3076923076923077,
         "done": 1.0,
         "left": 0.0,
-        "even_pace": 0.2564102580185645,
-        "days_behind": -74.91666650462962,
+        "even_pace": 0.25641025813344365,
+        "days_behind": -74.91666649305556,
         "done_text": "1 of 0.31 · met, 0.69 over",
         "error": null
       },
@@ -156,8 +156,8 @@
       "ended_at": null,
       "end_reason": null,
       "set_by": "chris",
-      "set_at": "2026-12-26T20:00:00.013Z",
-      "valid_from": "2026-12-26T20:00:00.013Z",
+      "set_at": "2026-12-27T01:00:00.013Z",
+      "valid_from": "2026-12-27T01:00:00.013Z",
       "version": "d1e026f5b18aab7f",
       "current": {
         "starts_on": "2026-12-21",
@@ -166,8 +166,8 @@
         "amount": 2.0,
         "done": 1.0,
         "left": 1.0,
-        "even_pace": 1.666666712962963,
-        "days_behind": 2.333333495370371,
+        "even_pace": 1.6666667162698414,
+        "days_behind": 2.333333506944445,
         "done_text": "1 of 2 · 1 left",
         "error": null
       },
@@ -204,10 +204,10 @@
       ],
       "last_year": 16,
       "finish_on": "2043-07-19",
-      "asks_per_year": 51.599999999999994,
-      "pace_text": "at 16 a year all 330 are read in 2043; 258 by 2031-12-31 asks 52 a year",
+      "asks_per_year": 53.0,
+      "pace_text": "at 16 a year all 330 are read in 2043; the 265 left by 2031-12-31 ask 53 a year",
       "weeks": null,
-      "settled": null,
+      "started_by_state": null,
       "pursuit_minutes": 90.0,
       "error": null
     },
@@ -227,10 +227,10 @@
       ],
       "last_year": 6,
       "finish_on": "2052-02-25",
-      "asks_per_year": 30.885245901639344,
-      "pace_text": "at 6 a year all 157 are done in 2052; 157 by 2031-12-31 asks 31 a year",
+      "asks_per_year": 29.704918032786885,
+      "pace_text": "at 6 a year all 157 are done in 2052; the 151 left by 2031-12-31 ask 30 a year",
       "weeks": null,
-      "settled": null,
+      "started_by_state": null,
       "pursuit_minutes": 0.0,
       "error": null
     },
@@ -248,7 +248,7 @@
       "asks_per_year": null,
       "pace_text": null,
       "weeks": null,
-      "settled": null,
+      "started_by_state": null,
       "pursuit_minutes": null,
       "error": "learning answered 503 to GET /overview: learning is down"
     },
@@ -258,7 +258,7 @@
       "unit": "records",
       "total": 5,
       "done": 3,
-      "text": "3 of 5 slate records started · 1 kept or set aside",
+      "text": "3 of 5 records started · 2 active · 1 completed",
       "done_words": "started",
       "by_year": [
         {
@@ -268,10 +268,13 @@
       ],
       "last_year": 3,
       "finish_on": "2027-08-26",
-      "asks_per_year": 3.6923076923076925,
-      "pace_text": "at 3 a year all 5 are started in 2027; 5 by 2027-12-31 asks 3.7 a year",
+      "asks_per_year": 1.8461538461538463,
+      "pace_text": "at 3 a year all 5 are started in 2027; the 2 left by 2027-12-31 ask 1.8 a year",
       "weeks": null,
-      "settled": 1,
+      "started_by_state": {
+        "active": 2,
+        "completed": 1
+      },
       "pursuit_minutes": null,
       "error": null
     },
@@ -303,7 +306,7 @@
         0.0,
         1.0
       ],
-      "settled": null,
+      "started_by_state": null,
       "pursuit_minutes": null,
       "error": null
     }

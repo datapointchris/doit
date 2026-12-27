@@ -11,7 +11,8 @@ Each row is a goal, read on one of three bases:
 
 A row with a total reads its pace from the dates of the done ones. It counts
 each year, and rolls the last year's count forward to the year the total is
-reached. Where the goal names a target and an end, it says what that asks a year.
+reached. Where the goal names an end, the row says what the rest of its total
+asks a year by then.
 
 Nothing here reads an app or a store. The service hands each function what it read.
 """
@@ -37,14 +38,9 @@ RATE = 'rate'
 
 # How many Monday weeks a rate row counts, this one among them.
 RATE_WEEKS = 13
-# The days a pace counts back over, as `doit goals show` reads the last year.
-LAST_YEAR_DAYS = 365
 DAYS_A_YEAR = 365.25
 # Before any record an app holds, so a read from it reads everything.
 EVER = dt.date(1970, 1, 1)
-
-# The slate states that settle a started record: completed, kept as someday, or dropped.
-SETTLED_STATES = ('completed', 'someday', 'dropped')
 
 
 class Held(NamedTuple):
@@ -53,8 +49,13 @@ class Held(NamedTuple):
     total: int
     done: int
     done_on: list[dt.date]
-    # How many started records are settled, for a measure that counts records started, and None for any other.
-    settled: int | None = None
+    # How many started records stand in each of slate's states, for a measure that counts records started, and None for any other.
+    started_by_state: dict[str, int] | None = None
+
+
+def source_of(goal: goals.Goal) -> str:
+    """The source a long-run row's failed read logs, apart from the goal's period, which reads the same measure."""
+    return f'goal:{goal.name}:long-run'
 
 
 def basis_of(goal: goals.Goal) -> str:
@@ -104,16 +105,20 @@ def track_items(answer: object, measure_of: str | None, rows: object, now: dt.da
     """
     if not isinstance(answer, dict) or not isinstance(answer.get('tracks'), list):
         raise ValueError("learning's overview came without its tracks")
-    failed = [w for w in answer.get('warnings') or [] if isinstance(w, dict) and w.get('part') == 'tracks']
-    if failed or (not answer['tracks'] and answer.get('warnings')):
-        said = '; '.join(str(w.get('message', '')) for w in failed or answer['warnings'] if isinstance(w, dict))
-        raise ValueError(f'learning could not read its tracks, so their items cannot be counted: {said}')
+    warned = [w for w in answer.get('warnings') or [] if isinstance(w, dict) and w.get('section') == 'tracks']
+    said = ''.join(f': {w.get("message", "")}' for w in warned[:1])
     tracks = [track for track in answer['tracks'] if isinstance(track, dict)]
+    if not tracks and warned:
+        raise ValueError(f'learning could not read its tracks, so their items cannot be counted{said}')
     if measure_of is not None:
         tracks = [track for track in tracks if measure_of in (track.get('display_name'), track.get('name'))]
         if not tracks:
             raise ValueError(f'track {measure_of} is gone from learning, so its items cannot be counted')
-    progress = [track.get('progress') or {} for track in tracks]
+    # learning leaves out the progress of a track it failed to count, so the rest would read as the whole.
+    uncounted = [str(track.get('display_name') or track.get('name')) for track in tracks if not isinstance(track.get('progress'), dict)]
+    if uncounted:
+        raise ValueError(f'learning answered no progress for {", ".join(uncounted)}, so its items cannot be counted{said}')
+    progress = [track['progress'] for track in tracks]
     done = listed(rows, "learning's completed items")
     if measure_of is not None:
         done = [row for row in done if row.get('track_name') == measure_of]
@@ -132,28 +137,29 @@ def plan_steps(answer: object, measure_of: str | None, rows: object, now: dt.dat
 
 
 def pursuit_records(answer: object, measure_of: str | None, rows: object, now: dt.datetime) -> Held:
-    """slate's records in the pursuit, the day each started one started, and how many of those are settled."""
+    """slate's records in the pursuit, the day each started one started, and how many started ones stand in each state."""
     records = listed(answer, "slate's records in the pursuit")
     started = [record for record in records if record.get('started_at')]
-    settled = sum(1 for record in started if record.get('state') in SETTLED_STATES)
-    return Held(len(records), len(started), days_of(started, 'started_at', now), settled)
+    states = Counter(str(record.get('state')) for record in started)
+    return Held(len(records), len(started), days_of(started, 'started_at', now), dict(sorted(states.items())))
 
 
+# Each whole set's parser, keyed by the read that `measures.WholeSet.read` names.
 HELD: dict[str, Callable[[object, str | None, object, dt.datetime], Held]] = {
-    'life.books_finished': owned_books,
-    'learning.items_done': track_items,
-    'producer.steps_done': plan_steps,
-    'slate.records_started': pursuit_records,
+    'life-owned-books': owned_books,
+    'learning-tracks': track_items,
+    'producer-plan': plan_steps,
+    'slate-pursuit-records': pursuit_records,
 }
 
 
-def held(measure: str, measure_of: str | None, answer: object, rows: object, now: dt.datetime) -> Held:
-    """The measure's whole set as its app answered it, refused with a ValueError naming what the answer lacks.
+def held(read: str, measure_of: str | None, answer: object, rows: object, now: dt.datetime) -> Held:
+    """The whole set as its app answered the read ``read``, refused with a ValueError naming what the answer lacks.
 
     ``rows`` are the measure's completions over every day, for a whole set
     whose own answer dates none of its done ones, and None for the rest.
     """
-    return HELD[measure](answer, measure_of, rows, now)
+    return HELD[read](answer, measure_of, rows, now)
 
 
 def by_year(days: Sequence[dt.date], today: dt.date) -> list[dict[str, int]]:
@@ -165,8 +171,9 @@ def by_year(days: Sequence[dt.date], today: dt.date) -> list[dict[str, int]]:
 
 
 def in_last_year(days: Sequence[dt.date], today: dt.date) -> int:
-    since = today - dt.timedelta(days=LAST_YEAR_DAYS)
-    return sum(1 for day in days if since < day <= today)
+    """How many of ``days`` fall in `goals.last_year`, the window `doit goals show` prices a pace at."""
+    since = goals.last_year_starts(today)
+    return sum(1 for day in days if since <= day <= today)
 
 
 def count_text(amount: float, unit: str) -> str:
@@ -177,24 +184,29 @@ def count_text(amount: float, unit: str) -> str:
 
 
 def pace_text(
-    goal: goals.Goal, total: float, done: float, per_year: float, toward: float | None, now: dt.datetime, done_words: str
+    goal: goals.Goal, total: float, done: float, per_year: float, now: dt.datetime, done_words: str
 ) -> tuple[str, dt.date | None, float | None]:
-    """When the last year's pace reaches the total, and what the goal's target asks a year, with the finish day and the ask."""
+    """When the last year's pace reaches the total, and what the rest asks a year by the goal's end, with the finish day and the ask.
+
+    The ask divides the row's own rest over the goal's periods left, so every
+    figure on the row counts from one baseline.
+    """
     today, unit = now.date(), goal.unit
     left = total - done
-    finish = None
     if left <= 0:
-        said = f'all {count_text(total, unit)} are {done_words}'
-    elif per_year > 0:
+        return f'all {count_text(total, unit)} are {done_words}', None, None
+    finish = None
+    if per_year > 0:
         finish = today + dt.timedelta(days=left / per_year * DAYS_A_YEAR)
         said = f'at {count_text(per_year, unit)} a year all {count_text(total, unit)} are {done_words} in {finish.year}'
     else:
         said = f'with none {done_words} in the last year, no pace reaches the {count_text(left, unit)} left'
     asks = None
-    proposed = None if toward is None else goals.proposed_amount(goal, toward, today)
-    if proposed is not None and goal.target is not None and goal.ends_on is not None:
-        asks = goals.readings(goal, proposed).per_year
-        said += f'; {count_text(goal.target, unit)} by {goal.ends_on.isoformat()} asks {count_text(asks, unit)} a year'
+    periods = goals.periods_left(goal, today)
+    if periods and goal.ends_on is not None:
+        asks = goals.readings(goal, left / periods).per_year
+        verb = 'asks' if left == 1 else 'ask'
+        said += f'; the {count_text(left, unit)} left by {goal.ends_on.isoformat()} {verb} {count_text(asks, unit)} a year'
     return said, finish, asks
 
 
@@ -214,43 +226,42 @@ def answer_of(goal: goals.Goal, basis: str, **figures: Any) -> dict:
         'asks_per_year': None,
         'pace_text': None,
         'weeks': None,
-        'settled': None,
+        'started_by_state': None,
         'pursuit_minutes': None,
         'error': None,
         **figures,
     }
 
 
-def beside(text: str, goal: goals.Goal, settled: int | None, pursuit_minutes: float | None) -> str:
-    """The row's text with its settled records and the minutes logged on its paced pursuit beside it."""
-    if settled is not None:
-        text += f' · {settled} kept or set aside'
+def beside(text: str, goal: goals.Goal, started_by_state: dict[str, int] | None, pursuit_minutes: float | None) -> str:
+    """The row's text with its started records in each of slate's states, and the minutes logged on its paced pursuit, beside it."""
+    text += ''.join(f' · {count} {state}' for state, count in (started_by_state or {}).items())
     if pursuit_minutes is not None:
         text += f' · {goals.amount_text(pursuit_minutes, "minutes")} on {goal.pursuit}'
     return text
 
 
-def total_row(goal: goals.Goal, found: Held, toward: float | None, pursuit_minutes: float | None, now: dt.datetime) -> dict:
+def total_row(goal: goals.Goal, found: Held, pursuit_minutes: float | None, now: dt.datetime) -> dict:
     """A goal read against its app's whole set: the app's done of its total, each year's count, and the pace."""
     words = measures.MEASURES[goal.measure].whole_set
     if words is None:
         raise ValueError(f'{goal.measure} has no whole set to read a goal against')
     per_year = in_last_year(found.done_on, now.date())
-    said, finish, asks = pace_text(goal, found.total, found.done, per_year, toward, now, words.done)
+    said, finish, asks = pace_text(goal, found.total, found.done, per_year, now, words.done)
     text = f'{count_text(found.done, goal.unit)} of {count_text(found.total, goal.unit)} {words.words} {words.done}'
     return answer_of(
         goal,
         APP_TOTAL,
         total=found.total,
         done=found.done,
-        text=beside(text, goal, found.settled, pursuit_minutes),
+        text=beside(text, goal, found.started_by_state, pursuit_minutes),
         done_words=words.done,
         by_year=by_year(found.done_on, now.date()),
         last_year=per_year,
         finish_on=None if finish is None else finish.isoformat(),
         asks_per_year=asks,
         pace_text=said,
-        settled=found.settled,
+        started_by_state=found.started_by_state,
         pursuit_minutes=pursuit_minutes,
     )
 
@@ -258,7 +269,7 @@ def total_row(goal: goals.Goal, found: Held, toward: float | None, pursuit_minut
 def target_row(goal: goals.Goal, toward: float, per_year: float, pursuit_minutes: float | None, now: dt.datetime) -> dict:
     """A goal read toward its target: what counts since its first day, and the pace of the last year."""
     target = float(goal.target or 0)
-    said, finish, asks = pace_text(goal, target, toward, per_year, toward, now, 'done')
+    said, finish, asks = pace_text(goal, target, toward, per_year, now, 'done')
     text = goals.done_text(toward, target, goal.unit) + ('' if goal.unit == 'minutes' else f' {goal.unit}') + ' toward the target'
     return answer_of(
         goal,

@@ -9,10 +9,10 @@ Goals ────────────────────────�
 Long run ───────────────────────────────────────────────────────────────────────────────────────────
   read-the-shelf   ██████░░░░░░░░░░░░░░░░░░░░░░  65 of 330 owned books read · 1h 30m on read
                    read by year  2023 ▂ 4 · 2024 █ 34 · 2025 ▃ 11 · 2026 ▄ 16
-                   at 16 a year all 330 are read in 2043; 258 by 2031-12-31 asks 52 a year
+                   at 16 a year all 330 are read in 2043; the 265 left by 2031-12-31 ask 53 a year
   album-and-piano  █░░░░░░░░░░░░░░░░░░░░░░░░░░░  6 of 157 plan steps done · 0h on music
-                   at 6 a year all 157 are done in 2052; 157 by 2031-12-31 asks 31 a year
+                   at 6 a year all 157 are done in 2052; the 151 left by 2031-12-31 ask 30 a year
   learning         failed to read: learning answered 503 to GET /overview: learning is down
-  audio-visual     █████████████████░░░░░░░░░░░  3 of 5 slate records started · 1 kept or set aside
-                   at 3 a year all 5 are started in 2027; 5 by 2027-12-31 asks 3.7 a year
+  audio-visual     █████████████████░░░░░░░░░░░  3 of 5 records started · 2 active · 1 completed
+                   at 3 a year all 5 are started in 2027; the 2 left by 2027-12-31 ask 1.8 a year
   exercise         ·█·█···█····█  4 sittings in 13 weeks · no total exists, so this is a rate

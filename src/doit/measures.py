@@ -13,14 +13,15 @@ saying this release has no reader for it.
 | `life.books_finished` | none | books | the `life-books` adapter, by `read_finish_date` |
 | `learning.items_done` | a track, or none | items | the `learning-completed` adapter, by `completed_at` |
 | `producer.steps_done` | none | steps | producer's plan, by each step's `done_at` |
-| `slate.records_started` | a slate pursuit's number | records | slate's initiatives and ideas in it, by the first issue done |
+| `slate.records_started` | a slate pursuit's number | records | slate's initiatives and ideas in it, by its burn-up |
 
 A log pays its pursuit, never a goal's count. An hour of reading pays the `read`
 pursuit's minutes, and only a book finished in life pays a books goal.
 
 A measure with a `whole_set` names everything its app holds of it, done or not,
 such as the owned books. The long-run rows of `doit goals list` count against
-that set, as `doit.long_run` reads it.
+that set, as `doit.long_run` reads it. The set's `read` names its parser in
+`long_run.HELD` and its read in the service's `Readers.whole_set_reads`.
 
 Nothing here reads an app or a store. The service hands each function what it read.
 """
@@ -138,7 +139,7 @@ MEASURES = {
         'required',
         None,
         "a slate pursuit's number, a whole number",
-        whole_set=WholeSet('slate-pursuit-records', 'slate records', 'started'),
+        whole_set=WholeSet('slate-pursuit-records', 'records', 'started'),
         numbered=True,
     ),
 }
