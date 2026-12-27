@@ -6,9 +6,12 @@ import (
 	"net/url"
 )
 
-// Document is one of the service's documents, as its whole text.
+// Document is one of the service's documents, as its whole text and its
+// version. A template's version is the one a save of text built on nothing
+// saved names.
 type Document struct {
-	Text string `json:"text"`
+	Text    string `json:"text"`
+	Version string `json:"version"`
 }
 
 // documentPath is the route of the document called name.
@@ -28,10 +31,16 @@ func (c *Client) DocumentTemplate(ctx context.Context, name string) (Document, e
 	return answer, err
 }
 
-// SaveDocument replaces the document called name with text. The service
-// validates the whole text and refuses it with 422, naming the first fault.
-func (c *Client) SaveDocument(ctx context.Context, name, text string) error {
-	return c.Put(ctx, documentPath(name), map[string]string{"text": text}, nil)
+// SaveDocument replaces the document called name with text, built on the
+// version the edit loaded, and answers the version it now stands at. The
+// service validates the whole text and refuses it with 422, naming the first
+// fault. It refuses a version that another save has moved past with 409.
+func (c *Client) SaveDocument(ctx context.Context, name, text, loaded string) (string, error) {
+	var answer struct {
+		Version string `json:"version"`
+	}
+	err := c.Put(ctx, documentPath(name), map[string]string{"text": text, "version": loaded}, &answer)
+	return answer.Version, err
 }
 
 // SourcesContract reads the shape of a lane, as an annotated example. Every

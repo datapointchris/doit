@@ -40,6 +40,7 @@ from . import documents
 from .computed_views import Views
 from .computed_views import instant
 from .errors import NotFound
+from .errors import PreconditionRequired
 from .errors import install_error_handlers
 from .forecasting import ForecastLoop
 from .settings import Settings
@@ -66,6 +67,14 @@ class Written(Strict):
 
 class DocumentBody(Strict):
     text: str = Field(description='The whole document as YAML, comments included.')
+    version: str | None = Field(
+        None,
+        description=(
+            'The version the edit loaded: the `version` that GET of the document answered, or that its template '
+            'answered where none is saved yet. A save on a version another save has moved past is refused with 409, '
+            'and one naming none with 428.'
+        ),
+    )
 
 
 class Keyed(Written):
@@ -251,26 +260,44 @@ def create_app(
         found = store.document(name) if name in documents.NAMES else None
         if found is None:
             raise NotFound(f'no document named {name}' if name not in documents.NAMES else f'{name} has not been written yet')
-        return {'name': found.name, 'text': found.text, 'edited_by': found.edited_by, 'valid_from': found.valid_from}
+        return {
+            'name': found.name,
+            'text': found.text,
+            'edited_by': found.edited_by,
+            'valid_from': found.valid_from,
+            'version': documents.version_of(found.text),
+        }
 
     @api.put('/documents/{name}')
     def document_write(name: str, body: DocumentBody, caller: Person) -> dict:
         """Replace a document. It is validated whole first, and a refusal names the first fault and writes nothing.
 
+        The save names the version it loaded. One that another save has moved past is refused with 409, naming the
+        version held, and one naming none with 428. The answer names the version the document now stands at.
+
         A pursuits save retires the standing draw, because a pace or a delay cost it changes reorders `next`.
         """
+        if body.version is None:
+            raise PreconditionRequired(
+                f'a save of {name} names the version of it the edit loaded, and this one names none. '
+                'Run `doit update` for a doit that sends it.'
+            )
         now = views.now()
-        saved = documents.save(store, name, body.text, caller.who, now)
+        saved = documents.save(store, name, body.text, caller.who, now, body.version)
         if name == 'pursuits':
             views.retire_draw(now)
         return saved
 
     @api.get('/documents/{name}/template')
     def document_template(name: str, caller: Person) -> dict:
-        """The annotated starting text that an edit opens where the document has not been written yet."""
+        """The annotated starting text that an edit opens where the document has not been written yet.
+
+        Its `version` is the one a save of text built on nothing saved names, so a save from it is refused once the
+        document is saved.
+        """
         if name not in documents.NAMES:
             raise NotFound(f'no document named {name}')
-        return {'name': name, 'text': documents.TEMPLATES[name]}
+        return {'name': name, 'text': documents.TEMPLATES[name], 'version': documents.NOTHING_SAVED}
 
     @api.get('/documents/{name}/versions')
     def document_versions(name: str, caller: Person) -> list[dict]:

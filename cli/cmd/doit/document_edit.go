@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	udiff "github.com/aymanbagabas/go-udiff"
 	"github.com/datapointchris/gotermboard"
 	"github.com/datapointchris/gotermstyle"
 	"github.com/spf13/cobra"
@@ -19,30 +21,28 @@ import (
 )
 
 // editDocument edits one of the service's documents in the editor, starting from
-// its template where none is written yet. The service validates the whole
-// text and writes nothing it refuses. A refusal names the first fault and
-// reopens the edit with the text as it was left. A save that fails any other
-// way keeps the text on this desk, and the next edit starts from it. It
-// reports whether a document now stands.
+// its template where none is written yet. The save names the version the edit
+// loaded. The service validates the whole text and writes nothing it refuses.
+// A refusal names the first fault and reopens the edit with the text as it was
+// left. A save on a version that another save moved past keeps the edit, shows
+// it beside the text now held, and asks which to start from. A save that fails
+// any other way keeps the text on this desk, beside the version it loaded, and
+// the next edit starts from it. It reports whether a document now stands.
 func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool, error) {
 	ctx, out, errOut := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
-	held, err := client.Document(ctx, name)
-	stored := true
+	held, stored, err := loadDocument(ctx, client, name)
 	if err != nil {
-		var refused *service.Refused
-		if !errors.As(err, &refused) || refused.Status != http.StatusNotFound {
-			return false, err
-		}
-		if held, err = client.DocumentTemplate(ctx, name); err != nil {
-			return false, err
-		}
-		stored = false
+		return false, err
 	}
-	text, original := held.Text, held.Text
-	kept := filepath.Join(deskfiles.StateDir(), name+"-unsaved.yml")
-	if saved, err := os.ReadFile(kept); err == nil {
-		text = string(saved)
-		_, _ = fmt.Fprintln(errOut, yellow(errOut, fmt.Sprintf("%s: starting from the edit kept at %s, which was never saved.", name, kept)))
+	kept := keptEditOf(name)
+	text := held.Text
+	if keptText, loaded, found := kept.read(); found {
+		if loaded != nil && *loaded == held.Version {
+			text = keptText
+			_, _ = fmt.Fprintln(errOut, yellow(errOut, fmt.Sprintf("%s: starting from the edit kept at %s, which was never saved.", name, kept.text)))
+		} else if text, err = startingText(out, errOut, name, kept, keptText, loaded, held); err != nil {
+			return false, err
+		}
 	}
 	folder, err := os.MkdirTemp("", "doit-")
 	if err != nil {
@@ -62,16 +62,16 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 			return false, err
 		}
 		text = string(edited)
-		if text == original && stored {
-			_ = os.Remove(kept)
+		if text == held.Text && stored {
+			kept.remove()
 			_, _ = fmt.Fprintf(out, "%s: no change.\n", name)
 			return true, nil
 		}
-		err = client.SaveDocument(ctx, name, text)
+		_, err = client.SaveDocument(ctx, name, text, held.Version)
 		var refused *service.Refused
 		switch {
 		case err == nil:
-			_ = os.Remove(kept)
+			kept.remove()
 			_, _ = fmt.Fprintf(out, "%s: saved.\n", name)
 			return true, nil
 		case errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity:
@@ -82,13 +82,140 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 			if answer, err := asked(out, "  Edit again? [Y/n] "); err != nil || strings.EqualFold(answer, "n") || strings.EqualFold(answer, "no") {
 				return false, nil
 			}
-		default:
-			if keepErr := deskfiles.Replace(kept, []byte(text)); keepErr != nil {
-				return false, fmt.Errorf("%w, and the edit could not be kept at %s: %w", err, kept, keepErr)
+		case errors.As(err, &refused) && refused.Status == http.StatusConflict:
+			loaded := held.Version
+			if keepErr := kept.write(text, loaded); keepErr != nil {
+				return false, fmt.Errorf("%w, and the edit could not be kept at %s: %w", err, kept.text, keepErr)
 			}
-			return false, fmt.Errorf("%w, and the edit is kept at %s, where `doit %s edit` starts from it", err, kept, name)
+			_, _ = fmt.Fprintln(errOut, yellow(errOut, name+": "+refused.Message))
+			if held, stored, err = loadDocument(ctx, client, name); err != nil {
+				return false, fmt.Errorf("%w, and the edit is kept at %s, where `doit %s edit` starts from it", err, kept.text, name)
+			}
+			if text, err = startingText(out, errOut, name, kept, text, &loaded, held); err != nil {
+				return false, err
+			}
+		default:
+			if keepErr := kept.write(text, held.Version); keepErr != nil {
+				return false, fmt.Errorf("%w, and the edit could not be kept at %s: %w", err, kept.text, keepErr)
+			}
+			return false, fmt.Errorf("%w, and the edit is kept at %s, where `doit %s edit` starts from it", err, kept.text, name)
 		}
 	}
+}
+
+// loadDocument reads the document called name, or its template where none is
+// saved, and whether one is saved.
+func loadDocument(ctx context.Context, client *service.Client, name string) (service.Document, bool, error) {
+	held, err := client.Document(ctx, name)
+	if err == nil {
+		return held, true, nil
+	}
+	var refused *service.Refused
+	if !errors.As(err, &refused) || refused.Status != http.StatusNotFound {
+		return service.Document{}, false, err
+	}
+	held, err = client.DocumentTemplate(ctx, name)
+	return held, false, err
+}
+
+// keptEdit is an edit kept on this desk after its save failed: its text, and
+// beside it the version of the document that the edit loaded.
+type keptEdit struct{ text, version string }
+
+func keptEditOf(name string) keptEdit {
+	dir := deskfiles.StateDir()
+	return keptEdit{text: filepath.Join(dir, name+"-unsaved.yml"), version: filepath.Join(dir, name+"-unsaved.version")}
+}
+
+// read is the kept text and the version it loaded, which is nil where none is
+// kept beside it. found is false where no edit is kept.
+func (k keptEdit) read() (text string, loaded *string, found bool) {
+	saved, err := os.ReadFile(k.text)
+	if err != nil {
+		return "", nil, false
+	}
+	version, err := os.ReadFile(k.version)
+	if err != nil {
+		return string(saved), nil, true
+	}
+	named := strings.TrimSpace(string(version))
+	return string(saved), &named, true
+}
+
+// write keeps text as built on the version loaded. The old version goes
+// first, so a write cut short leaves text with no version, which reads as moved.
+func (k keptEdit) write(text, loaded string) error {
+	if err := os.Remove(k.version); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := deskfiles.Replace(k.text, []byte(text)); err != nil {
+		return err
+	}
+	return deskfiles.Replace(k.version, []byte(loaded+"\n"))
+}
+
+func (k keptEdit) remove() {
+	_ = os.Remove(k.text)
+	_ = os.Remove(k.version)
+}
+
+// startingText shows a kept edit beside the text the service holds, as a diff,
+// and asks which one the edit starts from. The kept edit names the version it
+// loaded, or nil where it names none, because a doit before versions kept it.
+func startingText(out, errOut io.Writer, name string, kept keptEdit, keptText string, loaded *string, held service.Document) (string, error) {
+	if keptText == held.Text {
+		return held.Text, nil
+	}
+	built := "names no version it was built on"
+	if loaded != nil {
+		built = "was built on " + versionNamed(*loaded)
+	}
+	_, _ = fmt.Fprintln(errOut, yellow(errOut, fmt.Sprintf("%s: the edit kept at %s %s, and the service holds %s.", name, kept.text, built, versionNamed(held.Version))))
+	_, _ = fmt.Fprint(out, paintedDiff(out, udiff.Unified("the text the service holds", "the kept edit", held.Text, keptText)))
+	if !canAsk() {
+		return "", fmt.Errorf("%s: the edit kept at %s may undo a save it never saw, and nobody is here to choose. Run `doit %s edit` at a terminal to choose which text to start from", name, kept.text, name)
+	}
+	for {
+		answer, err := asked(out, "  Start from the kept edit or the saved text? [k/s] ")
+		if err != nil {
+			return "", fmt.Errorf("%s: %w, and the edit stays kept at %s", name, err, kept.text)
+		}
+		switch strings.ToLower(answer) {
+		case "k", "kept":
+			return keptText, nil
+		case "s", "saved":
+			return held.Text, nil
+		}
+	}
+}
+
+func versionNamed(version string) string {
+	if version == "" {
+		return "no saved version"
+	}
+	return "version " + version
+}
+
+// paintedDiff is a unified diff with each removed line red and each added line
+// green, where out renders color.
+func paintedDiff(out io.Writer, diff string) string {
+	file, _ := out.(*os.File)
+	if file == nil {
+		return diff
+	}
+	palette := gotermstyle.PaletteFor(file)
+	lines := strings.SplitAfter(diff, "\n")
+	for index, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "@@"):
+			lines[index] = palette.Paint(gotermstyle.CodeCyan, strings.TrimSuffix(line, "\n")) + "\n"
+		case strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "---"):
+			lines[index] = palette.Paint(gotermstyle.CodeRed, strings.TrimSuffix(line, "\n")) + "\n"
+		case strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+			lines[index] = palette.Paint(gotermstyle.CodeGreen, strings.TrimSuffix(line, "\n")) + "\n"
+		}
+	}
+	return strings.Join(lines, "")
 }
 
 // openInEditor opens path in the person's editor, as gotermboard names it:

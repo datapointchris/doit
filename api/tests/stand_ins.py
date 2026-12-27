@@ -96,3 +96,10 @@ def client_for(
     client = TestClient(create_app(settings=settings, store=store, views=views, verifier=Verifier()))
     client.headers['Authorization'] = f'Bearer {TOKEN}'
     return client
+
+
+def save_document(client: TestClient, name: str, text: str):
+    """PUT `text` as the document `name`, on the version an edit that loaded it just now names."""
+    held = client.get(f'/api/v1/documents/{name}')
+    loaded = held if held.status_code == 200 else client.get(f'/api/v1/documents/{name}/template')
+    return client.put(f'/api/v1/documents/{name}', json={'text': text, 'version': loaded.json()['version']})

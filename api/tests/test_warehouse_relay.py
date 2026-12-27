@@ -12,6 +12,7 @@ import pytest
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceResponse
 from stand_ins import client_for
+from stand_ins import save_document
 
 from doit_api.store import MIGRATIONS
 from doit_api.store import WAREHOUSE_OUTBOX_SCHEMA
@@ -71,7 +72,7 @@ def relay_to(store: Store, collector: Collector) -> WarehouseRelay:
 
 def test_a_logged_entry_ships_under_its_cloudevents_attributes_and_stays_until_the_collector_takes_it(store, collector):
     client = client_for(store)
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    description: Walk\n    cadence: 1d\n'})
+    save_document(client, 'pursuits', 'pursuits:\n  walk:\n    description: Walk\n    cadence: 1d\n')
     entry = client.post('/api/v1/journal/done', json={'pursuit': 'walk', 'machine': 'Desk.local'}).json()['entry']
     relay = relay_to(store, collector)
     held = len(store.unshipped(250, 1 << 20))

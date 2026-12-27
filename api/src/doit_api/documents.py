@@ -8,11 +8,21 @@ Each entry is also a row of its own versioned table, written in the same
 transaction as the text. Those tables are what a question about a document over
 time reads: when a pursuit's delay cost moved, what the sources were last month. A
 document that fails validation is refused whole, and nothing is written.
+
+A document's version is a hash of its saved text, as an HTTP strong ETag is. A
+save names the version it loaded, and one that another save has moved past is
+refused, so a second writer never overwrites an edit it did not see. This is
+optimistic concurrency, as HTTP's `If-Match` does it. A timestamp would not
+serve: two saves in one millisecond, or on a test's fixed clock, share one. A
+save that sends the text already held writes nothing whatever version it names.
+So a client's retry of a save whose answer was lost is answered as the first
+send was.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 from dataclasses import dataclass
 from dataclasses import field
@@ -25,11 +35,21 @@ from doit import sources
 from doit.pursuits import Cycle
 
 from .errors import BadRequest
+from .errors import Conflict
 from .errors import NotFound
 from .store import Store
 from .store import stamp
 
 NAMES = ('pursuits', 'review', 'sources')
+
+# The version of text built on nothing saved, such as a template, which a save names to write a document's first text.
+NOTHING_SAVED = ''
+
+
+def version_of(text: str) -> str:
+    """The version of a document whose saved text is `text`."""
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
 
 # Each document's annotated starting text, which an edit opens where none is written yet.
 TEMPLATES = {'pursuits': pursuits.TEMPLATE, 'review': review.TEMPLATE, 'sources': sources.TEMPLATE}
@@ -135,27 +155,40 @@ def text_or_none(value: object) -> str | None:
     return None if value is None else str(value)
 
 
-def write(connection, name: str, text: str, edited_by: str, at: str) -> dict:
-    """Replace one document and its rows inside an open transaction, and say what moved.
+def write(connection, name: str, text: str, edited_by: str, at: str, loaded: str) -> dict:
+    """Replace one document and its rows inside an open transaction, and say what moved and the version it stands at.
 
     A document whose text is unchanged writes nothing, so its history gains no
-    version that changed nothing.
+    version that changed nothing. Any other save is refused where `loaded` is
+    not the version held.
     """
     tables = projections(name, text)
-    held = connection.execute('SELECT text FROM documents WHERE name = ?', (name,)).fetchone()
+    held = connection.execute('SELECT text, edited_by, valid_from FROM documents WHERE name = ?', (name,)).fetchone()
     if held is not None and held['text'] == text:
-        return {'document': name, 'changed': False}
+        return {'document': name, 'changed': False, 'version': version_of(text)}
+    if loaded != (NOTHING_SAVED if held is None else version_of(held['text'])):
+        raise stale(name, loaded, held)
     Store.put(connection, 'documents', name, {'text': text, 'edited_by': edited_by}, at)
     moved = {table: Store.replace(connection, table, rows, at) for table, rows in tables.items()}
-    return {'document': name, 'changed': True, 'rows': moved}
+    return {'document': name, 'changed': True, 'version': version_of(text), 'rows': moved}
 
 
-def save(store: Store, name: str, text: str, edited_by: str, now: dt.datetime) -> dict:
+def stale(name: str, loaded: str, held) -> Conflict:
+    named = f'version {loaded}' if loaded else 'no saved version'
+    holding = f'version {version_of(held["text"])}, saved by {held["edited_by"]} at {held["valid_from"]}' if held else 'no saved version'
+    return Conflict(
+        f'{name} moved since this edit loaded it: the edit names {named}, and the service holds {holding}. '
+        f'Load {name} again and make the edit on its text.'
+    )
+
+
+def save(store: Store, name: str, text: str, edited_by: str, now: dt.datetime, loaded: str) -> dict:
+    """Write a document built on the version `loaded`, which a stale version refuses with 409."""
     if name not in NAMES:
         raise NotFound(f'no document named {name}; the documents are {", ".join(NAMES)}')
     projections(name, text)
     with store.write() as connection:
-        return write(connection, name, text, edited_by, stamp(now))
+        return write(connection, name, text, edited_by, stamp(now), loaded)
 
 
 def config(store: Store) -> Config:

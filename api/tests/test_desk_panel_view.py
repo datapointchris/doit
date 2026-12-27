@@ -7,6 +7,7 @@ from pathlib import Path
 from jsonschema import Draft7Validator
 from stand_ins import NOW
 from stand_ins import client_for
+from stand_ins import save_document
 from stand_ins import stand_in
 
 from doit import journal
@@ -68,7 +69,7 @@ def seeded(store):
     store.append(logged, 'person-1', long_ago)
     first = client_for(store, {'life': life()}, clock=lambda: NOW - dt.timedelta(days=10))
     for document in ('pursuits', 'review', 'sources'):
-        first.put(f'/api/v1/documents/{document}', json={'text': (RECORDED / f'{document}.yml').read_text()}).raise_for_status()
+        save_document(first, document, (RECORDED / f'{document}.yml').read_text()).raise_for_status()
     first.get('/api/v1/pursuits').raise_for_status()
     return client_for(store, {'life': life()})
 
@@ -147,7 +148,7 @@ def test_a_read_without_draw_saves_no_draw_and_bumps_no_offer_and_nothing_to_dra
 
     paused = (RECORDED / 'pursuits.yml').read_text().replace('    cadence: 1d\n', '    cadence: 1d\n    paused: true\n')
     paused = paused.replace('    weekly_minutes: 180\n', '    weekly_minutes: 180\n    paused: true\n')
-    client.put('/api/v1/documents/pursuits', json={'text': paused}).raise_for_status()
+    save_document(client, 'pursuits', paused).raise_for_status()
     nothing = panel(client, draw='true', machine='desk')
     assert (nothing['suggestion'], nothing['suggestion_reason']) == (None, NOTHING_TO_DRAW)
     assert nothing['pursuits']['status'] == 'ok' and nothing['habits']['status'] == 'ok', 'the rest of the panel still answers'
@@ -168,7 +169,7 @@ def test_a_pile_drawn_first_is_suggested_with_its_command_and_is_neither_counted
     seeded(store)
     counts = json.loads((REPO / 'tests' / 'fixtures' / 'piles' / 'fleet-status-counts-waits-on-person.json').read_text())
     client = client_for(store, {'life': life(), 'fleet': stand_in('fleet', {'/inbox/status-counts': lambda request: counts})})
-    client.put('/api/v1/documents/pursuits', json={'text': (RECORDED / 'pursuits.yml').read_text() + INBOX_PILE}).raise_for_status()
+    save_document(client, 'pursuits', (RECORDED / 'pursuits.yml').read_text() + INBOX_PILE).raise_for_status()
 
     suggestion = panel(client, draw='true', machine='desk', piles='true')['suggestion']
 

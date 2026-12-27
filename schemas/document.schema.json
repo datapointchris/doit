@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:document:v1",
+  "title": "doit document",
+  "description": "One of the documents a person edits, as GET /api/v1/documents/{name} answers it. A save of it is PUT /api/v1/documents/{name} with its text and the version it was built on, which a version that another save has moved past is refused with 409, naming the version held, and a save naming none with 428.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "text",
+    "edited_by",
+    "valid_from",
+    "version"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "enum": [
+        "pursuits",
+        "review",
+        "sources"
+      ],
+      "description": "Which document it is."
+    },
+    "text": {
+      "type": "string",
+      "description": "The whole document as YAML, comments and layout included."
+    },
+    "edited_by": {
+      "type": "string",
+      "description": "The login that saved this text."
+    },
+    "valid_from": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When this text was saved, ISO 8601 UTC to the millisecond."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$",
+      "description": "The version a save of an edit built on this text names, a hash of the text as an HTTP strong ETag is. A save also answers the version it left. The template at GET /api/v1/documents/{name}/template answers the empty string, which a save of text built on nothing saved names."
+    }
+  }
+}

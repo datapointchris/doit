@@ -548,8 +548,16 @@ class Document:
     valid_from: str
 
 
+class StoreAheadOfRelease(RuntimeError):
+    """The store has run more migrations than this release holds, so a newer release wrote a schema this one cannot read."""
+
+
 class Store:
-    """The database at `path`, migrated to the newest schema when it opens."""
+    """The database at `path`, migrated to the newest schema when it opens.
+
+    A store that a newer release migrated is refused, because this release would
+    read tables whose meaning moved past it and answer from them with no error.
+    """
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -558,6 +566,11 @@ class Store:
         with self.connect() as connection:
             connection.execute('PRAGMA journal_mode = WAL')
             ran = connection.execute('PRAGMA user_version').fetchone()[0]
+            if ran > len(MIGRATIONS):
+                raise StoreAheadOfRelease(
+                    f'{path} has run {ran} migrations, and this release of doit-api holds {len(MIGRATIONS)}. '
+                    'A newer release migrated it, so run that release, or restore a copy taken before it.'
+                )
             if MIGRATIONS[ran:]:
                 stop_shipping(connection)
             for number, migration in enumerate(MIGRATIONS[ran:], start=ran + 1):
