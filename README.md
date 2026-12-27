@@ -111,7 +111,8 @@ naming the flag that would have answered.
 | What is this machine set to, and who set it | `config show` | the config file, the environment and the defaults, asking no service |
 | How long have I been at the desk | `desk-nudge status` | this desk's clock, asking no service |
 | What can I mark done from here | `desk-nudge panel open` to click them done in a window, `desk-nudge panel show`, or `tui` | the rows that the desk nudge's watch last read from `today` and `pursuits`, asking no service |
-| What does a document say, and what changed between two of its versions | the page's documents tab, or `doit <name> edit` | the document and its stored versions |
+| What does a document say | `doit <name> edit`, or the page's documents tab | the document |
+| What changed between two of a document's versions | the page's documents tab | the document's stored versions |
 
 The service answers every row except those marked asking no service, reading what the row names.
 
@@ -846,8 +847,10 @@ issuer's confidential client `doit-web`, through
 `GET /api/auth/login`, the callback at `/api/auth/callback` and `POST /api/auth/logout`, and keeps
 each session in its store. `/api/v1` then takes the session's cookie with an `X-CSRF: 1` header
 beside a token. A request carrying a token is judged on the token alone. The login reads the
-issuer in the background, so the service starts while the issuer is down, and only the login
-waits. `/ready` reports it as `browser_login`: `ready`, `connecting` or `off`.
+issuer in the background, so the service starts while the issuer is down. Only a login and its
+callback wait for it. `/ready` reports it as `browser_login`: `ready`, `connecting` or `off`.
+`GET /api/v1/documents` lists every document a person can edit, with `edited_by` and
+`valid_from` null for one nobody has saved, and the page builds its links from that list.
 
 The image is built from the repository root, because the service runs the root package:
 
