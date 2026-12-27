@@ -158,9 +158,13 @@ def hours_with_claude_by_week(settings: ClickHouseSettings, now: dt.datetime, we
 
     A week's hours are the sum of its days' `mean_hours`.
 
-    A day with no row had no hours, as `hours_with_claude` reads one, so a week
-    with no row at all reads 0. The week holding today is left out, because it
-    has not ended.
+    A day with no row inside a build that ran after the weeks ended had no hours,
+    as `hours_with_claude` reads one, so it counts 0. The week holding today is
+    left out, because it has not ended.
+
+    Each build rewrites the whole table and stamps every row with its `as_of`.
+    So a window with no row, or one last built before the window ended, is
+    refused with `ReadFailed`, rather than read as weeks of 0 hours.
     """
     today = now.astimezone(HOURS_ZONE).date()
     until = today - dt.timedelta(days=today.weekday())
@@ -172,6 +176,15 @@ def hours_with_claude_by_week(settings: ClickHouseSettings, now: dt.datetime, we
         built = max((int(row['as_of_ms']) for row in rows), default=None)
     except (KeyError, TypeError, ValueError) as error:
         raise ReadFailed(f'ClickHouse answered the hours with Claude by week read with a row that does not parse: {error!r}') from error
+    table = 'gold.hours_with_claude_by_day'
+    if built is None:
+        raise ReadFailed(f'{table} holds no row from {since:%a %d %b} to {until:%a %d %b}, so it was never built over those weeks')
+    built_at = dt.datetime.fromtimestamp(built / 1000, dt.UTC)
+    if built_at < dt.datetime.combine(until, dt.time(), HOURS_ZONE):
+        shown = built_at.astimezone(HOURS_ZONE)
+        raise ReadFailed(
+            f'{table} was last built {shown:%a %d %b %H:%M %Z}, before its weeks ended on {until:%a %d %b}, so they would read short'
+        )
     starts = [since + dt.timedelta(weeks=index) for index in range(weeks)]
     return {
         'weeks': [

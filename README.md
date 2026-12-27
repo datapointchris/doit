@@ -401,7 +401,8 @@ priced rows ask 95.4h of 84h: 11.4h over, with 9 rows unpriced
 
 - **The fleet's row is measured.** It is the mean `mean_hours` of the 4 whole Monday weeks before
   this one, from the warehouse's `gold.hours_with_claude_by_day`. Where the read fails, the row
-  says so and shows no figure.
+  says so and shows no figure. So does a table with no row over those weeks, or one last built
+  before they ended, because its missing days would otherwise read as hours of 0.
 - **Each `taken` row of the tracked week is declared.** A taken row named for a pursuit holds that
   pursuit, which then leaves its own row. So `--taken work=10` prices `work` once, at 10 hours.
 - **Each goal in force is priced at what its period asks.** A goal on its pursuit's own count

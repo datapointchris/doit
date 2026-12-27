@@ -36,7 +36,13 @@ FLEET_WEEKS = {'2026-11-23': 87, '2026-11-30': 47, '2026-12-07': 52, '2026-12-14
 NINE_HABITS = [{'id': index, 'name': f'habit {index}', 'is_current': True, 'minutes': None} for index in range(1, 10)]
 
 
-def hours_by_day(weeks: Mapping[str, float]) -> list[str]:
+# A build on Sat 26 Dec 2026 at 18:00 UTC, after the four weeks a read on that day asks for.
+BUILT_MS = 1798308000000
+# A build on Tue 01 Dec 2026 at 12:00 UTC, which a read on 26 Dec finds stale: three of its weeks had not ended.
+STALE_BUILT_MS = 1796126400000
+
+
+def hours_by_day(weeks: Mapping[str, float], built_ms: int = BUILT_MS) -> list[str]:
     """ClickHouse's rows for ``weeks``: six days of 6 hours, and the rest of each week on its Monday."""
     lines = []
     for monday, hours in weeks.items():
@@ -44,18 +50,16 @@ def hours_by_day(weeks: Mapping[str, float]) -> list[str]:
         for offset in range(7):
             mean = hours - 36 if offset == 0 else 6.0
             lines.append(
-                json.dumps({'day': (start + dt.timedelta(days=offset)).isoformat(), 'mean_hours': mean, 'as_of_ms': '1766880000000'})
+                json.dumps({'day': (start + dt.timedelta(days=offset)).isoformat(), 'mean_hours': mean, 'as_of_ms': str(built_ms)})
             )
     return lines
 
 
-def warehouse(weeks: Mapping[str, float], asked: list[dict] | None = None, refused: bool = False) -> httpx2.Client:
+def warehouse(weeks: Mapping[str, float], asked: list[dict] | None = None, built_ms: int = BUILT_MS) -> httpx2.Client:
     def answer(request: httpx2.Request) -> httpx2.Response:
         if asked is not None:
             asked.append(dict(request.url.params))
-        if refused:
-            return httpx2.Response(403, text='Code: 497. DB::Exception: doit: Not enough privileges.\n')
-        return httpx2.Response(200, text='\n'.join(hours_by_day(weeks)) + '\n')
+        return httpx2.Response(200, text='\n'.join(hours_by_day(weeks, built_ms)) + '\n')
 
     return served({'/': answer})
 
@@ -181,7 +185,7 @@ def test_the_fit_and_week_reproduce_the_pitch_from_invented_records(store):
 
 
 def test_the_fit_names_each_unpriced_row_and_shows_a_failed_warehouse_read_as_failed(store, caplog):
-    """A refused warehouse read shows the fleet row failed with no figure, and the forecast's day reads budget_minutes.
+    """A warehouse last built before its weeks ended shows the fleet row failed with no figure, and the day reads budget_minutes.
 
     A books goal with no minutes a book is unpriced and leaves read at its own pace, a taken row named work holds
     the work pursuit, and a habit counted inside a pursuit the register no longer holds counts on its own row.
@@ -193,7 +197,7 @@ def test_the_fit_names_each_unpriced_row_and_shows_a_failed_warehouse_read_as_fa
         {'id': 9, 'name': 'old', 'is_current': False, 'minutes': 30},
     ]
     clock = Clock(local('2026-12-26', 20))
-    client = client_for(store, apps={'life': life(habits)}, clock=clock, clickhouse=warehouse({}, refused=True))
+    client = client_for(store, apps={'life': life(habits)}, clock=clock, clickhouse=warehouse({'2026-11-23': 84}, built_ms=STALE_BUILT_MS))
     registered(
         client,
         {
@@ -216,9 +220,8 @@ def test_the_fit_names_each_unpriced_row_and_shows_a_failed_warehouse_read_as_fa
 
     fleet = rows['fleet, hours with Claude']
     assert (fleet['hours'], fleet['hours_text'], fleet['source']) == (None, '—', 'clickhouse')
-    assert (
-        fleet['failed']
-        == 'ClickHouse answered 403 to the hours with Claude by week read: Code: 497. DB::Exception: doit: Not enough privileges.'
+    assert fleet['failed'] == (
+        'gold.hours_with_claude_by_day was last built Tue 01 Dec 07:00 EST, before its weeks ended on Mon 21 Dec, so they would read short'
     )
     assert (rows['work']['kind'], rows['work']['basis'], rows['work']['pursuit']) == (
         'taken',
