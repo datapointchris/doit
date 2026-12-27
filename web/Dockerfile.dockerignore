@@ -1,0 +1,13 @@
+# The context is the repository root. Only the page's sources, its package
+# files, its Caddyfile and the record schemas enter it. npm ci and the build
+# remake the rest.
+*
+!schemas/*.schema.json
+!web/
+web/node_modules
+web/dist
+web/e2e
+web/test-results
+web/playwright-report
+web/src/**/*.spec.ts
+web/*.md

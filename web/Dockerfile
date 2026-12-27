@@ -1,18 +1,21 @@
 # syntax=docker/dockerfile:1
 
 # doit's page: Caddy serving the built page, and passing /api to the service
-# under the compose stack. The build context is this directory.
+# under the compose stack. The build context is the repository root, because
+# the page's field help is read from schemas/ at build. Dockerfile.dockerignore
+# admits only web/ and schemas/.
 
 # The Node major .nvmrc names, because npm's lockfile format changes between majors.
 FROM node:24-alpine AS builder
 
-WORKDIR /web
+WORKDIR /build/web
 
 # Dependencies first, in a layer of their own, so a source change reuses it.
-COPY package.json package-lock.json .npmrc ./
+COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN npm ci --no-audit --no-fund
 
-COPY . .
+COPY schemas/ /build/schemas/
+COPY web/ ./
 RUN npm run build
 
 
@@ -49,8 +52,8 @@ LABEL org.opencontainers.image.source="https://github.com/datapointchris/doit" \
 
 # The copied binary carries no file capability, and needs none to bind 8080.
 COPY --from=caddy-builder /caddy/caddy /usr/bin/caddy
-COPY --from=builder /web/dist /srv
-COPY Caddyfile.docker /etc/caddy/Caddyfile
+COPY --from=builder /build/web/dist /srv
+COPY web/Caddyfile.docker /etc/caddy/Caddyfile
 
 # The base tag's own packages trail the fixes its Alpine branch has published
 # since, so the image upgrades them at build.
