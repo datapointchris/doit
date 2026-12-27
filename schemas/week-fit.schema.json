@@ -222,7 +222,7 @@
               "pursuit",
               "habit"
             ],
-            "description": "taken is the fleet's measured row or a tracked week's taken row. inside fleet is a goal on the hours with Claude by repo, which sits inside the fleet row and adds nothing. goal is a goal in force, priced at what its period asks. pursuit is a paced pursuit that no goal covers, at its own pace. habit is a current life habit."
+            "description": "taken is the fleet's measured row or a tracked week's taken row. inside fleet is a goal whose measure counts inside a taken row, such as hours with Claude by repo inside the fleet row, so it adds nothing. goal is a goal in force, priced at what its period asks. pursuit is a paced pursuit that no goal covers, at its own pace. habit is a current life habit."
           },
           "group": {
             "enum": [

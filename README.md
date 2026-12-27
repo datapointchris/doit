@@ -442,7 +442,9 @@ art              ·  ·  ·  ·  ·  ·       1 of 4
 
 A books goal that converts into read's minutes reads in those minutes, with its count beside them.
 A monthly goal names its month and marks the month's even pace in its bar. With no goal in force,
-`doit week` draws each paced pursuit's week the same way, and names `doit goals set`.
+`doit week` draws each paced pursuit's week the same way, and names `doit goals set`. A converted
+goal whose count fails to read keeps its minutes and says why under its bar. A pursuit whose
+evidence fails to read says so in the strip, in place of its days.
 
 ### `doit next` offers one item of a heading, from its stalest group
 

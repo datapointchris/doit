@@ -145,38 +145,12 @@ class MeasureReads:
         return found.minutes, found.source
 
 
-def span_text(goal: goals.Goal, span: goals.Span) -> str:
-    """How a period is named: `week of Mon 07 Dec`, `2 weeks from Mon 07 Dec`, `month of Jan 2027`."""
-    if goal.period.unit == 'week':
-        start = span.starts_on.strftime('%a %d %b')
-        return f'week of {start}' if goal.period.length == 1 else f'{goal.period.length} weeks from {start}'
-    start = span.starts_on.strftime('%b %Y')
-    return f'month of {start}' if goal.period.length == 1 else f'{goal.period.length} months from {start}'
-
-
-def done_text(done: float, amount: float, unit: str) -> str:
-    """Done against the amount: `1h 00m of 8h`, `2 of 4`."""
-    shown = goals.duration_text(done) if unit == 'minutes' else goals.amount_text(done, unit)
-    return f'{shown} of {goals.amount_text(amount, unit)}'
-
-
-def left_text(done: float, amount: float, unit: str, undone: str = 'short') -> str:
-    """What a period has undone, as `7h 00m short` or `7h 00m left`, or how far past its amount it went."""
-    left = amount - done
-    if left > 0:
-        return f'{goals.duration_text(left) if unit == "minutes" else goals.amount_text(left, unit)} {undone}'
-    over = -left
-    if over <= 0:
-        return 'met'
-    return f'met, {goals.duration_text(over) if unit == "minutes" else goals.amount_text(over, unit)} over'
-
-
 def position_answer(goal: goals.Goal, span: goals.Span, done: float | None, error: str | None, now: dt.datetime) -> dict:
     """The period that asks the goal's amount now, and where it stands, or why its measure could not be read."""
     answer: dict[str, Any] = {
         'starts_on': span.starts_on.isoformat(),
         'ends_on': span.ends_on.isoformat(),
-        'span_text': span_text(goal, span),
+        'span_text': goals.span_text(goal, span),
         'amount': goal.amount,
         'done': None,
         'left': None,
@@ -194,7 +168,9 @@ def position_answer(goal: goals.Goal, span: goals.Span, done: float | None, erro
         'left': place.left,
         'even_pace': place.even_pace,
         'days_behind': place.days_behind,
-        'done_text': f'{done_text(place.done, place.amount, goal.unit)} · {left_text(place.done, place.amount, goal.unit, "left")}',
+        'done_text': goals.done_text(place.done, place.amount, goal.unit)
+        + ' · '
+        + goals.left_text(place.done, place.amount, goal.unit, 'left'),
     }
 
 
@@ -210,7 +186,7 @@ def period_answer(goal: goals.Goal, row: Mapping[str, Any], live: float | None, 
         'goal': row['goal'],
         'starts_on': row['starts_on'],
         'ends_on': row['ends_on'],
-        'span_text': span_text(goal, span),
+        'span_text': goals.span_text(goal, span),
         'amount': row['amount'],
         'unit': goal.unit,
         'done': done,
@@ -222,7 +198,9 @@ def period_answer(goal: goals.Goal, row: Mapping[str, Any], live: float | None, 
         'note': row['note'],
         'floor': goal.floor,
         'error': None if row['frozen_at'] is not None else error,
-        'done_text': None if done is None else f'{done_text(done, row["amount"], goal.unit)} · {left_text(done, row["amount"], goal.unit)}',
+        'done_text': None
+        if done is None
+        else f'{goals.done_text(done, row["amount"], goal.unit)} · {goals.left_text(done, row["amount"], goal.unit)}',
         'proposed_amount': extras.get('proposed_amount'),
         'measured_minutes_per_unit': extras.get('measured_minutes_per_unit'),
         'finish_on': extras.get('finish_on'),
@@ -323,7 +301,7 @@ def history_changes(goal_versions: list[dict], period_versions: list[dict], unit
         if key not in seen:
             change = f'period from {version["starts_on"]} closed, asking {asked}'
         else:
-            done = '' if version['done'] is None else f', {done_text(version["done"], version["amount"], unit)}'
+            done = '' if version['done'] is None else f', {goals.done_text(version["done"], version["amount"], unit)}'
             change = f'period from {version["starts_on"]} {version["review"].replace("_", " ")}{done}'
         seen.add(key)
         changes.append({'at': version['valid_from'], 'goal': version['goal'], 'what': 'period', 'change': change, 'by': None})

@@ -51,6 +51,8 @@ class Measure:
     subject_field: str | None
     # What measure_of is, in a refusal.
     of: str
+    # The fit's taken row this measure's hours already count inside, such as the fleet row, so a goal on it adds none of its own.
+    counted_inside: str | None = None
 
 
 MEASURES = {
@@ -100,6 +102,12 @@ def unit_of(measure: str, measure_of: str | None, register: Mapping[str, dict]) 
     if measure == PURSUIT:
         return 'minutes' if pursuits.is_timed(register.get(str(measure_of)) or {}) else 'sittings'
     return MEASURES[measure].unit
+
+
+def counted_inside(measure: str) -> str | None:
+    """The fit's taken row whose hours already hold a goal on ``measure``, or None where its hours are its own."""
+    found = MEASURES.get(measure)
+    return None if found is None else found.counted_inside
 
 
 def one_of(measure: str, unit: str) -> str:

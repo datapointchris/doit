@@ -67,7 +67,7 @@ def test_a_count_by_a_date_divides_down_and_an_amount_rolls_up():
     assert shown(SHELF, goals.amount_for(SHELF, 20), today) == (20, 1.7, 0.38, 2039)
     assert shown(SHELF, in_force, today) == (52, 4.3, 0.99, 2031)
     assert shown(PAINTING, 1, today) == (52, 4.3, 1.0, None)
-    assert goals.rate_line(SHELF, in_force) == 'at an assumed 8h a book, 4.3 a month asks 7h 56m a week'
+    assert goals.rate_line(SHELF, in_force, True) == 'at an assumed 8h a book, 4.3 a month asks 7h 56m a week'
 
     # Target or rate, week or month, ahead, behind or exact, and the last period.
     third_week = dt.date(2026, 12, 23)

@@ -63,7 +63,6 @@ from .goal_answers import period_answer
 from .goal_answers import position_answer
 from .goal_answers import reading_rows
 from .goal_answers import span_of
-from .goal_answers import span_text
 from .readers import ingestion
 from .readers import life
 from .readers.apps import AppFailed
@@ -1135,25 +1134,24 @@ class Views:
         today = now.date()
         spans = {goal.name: span for goal in in_force if (span := goals.current_span(goal, today)) is not None}
 
-        def position(goal: goals.Goal) -> tuple[fit.Position, fit.Position | None]:
+        def position(goal: goals.Goal) -> tuple[fit.Done, fit.Done | None]:
             bounds = spans[goal.name].bounds()
             done, error = self.read_done(reads, goal, bounds)
             minutes = None
             if goal.measure != measures.PURSUIT and goal.minutes_per_unit is not None and goal.pursuit in config.pursuits:
                 try:
                     logged = reads.logged_minutes(goal.pursuit, bounds)
-                    minutes = None if logged is None else fit.Position(logged, None)
+                    minutes = None if logged is None else fit.Done(logged, None)
                 except ReadFailed as failed:
-                    minutes = fit.Position(None, failed.reason)
-            return fit.Position(done, error), minutes
+                    minutes = fit.Done(None, failed.reason)
+            return fit.Done(done, error), minutes
 
         with ThreadPoolExecutor(max_workers=max(len(in_force), 1)) as pool:
             positions = dict(zip((goal.name for goal in in_force), pool.map(position, in_force), strict=True))
         goal_done = {name: found_position for name, (found_position, _) in positions.items()}
         pursuit_minutes = {name: minutes for name, (_, minutes) in positions.items() if minutes is not None}
-        span_texts = {goal.name: span_text(goal, spans[goal.name]) for goal in in_force}
         state = reads.state() if config.pursuits else {}
-        return fit.week_view(asked, in_force, goal_done, pursuit_minutes, span_texts, state, config.pursuits, now)
+        return fit.week_view(asked, in_force, goal_done, pursuit_minutes, state, config.pursuits, now)
 
     def set_tracked_week(self, body: dict, loaded: str, edited_by: str) -> dict:
         """Replace the tracked week, built on the version `loaded`, which a version another set moved past refuses with 409.
@@ -1359,6 +1357,7 @@ class Views:
         closed = periods.get(name, [])
         answer = self.goal_answer(row, closed, reads, now, priced=True)
         goal = goal_of_row(row)
+        timed = pursuits.is_timed(config.pursuits[goal.pursuit]) if goal.pursuit in config.pursuits else None
         today = now.date()
         year_ago = today - dt.timedelta(days=MEASURED_OVER_DAYS)
         measured, measured_error = self.read_done(reads, goal, Bounds(window.first_instant(year_ago), now))
@@ -1372,7 +1371,9 @@ class Views:
             'readings': reading_rows(goal, measured, what_ifs, toward, today, 'the last year'),
             'done_toward_target': None if toward_error else toward,
             'readings_errors': [error for error in (measured_error, toward_error) if error],
-            'rate_line': goals.rate_line(goal, goal.amount, reads.sitting(goal.pursuit) if goal.measure == measures.PURSUIT else None),
+            'rate_line': goals.rate_line(
+                goal, goal.amount, timed, reads.sitting(goal.pursuit) if goal.measure == measures.PURSUIT else None
+            ),
             'periods': [period_answer(goal, period, None, None, {}) for period in closed],
         }
 
@@ -1402,7 +1403,7 @@ class Views:
             goal = goal_of_row(row)
             waiting = goals.waiting(goal, periods.get(row['name'], []))
             if waiting is not None:
-                named.append((goal.name, span_text(goal, span_of(waiting))))
+                named.append((goal.name, goals.span_text(goal, span_of(waiting))))
         return named
 
     def goal_history(self, name: str | None) -> dict:

@@ -29,15 +29,18 @@
       "amount": 476.0,
       "done": 60.0,
       "left": 416.0,
+      "days_behind": 4.950981028730937,
       "share_done": 0.12605042016806722,
       "even_pace": 0.8333334242724868,
       "done_text": "1h 00m of 7h 56m",
       "left_text": "6h 56m left",
       "count_text": "0 of 1 book",
+      "count_failed": null,
       "days_done": [
         "2026-12-25",
         "2026-12-26"
       ],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -53,12 +56,15 @@
       "amount": 480.0,
       "done": 0.0,
       "left": 480.0,
+      "days_behind": 5.833333969907407,
       "share_done": 0.0,
       "even_pace": 0.8333334242724868,
       "done_text": "0h 00m of 8h",
       "left_text": "8h 00m left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -74,14 +80,17 @@
       "amount": 4.0,
       "done": 2.0,
       "left": 2.0,
+      "days_behind": 2.333333969907408,
       "share_done": 0.5,
       "even_pace": 0.8333334242724868,
       "done_text": "2 of 4",
       "left_text": "2 left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [
         "2026-12-26"
       ],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -97,12 +106,15 @@
       "amount": 2.0,
       "done": 0.0,
       "left": 2.0,
+      "days_behind": 5.833333969907408,
       "share_done": 0.0,
       "even_pace": 0.8333334242724868,
       "done_text": "0 of 2",
       "left_text": "2 left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -118,12 +130,15 @@
       "amount": 4.0,
       "done": 1.0,
       "left": 3.0,
+      "days_behind": 18.083333969907407,
       "share_done": 0.25,
       "even_pace": 0.8333333538679809,
       "done_text": "1 of 4",
       "left_text": "3 left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     }
   ],
@@ -141,12 +156,15 @@
       "amount": 310.0,
       "done": 0.0,
       "left": 310.0,
+      "days_behind": 5.833333969907407,
       "share_done": 0.0,
       "even_pace": 0.8333334242724868,
       "done_text": "0h 00m of 5h 10m",
       "left_text": "5h 10m left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -162,12 +180,15 @@
       "amount": 7.0,
       "done": 0.0,
       "left": 7.0,
+      "days_behind": 5.833333969907407,
       "share_done": 0.0,
       "even_pace": 0.8333334242724868,
       "done_text": "0 of 7",
       "left_text": "7 left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -183,12 +204,15 @@
       "amount": 3.5,
       "done": 0.0,
       "left": 3.5,
+      "days_behind": 5.833333969907407,
       "share_done": 0.0,
       "even_pace": 0.8333334242724868,
       "done_text": "0 of 3.5",
       "left_text": "3.5 left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -204,12 +228,15 @@
       "amount": 1.0,
       "done": 0.0,
       "left": 1.0,
+      "days_behind": 5.833333969907408,
       "share_done": 0.0,
       "even_pace": 0.8333334242724868,
       "done_text": "0 of 1",
       "left_text": "1 left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     },
     {
@@ -225,12 +252,15 @@
       "amount": 0.5,
       "done": 0.0,
       "left": 0.5,
+      "days_behind": 5.833333969907408,
       "share_done": 0.0,
       "even_pace": 0.8333334242724868,
       "done_text": "0 of 0.5",
       "left_text": "0.5 left",
       "count_text": null,
+      "count_failed": null,
       "days_done": [],
+      "days_failed": null,
       "failed": null
     }
   ],

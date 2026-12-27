@@ -4,8 +4,8 @@ The fit prices every row that takes time in a week, in hours a week:
 
 - **taken**: the fleet's hours with Claude, measured as the mean of the whole
   Monday weeks before this one, and each row of the tracked week's `taken`.
-- **inside fleet**: a goal on hours by repo, which counts inside the fleet row
-  and adds nothing on top of it.
+- **inside fleet**: a goal whose measure names a taken row its hours already
+  count inside, as `measures.counted_inside` says, so it adds nothing on top of it.
 - **goal**: each goal in force. One that paces its pursuit asks what the
   forecast asks of it, its amount in the pursuit's unit through
   `goals.in_pursuit_unit`, read a week through `goals.readings`. A timed
@@ -75,7 +75,6 @@ FLEET_SOURCE = 'clickhouse'
 HABITS_SOURCE = 'life'
 # Whole Monday weeks the fleet's row is the mean of.
 FLEET_WEEKS = 4
-HOURS_BY_REPO = 'warehouse.hours_with_claude_in_repos'
 
 DAYS_A_WEEK = 7
 MINUTES_AN_HOUR = 60
@@ -187,10 +186,6 @@ def week_bounds(now: dt.datetime) -> Bounds:
     return Bounds(window.first_instant(start), window.first_instant(start + dt.timedelta(weeks=1)))
 
 
-def week_text(starts_on: dt.date) -> str:
-    return f'week of {starts_on:%a %d %b}'
-
-
 def hours_text(hours: float | None) -> str:
     return '—' if hours is None else f'{hours:.1f}h'
 
@@ -288,33 +283,32 @@ def goal_rows(
         amount = proposed.get(goal.name, goal.amount)
         shown = goal.name in proposed
         asks = goals.asks_text(goal, amount)
-        if goal.measure == HOURS_BY_REPO:
-            rows.append(goal_row(goal, amount, shown, INSIDE_FLEET, None, f'{asks}, typed-session hours inside the fleet row'))
+        inside = measures.counted_inside(goal.measure)
+        if inside is not None:
+            rows.append(goal_row(goal, amount, shown, INSIDE_FLEET, None, f'{asks}, counted inside the {inside} row'))
             continue
-        paces = goal.pursuit is not None and covered.get(goal.pursuit) == goal.name
-        timed = paces and pursuits.is_timed(register[str(goal.pursuit)])
-        in_unit = goals.in_pursuit_unit(goal, amount, timed) if paces else None
-        if in_unit is not None:
-            per_week = goals.readings(goal, in_unit).per_week
-            if timed:
-                basis = f'{asks}, paces {goal.pursuit}'
-                rows.append(goal_row(goal, amount, shown, GOAL, per_week / MINUTES_AN_HOUR, basis, per_week=per_week, unit='minutes'))
-                continue
-            sitting = sittings.get(str(goal.pursuit))
-            if sitting is not None:
-                hours = per_week * sitting[0] / MINUTES_AN_HOUR
-                basis = f'{asks} of {goal.pursuit}, at {sitting_text(sitting)}'
-                rows.append(goal_row(goal, amount, shown, GOAL, hours, basis, per_week=per_week, unit='sittings'))
-                continue
-        one = measures.one_of(goal.measure, goal.unit)
-        if goal.pursuit is None and goal.minutes_per_unit is not None:
-            per_week = goals.readings(goal, amount).per_week * goal.minutes_per_unit
-            rate = 'a measured' if goal.rate_basis == goals.MEASURED else 'an assumed'
-            basis = f'{asks} at {rate} {goals.duration_text(goal.minutes_per_unit).removesuffix(" 00m")} a {one}'
-            rows.append(goal_row(goal, amount, shown, GOAL, per_week / MINUTES_AN_HOUR, basis, per_week=per_week, unit='minutes'))
+        if goal.pursuit is not None and goal.pursuit not in register:
+            rows.append(goal_row(goal, amount, shown, GOAL, None, asks, unpriced=f'{goal.pursuit} is not in the register'))
             continue
-        unpriced = unpriced_goal(goal, one, register, paces)
-        rows.append(goal_row(goal, amount, shown, GOAL, None, asks, unpriced=unpriced))
+        timed = None if goal.pursuit is None else pursuits.is_timed(register[goal.pursuit])
+        priced = goals.weekly_minutes(goal, amount, timed, None if goal.pursuit is None else sittings.get(goal.pursuit))
+        if priced.minutes is None:
+            rows.append(goal_row(goal, amount, shown, GOAL, None, asks, unpriced=priced.basis))
+            continue
+        if goal.pursuit is not None and covered.get(goal.pursuit) != goal.name:
+            rows.append(goal_row(goal, amount, shown, GOAL, None, asks, unpriced=f'it paces {goal.pursuit} at no moment now'))
+            continue
+        hours = priced.minutes / MINUTES_AN_HOUR
+        if goal.pursuit is None:
+            rows.append(goal_row(goal, amount, shown, GOAL, hours, f'{asks} {priced.basis}', per_week=priced.minutes, unit='minutes'))
+        elif timed:
+            rows.append(
+                goal_row(goal, amount, shown, GOAL, hours, f'{asks}, paces {goal.pursuit}', per_week=priced.minutes, unit='minutes')
+            )
+        else:
+            sittings_a_week = goals.readings(goal, amount).per_week
+            basis = f'{asks} of {goal.pursuit}, at {sitting_text(sittings[goal.pursuit])}'
+            rows.append(goal_row(goal, amount, shown, GOAL, hours, basis, per_week=sittings_a_week, unit='sittings'))
     return rows
 
 
@@ -344,21 +338,6 @@ def goal_row(
         per_week=per_week,
         unit=unit,
     )
-
-
-def unpriced_goal(goal: goals.Goal, one: str, register: Mapping[str, dict], paces: bool) -> str:
-    """Why a goal's row has no hours, and where it paces nothing, that its pursuit keeps its own pace."""
-    if goal.pursuit is None:
-        return f'no minutes a {one} are set'
-    if goal.pursuit not in register:
-        return f'{goal.pursuit} is not in the register'
-    if goal.measure != measures.PURSUIT and goal.minutes_per_unit is None:
-        return f'no minutes a {one} are set, so {goal.pursuit} keeps its own pace'
-    if goal.measure != measures.PURSUIT and not pursuits.is_timed(register[goal.pursuit]):
-        return f'{goal.pursuit} counts sittings, so a {one} has no length in its unit, and {goal.pursuit} keeps its own pace'
-    if not paces:
-        return f'it paces {goal.pursuit} at no moment now'
-    return f'no sitting length for {goal.pursuit}'
 
 
 def taken_rows(week: TrackedWeek, register: Mapping[str, dict], fleet: FleetHours | Failed) -> list[Row]:
@@ -533,7 +512,7 @@ def answered(found: Fit, habits: Sequence[Habit] | Failed, now: dt.datetime) -> 
         'schema_version': FIT_SCHEMA_VERSION,
         'generated_at': now.isoformat(timespec='seconds'),
         'week_starts_on': found.week_starts_on.isoformat(),
-        'week_text': week_text(found.week_starts_on),
+        'week_text': goals.week_text(found.week_starts_on),
         'stated_hours': found.stated,
         'priced_hours': found.priced_hours,
         'free_hours': free,
@@ -571,10 +550,20 @@ def habits_of(rows: object) -> list[Habit]:
     return found
 
 
-class Position(NamedTuple):
-    """Where one row of the week view stands: done against what its period asks, or why it could not be read."""
+class Done(NamedTuple):
+    """What one row of the week view read as done in its period, or why it could not be read."""
 
     done: float | None
+    failed: str | None
+
+
+class Days(NamedTuple):
+    """The days of the Monday week that held a row's sittings, or why they could not be read.
+
+    Both are None where the row names no pursuit the register holds.
+    """
+
+    days: list[dt.date] | None
     failed: str | None
 
 
@@ -589,21 +578,6 @@ def days_done(records: Sequence[dict], app_days: Sequence[dt.date], bounds: Boun
     return sorted({day for day in typed | set(app_days) if day is not None and first <= day <= last})
 
 
-def amount_in(amount: float, unit: str) -> str:
-    return goals.amount_text(amount, unit) if unit == 'minutes' else count_text(amount)
-
-
-def done_in(done: float, unit: str) -> str:
-    return goals.duration_text(done) if unit == 'minutes' else count_text(done)
-
-
-def left_in(done: float, amount: float, unit: str) -> str:
-    left = amount - done
-    if left <= 0:
-        return 'met' if left == 0 else f'met, {done_in(-left, unit)} over'
-    return f'{done_in(left, unit)} left'
-
-
 def counted(done: float, amount: float, goal: goals.Goal) -> str:
     """An app measure's done against its amount, with the unit named: `0 of 1 book`, `2 of 4.3 books`."""
     noun = measures.one_of(goal.measure, goal.unit) if amount == 1 else goal.unit
@@ -616,23 +590,27 @@ def week_row(
     unit: str,
     amount: float,
     bounds: Bounds,
+    period_days: float,
     span_text: str,
-    position: Position,
+    read: Done,
     now: dt.datetime,
-    days: list[dt.date] | None,
+    days: Days,
     *,
     goal: str | None = None,
     pursuit: str | None = None,
     done_text: str | None = None,
     beside: str | None = None,
+    beside_failed: str | None = None,
     own_period: bool = False,
 ) -> dict:
-    """One row of the week view: done in its period against what the period asks, and its even pace now.
+    """One row of the week view: done in its period against what the period asks, where `goals.position_in` puts it.
 
     ``unit`` is `minutes` or `count`. ``done_text`` stands in for the done
     against the amount where the row names its unit, as a count of books does.
+    ``beside`` is a converted goal's own count, and ``beside_failed`` why it
+    could not be read.
     """
-    done = position.done
+    place = None if read.done is None else goals.position_in(bounds, period_days, amount, read.done, now)
     return {
         'name': name,
         'kind': kind,
@@ -644,24 +622,26 @@ def week_row(
         'span_text': span_text,
         'period_text': span_text if own_period else None,
         'amount': amount,
-        'done': done,
-        'left': None if done is None else amount - done,
-        'share_done': None if done is None or amount <= 0 else min(done / amount, 1.0),
+        'done': read.done,
+        'left': None if place is None else place.left,
+        'days_behind': None if place is None else place.days_behind,
+        'share_done': None if place is None or amount <= 0 else min(place.done / amount, 1.0),
         'even_pace': bounds.share_elapsed(now),
-        'done_text': None if done is None else done_text or f'{done_in(done, unit)} of {amount_in(amount, unit)}',
-        'left_text': None if done is None else left_in(done, amount, unit),
+        'done_text': None if place is None else done_text or goals.done_text(place.done, amount, unit),
+        'left_text': None if place is None else goals.left_text(place.done, amount, unit, 'left'),
         'count_text': beside,
-        'days_done': None if days is None else [day.isoformat() for day in days],
-        'failed': position.failed,
+        'count_failed': beside_failed,
+        'days_done': None if days.days is None else [day.isoformat() for day in days.days],
+        'days_failed': days.failed,
+        'failed': read.failed,
     }
 
 
 def week_view(
     asked: Sequence[Row],
     in_force: Sequence[goals.Goal],
-    goal_done: Mapping[str, Position],
-    pursuit_minutes: Mapping[str, Position],
-    span_texts: Mapping[str, str],
+    goal_done: Mapping[str, Done],
+    pursuit_minutes: Mapping[str, Done],
     state: Mapping[str, Any],
     register: Mapping[str, dict],
     now: dt.datetime,
@@ -669,61 +649,68 @@ def week_view(
     """`doit week --json`, which schemas/week.schema.json describes: each goal's period and each uncovered pursuit's week.
 
     ``asked`` is the fit's pursuit rows, as `pursuit_rows` gives them, so each
-    uncovered pursuit's week asks what the fit prices. ``goal_done`` holds what each goal's measure counts in its period holding
-    today. ``pursuit_minutes`` holds, for each goal on an app measure that
-    converts into its timed pursuit's minutes, the minutes that pursuit logged
-    in the period. That goal's row reads in the pursuit's minutes, with the
-    count beside it. ``span_texts`` names each goal's period. ``state`` is the
-    pursuits' state, whose records and app days give each row's days.
+    uncovered pursuit's week asks what the fit prices. ``goal_done`` holds what
+    each goal's measure counts in its period holding today. ``pursuit_minutes``
+    holds, for each goal on an app measure that converts into its timed
+    pursuit's minutes, the minutes that pursuit logged in the period. That
+    goal's row reads in the pursuit's minutes, with the count beside it, or why
+    the count failed. ``state`` is the pursuits' state, whose records and app
+    days give each row's days, and whose failed evidence reads leave them unread.
     """
     bounds = week_bounds(now)
     starts_on = monday_of(now.date())
     records = pursuits.records_by_pursuit(list(state.get('records') or []))
     evidence_days = state.get('evidence_days') or {}
 
-    def days_of(name: str | None) -> list[dt.date] | None:
+    def failed_reads(name: str) -> list[str]:
+        return pursuits.failed_reads(state.get('evidence_errors') or {}, state.get('headings') or {}, name)
+
+    def days_of(name: str | None) -> Days:
         if name is None or name not in register:
-            return None
-        return days_done(records.get(name, []), evidence_days.get(name, []), bounds, now)
+            return Days(None, None)
+        failed = failed_reads(name)
+        if failed:
+            return Days(None, '; '.join(failed))
+        return Days(days_done(records.get(name, []), evidence_days.get(name, []), bounds, now), None)
 
     goal_answers = []
     for goal in in_force:
         span = goals.current_span(goal, now.date())
-        if span is None or goal.measure == HOURS_BY_REPO:
+        if span is None:
             continue
         period = span.bounds()
-        place = goal_done.get(goal.name, Position(None, 'not read'))
+        read = goal_done.get(goal.name, Done(None, 'not read'))
         own_period = period != bounds
-        name, days, shown = goal.pursuit or goal.name, days_of(goal.pursuit), span_texts[goal.name]
+        name, days, shown = goal.pursuit or goal.name, days_of(goal.pursuit), goals.span_text(goal, span)
         minutes = pursuit_minutes.get(goal.name)
         if minutes is not None and goal.minutes_per_unit is not None:
-            beside = None if place.done is None else counted(place.done, goal.amount, goal)
-            minutes_asked = goal.amount * goal.minutes_per_unit
             row = week_row(
                 name,
                 GOAL,
                 'minutes',
-                minutes_asked,
+                goal.amount * goal.minutes_per_unit,
                 period,
+                span.days(),
                 shown,
                 minutes,
                 now,
                 days,
                 goal=goal.name,
                 pursuit=goal.pursuit,
-                beside=beside,
+                beside=None if read.done is None else counted(read.done, goal.amount, goal),
+                beside_failed=read.failed,
                 own_period=own_period,
             )
         elif goal.measure == measures.PURSUIT:
-            unit = 'minutes' if goal.unit == 'minutes' else 'count'
             row = week_row(
                 name,
                 GOAL,
-                unit,
+                'minutes' if goal.unit == 'minutes' else 'count',
                 goal.amount,
                 period,
+                span.days(),
                 shown,
-                place,
+                read,
                 now,
                 days,
                 goal=goal.name,
@@ -731,20 +718,20 @@ def week_view(
                 own_period=own_period,
             )
         else:
-            said = None if place.done is None else counted(place.done, goal.amount, goal)
             row = week_row(
                 name,
                 GOAL,
                 'count',
                 goal.amount,
                 period,
+                span.days(),
                 shown,
-                place,
+                read,
                 now,
                 days,
                 goal=goal.name,
                 pursuit=goal.pursuit,
-                done_text=said,
+                done_text=None if read.done is None else counted(read.done, goal.amount, goal),
                 own_period=own_period,
             )
         goal_answers.append(row)
@@ -755,18 +742,30 @@ def week_view(
         config = register[priced.name]
         minutes_a_week = float(config['weekly_minutes']) if pursuits.is_timed(config) else None
         done = pursuits.done_within(records.get(priced.name, []), evidence_days.get(priced.name, []), bounds, minutes_a_week, now)
-        failed = pursuits.failed_reads(state.get('evidence_errors') or {}, state.get('headings') or {}, priced.name)
-        place = Position(None, '; '.join(failed)) if failed else Position(done, None)
+        failed = failed_reads(priced.name)
+        read = Done(None, '; '.join(failed)) if failed else Done(done, None)
         unit = 'minutes' if priced.unit == 'minutes' else 'count'
-        shown = week_text(starts_on)
+        shown = goals.week_text(starts_on)
         pursuit_answers.append(
-            week_row(priced.name, PURSUIT, unit, priced.per_week, bounds, shown, place, now, days_of(priced.name), pursuit=priced.name)
+            week_row(
+                priced.name,
+                PURSUIT,
+                unit,
+                priced.per_week,
+                bounds,
+                DAYS_A_WEEK,
+                shown,
+                read,
+                now,
+                days_of(priced.name),
+                pursuit=priced.name,
+            )
         )
     return {
         'schema_version': WEEK_SCHEMA_VERSION,
         'generated_at': now.isoformat(timespec='seconds'),
         'week_starts_on': starts_on.isoformat(),
-        'week_text': week_text(starts_on),
+        'week_text': goals.week_text(starts_on),
         'read_text': f'read {now:%a %d %b} {part_of_day(now)}',
         'today': now.date().isoformat(),
         'days': [(starts_on + dt.timedelta(days=offset)).isoformat() for offset in range(DAYS_A_WEEK)],

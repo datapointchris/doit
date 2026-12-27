@@ -506,9 +506,13 @@ class Position(NamedTuple):
 
 def position(goal: Goal, span: Span, done: float, now: dt.datetime, amount: float | None = None) -> Position:
     """``done`` in ``span`` against the amount, and the days it lags even pace: the share of the period elapsed."""
-    asked = goal.amount if amount is None else amount
-    place = allocate.period_place(asked, done, span.bounds().share_elapsed(now), span.days())
-    return Position(done, asked, place.left, place.even_pace, place.days_behind)
+    return position_in(span.bounds(), span.days(), goal.amount if amount is None else amount, done, now)
+
+
+def position_in(bounds: Bounds, days: float, amount: float, done: float, now: dt.datetime) -> Position:
+    """``done`` in a period of ``days`` days inside ``bounds`` against ``amount``, as `position` reads a goal's span."""
+    place = allocate.period_place(amount, done, bounds.share_elapsed(now), days)
+    return Position(done, amount, place.left, place.even_pace, place.days_behind)
 
 
 def measured_minutes_per_unit(minutes: float, units: float) -> float | None:
@@ -539,35 +543,89 @@ def asks_text(goal: Goal, amount: float) -> str:
     return f'{said} a {period.unit}' if period.length == 1 else f'{said} every {period.words()}'
 
 
-def rate_line(goal: Goal, amount: float, sitting: tuple[float, str] | None = None) -> str | None:
-    """What ``amount`` a period asks of the paced pursuit a week, in its minutes, as one sentence.
+def week_text(starts_on: dt.date) -> str:
+    """A Monday week named as a period is: `week of Mon 07 Dec`."""
+    return f'week of {starts_on:%a %d %b}'
 
-    An app measure prices a unit at its `minutes_per_unit`. A pursuit's
-    sittings are priced at ``sitting``: the pursuit's sitting length and whether
-    it was measured, from `forecast.durations`. A goal in its pursuit's minutes
-    needs no price.
+
+def span_text(goal: Goal, span: Span) -> str:
+    """How a period is named: `week of Mon 07 Dec`, `2 weeks from Mon 07 Dec`, `month of Jan 2027`."""
+    if goal.period.unit == 'week':
+        return week_text(span.starts_on) if goal.period.length == 1 else f'{goal.period.length} weeks from {span.starts_on:%a %d %b}'
+    start = span.starts_on.strftime('%b %Y')
+    return f'month of {start}' if goal.period.length == 1 else f'{goal.period.length} months from {start}'
+
+
+def done_text(done: float, amount: float, unit: str) -> str:
+    """Done against the amount: `1h 00m of 8h`, `2 of 4`."""
+    shown = duration_text(done) if unit == 'minutes' else amount_text(done, unit)
+    return f'{shown} of {amount_text(amount, unit)}'
+
+
+def left_text(done: float, amount: float, unit: str, undone: str = 'short') -> str:
+    """What a period has undone, as `7h 00m short` or `7h 00m left`, or how far past its amount it went."""
+    left = amount - done
+    if left > 0:
+        return f'{duration_text(left) if unit == "minutes" else amount_text(left, unit)} {undone}'
+    over = -left
+    if over <= 0:
+        return 'met'
+    return f'met, {duration_text(over) if unit == "minutes" else amount_text(over, unit)} over'
+
+
+class WeeklyMinutes(NamedTuple):
+    """What an amount a period asks a week, in minutes, and the rate that priced it, or None and why nothing prices it."""
+
+    minutes: float | None
+    # `at a measured 45m a sitting of read`, `at an assumed 3h a book`, empty for a goal in its pursuit's minutes, or the reason.
+    basis: str
+
+
+def weekly_minutes(goal: Goal, amount: float, timed: bool | None, sitting: tuple[float, str] | None = None) -> WeeklyMinutes:
+    """What ``amount`` a period asks a week, in minutes, for `rate_line` and the fit.
+
+    ``timed`` says whether the goal's pursuit counts minutes, and is None where
+    the register holds no such pursuit. A goal on the pursuit measure counts in
+    its pursuit's unit: minutes stand as they are, and sittings are priced at
+    ``sitting``, the length and source `forecast.durations` gives. An app
+    measure prices a unit at its `minutes_per_unit`, the rate
+    `in_pursuit_unit` converts by. Like that conversion, it prices nothing on a
+    pursuit that counts sittings, because a unit has no length there.
     """
-    each = readings(goal, amount)
-    period = goal.period.words()
+    each = readings(goal, amount).per_week
     if goal.measure == measures.PURSUIT:
-        if goal.unit == 'minutes' or sitting is None:
-            return None
-        length, basis = sitting
-        weekly = each.per_week * length
-        shown = 'a measured' if basis == 'measured' else 'an assumed'
-        return (
-            f'at {shown} {duration_text(length).removesuffix(" 00m")} a sitting of {goal.measure_of}, '
-            f'{amount_text(amount, goal.unit)} a {period} asks {duration_text(weekly).removesuffix(" 00m")} a week'
-        )
+        if goal.unit == 'minutes':
+            return WeeklyMinutes(each, '')
+        if sitting is None:
+            return WeeklyMinutes(None, f'no sitting length for {goal.measure_of}')
+        length, source = sitting
+        shown = 'a measured' if source == 'measured' else 'an assumed'
+        return WeeklyMinutes(each * length, f'at {shown} {duration_text(length).removesuffix(" 00m")} a sitting of {goal.measure_of}')
     one = measures.one_of(goal.measure, goal.unit)
     if goal.minutes_per_unit is None:
-        return f'no minutes a {one} are set' + ('' if goal.pursuit is None else f', so {goal.pursuit} keeps its own pace')
-    basis = 'a measured' if goal.rate_basis == MEASURED else 'an assumed'
-    weekly = each.per_week * goal.minutes_per_unit
-    return (
-        f'at {basis} {duration_text(goal.minutes_per_unit).removesuffix(" 00m")} a {one}, '
-        f'{amount_text(amount, goal.unit)} a {period} asks {duration_text(weekly).removesuffix(" 00m")} a week'
-    )
+        return WeeklyMinutes(
+            None, f'no minutes a {one} are set' + ('' if goal.pursuit is None else f', so {goal.pursuit} keeps its own pace')
+        )
+    if goal.pursuit is not None and timed is False:
+        pursuit = goal.pursuit
+        return WeeklyMinutes(None, f'{pursuit} counts sittings, so a {one} has no length in its unit, and {pursuit} keeps its own pace')
+    shown = 'a measured' if goal.rate_basis == MEASURED else 'an assumed'
+    return WeeklyMinutes(each * goal.minutes_per_unit, f'at {shown} {duration_text(goal.minutes_per_unit).removesuffix(" 00m")} a {one}')
+
+
+def rate_line(goal: Goal, amount: float, timed: bool | None, sitting: tuple[float, str] | None = None) -> str | None:
+    """What ``amount`` a period asks of the paced pursuit a week, in its minutes, as one sentence, or why nothing prices it.
+
+    `weekly_minutes` prices it. A goal in its pursuit's minutes needs no price,
+    and neither does a pursuit's sittings with no length to price them at.
+    """
+    priced = weekly_minutes(goal, amount, timed, sitting)
+    if goal.measure == measures.PURSUIT and (goal.unit == 'minutes' or priced.minutes is None):
+        return None
+    if priced.minutes is None:
+        return priced.basis
+    weekly = duration_text(priced.minutes).removesuffix(' 00m')
+    return f'{priced.basis}, {amount_text(amount, goal.unit)} a {goal.period.words()} asks {weekly} a week'
 
 
 def checked_number(value: object, name: str, *, zero: bool = False) -> float:

@@ -178,14 +178,14 @@ func Week(w io.Writer, week service.Week, widths Widths, p gotermstyle.Palette) 
 		nameWidth = max(nameWidth, runes(row.Name))
 		doneWidth = max(doneWidth, runes(textOf(row.DoneText)))
 		leftWidth = max(leftWidth, runes(textOf(row.LeftText)))
-		ownPeriod = ownPeriod || hasOwnPace(row, week.EvenPace)
+		ownPeriod = ownPeriod || row.PeriodText != nil
 	}
 	nameWidth += 9
 	if len(rows) > 0 {
 		pr.whole(line{}.add(strings.Repeat(" ", nameWidth+paceCell(week.EvenPace))+"▼ even pace today", codeDim))
 	}
 	for _, row := range rows {
-		weekRowLine(pr, row, week.EvenPace, nameWidth, doneWidth, leftWidth)
+		weekRowLine(pr, row, nameWidth, doneWidth, leftWidth)
 	}
 	if ownPeriod {
 		pr.wrap(line{}.add(strings.Repeat(" ", nameWidth)+"│ even pace in a row's own period", codeDim))
@@ -212,8 +212,11 @@ func paceCell(share float64) int {
 
 // doneOf is a row's done against its amount, with a converted goal's own count beside it.
 func doneOf(row service.WeekRow) string {
-	if row.CountText != nil {
+	switch {
+	case row.CountText != nil:
 		return textOf(row.DoneText) + " · " + *row.CountText
+	case row.CountFailed != nil:
+		return textOf(row.DoneText) + " · count failed to read"
 	}
 	return textOf(row.DoneText)
 }
@@ -225,15 +228,11 @@ func textOf(text *string) string {
 	return *text
 }
 
-// hasOwnPace is whether a row's period is not the Monday week, so its bar marks its own even pace.
-func hasOwnPace(row service.WeekRow, weekPace float64) bool {
-	return row.PeriodText != nil && math.Abs(row.EvenPace-weekPace) > 1e-9
-}
-
 // weekRowLine prints one row: its bar, done against what it asks, and what is
 // left, then a converted goal's own count and a period that is not the week.
-// Such a row marks its own even pace in its bar.
-func weekRowLine(pr *printer, row service.WeekRow, weekPace float64, nameWidth, doneWidth, leftWidth int) {
+// Such a row marks its own even pace in its bar. A converted goal's count that
+// failed to read says why on the line below.
+func weekRowLine(pr *printer, row service.WeekRow, nameWidth, doneWidth, leftWidth int) {
 	name := line{}.add(padded(row.Name, nameWidth), gotermstyle.CodeWhite)
 	if row.Failed != nil || row.ShareDone == nil {
 		why := "failed to read"
@@ -245,11 +244,11 @@ func weekRowLine(pr *printer, row service.WeekRow, weekPace float64, nameWidth, 
 	}
 	filled := int(math.Round(*row.ShareDone * barCells))
 	bar := []rune(strings.Repeat("█", filled) + strings.Repeat("░", barCells-filled))
-	if hasOwnPace(row, weekPace) {
+	if row.PeriodText != nil {
 		bar[paceCell(row.EvenPace)] = '│'
 	}
 	code := gotermstyle.CodeGreen
-	if *row.ShareDone < row.EvenPace {
+	if row.DaysBehind != nil && *row.DaysBehind > 0 {
 		code = gotermstyle.CodeYellow
 	}
 	printed := name.add(string(bar), code).
@@ -266,13 +265,16 @@ func weekRowLine(pr *printer, row service.WeekRow, weekPace float64, nameWidth, 
 		printed = printed.add(" · "+strings.Join(notes, " · "), codeDim)
 	}
 	pr.cut(printed.rstripped())
+	if row.CountFailed != nil {
+		pr.wrap(line{}.add(strings.Repeat(" ", nameWidth)+"its count failed to read: "+*row.CountFailed, gotermstyle.CodeYellow))
+	}
 }
 
-// stripRows are the rows whose pursuit names the days that held a sitting.
+// stripRows are the rows whose pursuit names the days that held a sitting, or why they could not be read.
 func stripRows(rows []service.WeekRow) []service.WeekRow {
 	var found []service.WeekRow
 	for _, row := range rows {
-		if row.DaysDone != nil && row.Failed == nil {
+		if (row.DaysDone != nil || row.DaysFailed != nil) && row.Failed == nil {
 			found = append(found, row)
 		}
 	}
@@ -281,9 +283,12 @@ func stripRows(rows []service.WeekRow) []service.WeekRow {
 
 // stripLine prints a row's week as one cell a day: a mark on a day that held
 // a sitting, a dot on a day gone by or today that held none, and nothing on a
-// day still to come.
+// day still to come. Days that could not be read say why, and draw no cell.
 func stripLine(row service.WeekRow, week service.Week, nameWidth int) line {
 	printed := line{}.add(padded(row.Name, nameWidth), gotermstyle.CodeWhite)
+	if row.DaysFailed != nil {
+		return printed.add("days failed to read: "+*row.DaysFailed, gotermstyle.CodeYellow)
+	}
 	for _, day := range week.Days {
 		switch {
 		case slices.Contains(row.DaysDone, day):

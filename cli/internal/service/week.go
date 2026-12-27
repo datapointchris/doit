@@ -74,14 +74,20 @@ type WeekRow struct {
 	PeriodText *string `json:"period_text"`
 	// ShareDone is done over amount, at most 1.
 	ShareDone *float64 `json:"share_done"`
+	// DaysBehind is how many days done lags even pace in the row's period, below 0 where it is ahead.
+	DaysBehind *float64 `json:"days_behind"`
 	// EvenPace is the share of the row's own period gone by now.
 	EvenPace  float64 `json:"even_pace"`
 	DoneText  *string `json:"done_text"`
 	LeftText  *string `json:"left_text"`
 	CountText *string `json:"count_text"`
-	// DaysDone holds each day of the week with a sitting, or nil where the row names no pursuit.
+	// CountFailed is why a converted goal's own count could not be read.
+	CountFailed *string `json:"count_failed"`
+	// DaysDone holds each day of the week with a sitting, or nil where the row names no pursuit or its days failed.
 	DaysDone []string `json:"days_done"`
-	Failed   *string  `json:"failed"`
+	// DaysFailed is why the row's days could not be read.
+	DaysFailed *string `json:"days_failed"`
+	Failed     *string `json:"failed"`
 }
 
 // Fit reads the week's fit. Each amount, as <goal>=<n>, prices that goal at n
