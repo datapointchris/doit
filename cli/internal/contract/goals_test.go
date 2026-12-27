@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,9 +103,12 @@ func TestGoalVerbsSetShowAndReviewAPeriodThroughTheService(t *testing.T) {
 	if fit.ProposedText == nil || fit.NoHoursText == nil {
 		t.Errorf("doit fit --amount read-weekly=240 names no proposed amount or no stated hours: %+v", fit)
 	}
-	if printed := run(0, "fit"); !strings.Contains(printed, "doit tracked-week set --hours") || !strings.Contains(printed, "failed to read") {
-		t.Errorf("doit fit with no hours and no warehouse printed:\n%s", printed)
+	fleet := slices.IndexFunc(fit.Rows, func(row serviceclient.FitRow) bool { return row.Name == "fleet, hours with Claude" })
+	habits := slices.IndexFunc(fit.Groups, func(group serviceclient.FitGroup) bool { return group.Group == "habit" })
+	if fleet < 0 || fit.Rows[fleet].Failed == nil || fit.Rows[fleet].Hours != nil || habits < 0 || fit.Groups[habits].Failed == nil {
+		t.Errorf("doit fit with no warehouse and no habits in life priced the fleet row or the habits: %+v", fit)
 	}
+	run(0, "fit")
 	run(2, "fit", "--amount", "read-weekly")
 	run(2, "fit", "--amount", "no-such-goal=1")
 	run(0, "goals", "set", "read-weekly", "--amount", "360")
