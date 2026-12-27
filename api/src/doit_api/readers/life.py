@@ -38,6 +38,11 @@ COMPLETIONS: dict[str, Callable[[App, Bounds], object]] = {
 }
 
 
+def owned_books(life: App) -> object:
+    """Every book life holds as owned, read or not, each with its `read_finish_date` where it was finished."""
+    return life.get('/books', {'ownership': 'owned'})
+
+
 def habits(life: App) -> object:
     """Every current habit, each with its `minutes` a day where life holds them, which `fit.habits_of` reads.
 

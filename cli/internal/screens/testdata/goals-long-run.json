@@ -1,0 +1,311 @@
+{
+  "schema_version": 1,
+  "goals": [
+    {
+      "name": "read-the-shelf",
+      "settings": {
+        "statement": "read-the-shelf",
+        "measure": "life.books_finished",
+        "pursuit": "read",
+        "unit": "books",
+        "target": 258.0,
+        "starts_on": "2027-01-01",
+        "ends_on": "2031-12-31",
+        "period": "1mo",
+        "amount": 4.3,
+        "minutes_per_unit": 480.0,
+        "rate_basis": "assumed"
+      },
+      "unit": "books",
+      "measure_words": "books finished, from life",
+      "asks_text": "4.3 books a month",
+      "in_force": false,
+      "ended_at": null,
+      "end_reason": null,
+      "set_by": "chris",
+      "set_at": "2026-12-26T20:00:00.009Z",
+      "valid_from": "2026-12-26T20:00:00.009Z",
+      "version": "22ca4eb364d33c5c",
+      "current": null,
+      "waiting": null
+    },
+    {
+      "name": "album-and-piano",
+      "settings": {
+        "statement": "album-and-piano",
+        "measure": "producer.steps_done",
+        "pursuit": "music",
+        "unit": "steps",
+        "target": 157.0,
+        "starts_on": "2026-12-01",
+        "ends_on": "2031-12-31",
+        "period": "1mo",
+        "amount": 2.5737704918032787
+      },
+      "unit": "steps",
+      "measure_words": "plan steps done, from producer",
+      "asks_text": "2.57 steps a month",
+      "in_force": true,
+      "ended_at": null,
+      "end_reason": null,
+      "set_by": "chris",
+      "set_at": "2026-12-26T20:00:00.010Z",
+      "valid_from": "2026-12-26T20:00:00.010Z",
+      "version": "7c6eb723a3ef3a4f",
+      "current": {
+        "starts_on": "2026-12-01",
+        "ends_on": "2026-12-31",
+        "span_text": "month of Dec 2026",
+        "amount": 2.5737704918032787,
+        "done": 0.0,
+        "left": 2.5737704918032787,
+        "even_pace": 2.1448087566225005,
+        "days_behind": 25.833333495370372,
+        "done_text": "0 of 2.57 · 2.57 left",
+        "error": null
+      },
+      "waiting": null
+    },
+    {
+      "name": "learning",
+      "settings": {
+        "statement": "learning",
+        "measure": "learning.items_done",
+        "unit": "items",
+        "starts_on": "2026-12-01",
+        "period": "1mo",
+        "amount": 2.0
+      },
+      "unit": "items",
+      "measure_words": "items done in every track, from learning",
+      "asks_text": "2 items a month",
+      "in_force": true,
+      "ended_at": null,
+      "end_reason": null,
+      "set_by": "chris",
+      "set_at": "2026-12-26T20:00:00.011Z",
+      "valid_from": "2026-12-26T20:00:00.011Z",
+      "version": "bbb4da81f90ce233",
+      "current": {
+        "starts_on": "2026-12-01",
+        "ends_on": "2026-12-31",
+        "span_text": "month of Dec 2026",
+        "amount": 2.0,
+        "done": null,
+        "left": null,
+        "even_pace": null,
+        "days_behind": null,
+        "done_text": null,
+        "error": "learning answered 503 to GET /completed: learning is down"
+      },
+      "waiting": null
+    },
+    {
+      "name": "audio-visual",
+      "settings": {
+        "statement": "audio-visual",
+        "measure": "slate.records_started",
+        "measure_of": "2995",
+        "unit": "records",
+        "target": 5.0,
+        "starts_on": "2026-12-01",
+        "ends_on": "2027-12-31",
+        "period": "1mo",
+        "amount": 0.3076923076923077
+      },
+      "unit": "records",
+      "measure_words": "records started in pursuit 2995, from slate",
+      "asks_text": "0.31 records a month",
+      "in_force": true,
+      "ended_at": null,
+      "end_reason": null,
+      "set_by": "chris",
+      "set_at": "2026-12-26T20:00:00.012Z",
+      "valid_from": "2026-12-26T20:00:00.012Z",
+      "version": "8e673157cd941c67",
+      "current": {
+        "starts_on": "2026-12-01",
+        "ends_on": "2026-12-31",
+        "span_text": "month of Dec 2026",
+        "amount": 0.3076923076923077,
+        "done": 1.0,
+        "left": 0.0,
+        "even_pace": 0.2564102580185645,
+        "days_behind": -74.91666650462962,
+        "done_text": "1 of 0.31 · met, 0.69 over",
+        "error": null
+      },
+      "waiting": null
+    },
+    {
+      "name": "exercise",
+      "settings": {
+        "statement": "exercise",
+        "measure": "pursuit",
+        "measure_of": "exercise",
+        "pursuit": "exercise",
+        "unit": "sittings",
+        "starts_on": "2026-12-21",
+        "period": "1w",
+        "amount": 2.0
+      },
+      "unit": "sittings",
+      "measure_words": "logged on exercise",
+      "asks_text": "2 sittings a week",
+      "in_force": true,
+      "ended_at": null,
+      "end_reason": null,
+      "set_by": "chris",
+      "set_at": "2026-12-26T20:00:00.013Z",
+      "valid_from": "2026-12-26T20:00:00.013Z",
+      "version": "d1e026f5b18aab7f",
+      "current": {
+        "starts_on": "2026-12-21",
+        "ends_on": "2026-12-27",
+        "span_text": "week of Mon 21 Dec",
+        "amount": 2.0,
+        "done": 1.0,
+        "left": 1.0,
+        "even_pace": 1.666666712962963,
+        "days_behind": 2.333333495370371,
+        "done_text": "1 of 2 · 1 left",
+        "error": null
+      },
+      "waiting": null
+    }
+  ],
+  "waiting": 0,
+  "long_run": [
+    {
+      "goal": "read-the-shelf",
+      "basis": "app_total",
+      "unit": "books",
+      "total": 330,
+      "done": 65,
+      "text": "65 of 330 owned books read · 1h 30m on read",
+      "done_words": "read",
+      "by_year": [
+        {
+          "year": 2023,
+          "done": 4
+        },
+        {
+          "year": 2024,
+          "done": 34
+        },
+        {
+          "year": 2025,
+          "done": 11
+        },
+        {
+          "year": 2026,
+          "done": 16
+        }
+      ],
+      "last_year": 16,
+      "finish_on": "2043-07-19",
+      "asks_per_year": 51.599999999999994,
+      "pace_text": "at 16 a year all 330 are read in 2043; 258 by 2031-12-31 asks 52 a year",
+      "weeks": null,
+      "settled": null,
+      "pursuit_minutes": 90.0,
+      "error": null
+    },
+    {
+      "goal": "album-and-piano",
+      "basis": "app_total",
+      "unit": "steps",
+      "total": 157,
+      "done": 6,
+      "text": "6 of 157 plan steps done · 0h on music",
+      "done_words": "done",
+      "by_year": [
+        {
+          "year": 2026,
+          "done": 6
+        }
+      ],
+      "last_year": 6,
+      "finish_on": "2052-02-25",
+      "asks_per_year": 30.885245901639344,
+      "pace_text": "at 6 a year all 157 are done in 2052; 157 by 2031-12-31 asks 31 a year",
+      "weeks": null,
+      "settled": null,
+      "pursuit_minutes": 0.0,
+      "error": null
+    },
+    {
+      "goal": "learning",
+      "basis": "app_total",
+      "unit": "items",
+      "total": null,
+      "done": null,
+      "text": null,
+      "done_words": null,
+      "by_year": [],
+      "last_year": null,
+      "finish_on": null,
+      "asks_per_year": null,
+      "pace_text": null,
+      "weeks": null,
+      "settled": null,
+      "pursuit_minutes": null,
+      "error": "learning answered 503 to GET /overview: learning is down"
+    },
+    {
+      "goal": "audio-visual",
+      "basis": "app_total",
+      "unit": "records",
+      "total": 5,
+      "done": 3,
+      "text": "3 of 5 slate records started · 1 kept or set aside",
+      "done_words": "started",
+      "by_year": [
+        {
+          "year": 2026,
+          "done": 3
+        }
+      ],
+      "last_year": 3,
+      "finish_on": "2027-08-26",
+      "asks_per_year": 3.6923076923076925,
+      "pace_text": "at 3 a year all 5 are started in 2027; 5 by 2027-12-31 asks 3.7 a year",
+      "weeks": null,
+      "settled": 1,
+      "pursuit_minutes": null,
+      "error": null
+    },
+    {
+      "goal": "exercise",
+      "basis": "rate",
+      "unit": "sittings",
+      "total": null,
+      "done": 4.0,
+      "text": "4 sittings in 13 weeks · no total exists, so this is a rate",
+      "done_words": null,
+      "by_year": [],
+      "last_year": null,
+      "finish_on": null,
+      "asks_per_year": null,
+      "pace_text": null,
+      "weeks": [
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "settled": null,
+      "pursuit_minutes": null,
+      "error": null
+    }
+  ]
+}

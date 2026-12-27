@@ -683,7 +683,7 @@ def checked(
         raise ValueError(f'measure_of is required for {measure}: {found.of}')
     if found.subject == 'none' and measure_of is not None:
         raise ValueError(f'measure_of={measure_of!r}: {measure} counts every one, so it names nothing')
-    if measure == 'life.habit_completions' and not str(measure_of).isdigit():
+    if found.numbered and not str(measure_of).isdigit():
         raise ValueError(f'measure_of={measure_of!r}: {found.of}')
     if measure == measures.PURSUIT and measure_of not in register:
         raise ValueError(f'measure_of={measure_of!r}: not a pursuit in the register; `doit pursuits list` names them')

@@ -48,6 +48,7 @@ from . import learning
 from . import life
 from . import meso
 from . import nomad
+from . import producer
 from . import projects
 from . import slate
 from .apps import App
@@ -107,6 +108,17 @@ class Readers:
             piles.FLEET_INBOX: lambda: fleet.inbox_pile(self.app('fleet')),
             piles.INGESTION_REVIEW: lambda: ingestion.review_pile(self.app('ingestion')),
         }
+        # One read per measure with a whole set in `measures.MEASURES`, each answering everything its app holds of it.
+        self.whole_set_reads: dict[str, Callable[[str | None], object]] = {
+            'life.books_finished': lambda measure_of: life.owned_books(self.app('life')),
+            'learning.items_done': lambda measure_of: learning.overview(self.app('learning')),
+            'producer.steps_done': lambda measure_of: producer.plan_steps(self.app('producer')),
+            'slate.records_started': lambda measure_of: slate.pursuit_records(self.app('slate'), str(measure_of)),
+        }
+
+    def whole_set(self, measure: str, measure_of: str | None) -> object:
+        """Everything the measure's app holds of it, done or not, as `doit.long_run.held` reads it."""
+        return self.whole_set_reads[measure](measure_of)
 
     def hours_with_claude(self, now: dt.datetime) -> dict:
         """The hours spent building with Claude, as the warehouse's last hourly build counted them."""

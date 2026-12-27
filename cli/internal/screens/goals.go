@@ -3,6 +3,8 @@ package screens
 import (
 	"fmt"
 	"io"
+	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,7 +42,72 @@ func GoalList(w io.Writer, listed service.Goals, widths Widths, p gotermstyle.Pa
 		pr.blank()
 		pr.whole(line{}.add(groupIndent+waitingText(listed.Waiting, "goal period")+": `"+GoalPeriodsCommand+"`", gotermstyle.CodeYellow))
 	}
+	longRun(pr, listed.LongRun)
 	return pr.written
+}
+
+// sparkGlyphs are the heights a year's or a week's count is drawn at, lowest first.
+var sparkGlyphs = []rune("▁▂▃▄▅▆▇█")
+
+// sparkCell draws value against the most any cell holds, as a dot where it is none.
+func sparkCell(value, most float64) string {
+	if value <= 0 || most <= 0 {
+		return "·"
+	}
+	return string(sparkGlyphs[min(int(math.Round(value/most*float64(len(sparkGlyphs)-1))), len(sparkGlyphs)-1)])
+}
+
+// longRun prints each running goal's far end: a bar of its done against its
+// total, then each year's count where more than one year holds one, then when
+// its pace gets there. A goal with no total prints a cell for each week. A
+// row whose read failed prints no figure and says why.
+func longRun(pr *printer, rows []service.GoalLongRun) {
+	if len(rows) == 0 {
+		return
+	}
+	pr.blank()
+	pr.rule(line{}.add("Long run", gotermstyle.CodeCyan))
+	nameWidth := 0
+	for _, row := range rows {
+		nameWidth = max(nameWidth, cells(row.Goal)+2)
+	}
+	under := strings.Repeat(" ", len(groupIndent)+nameWidth)
+	for _, row := range rows {
+		name := line{}.add(groupIndent+padded(row.Goal, nameWidth), gotermstyle.CodeWhite)
+		if row.Error != nil || row.Text == nil {
+			pr.wrap(name.add("failed to read: "+deref(row.Error), gotermstyle.CodeYellow))
+			continue
+		}
+		if row.Weeks != nil {
+			most := slices.Max(append([]float64{0}, row.Weeks...))
+			var strip strings.Builder
+			for _, week := range row.Weeks {
+				strip.WriteString(sparkCell(week, most))
+			}
+			pr.cut(name.add(strip.String(), gotermstyle.CodeGreen).add("  "+*row.Text, ""))
+			continue
+		}
+		filled := 0
+		if row.Total != nil && *row.Total > 0 && row.Done != nil {
+			filled = min(max(int(math.Round(*row.Done / *row.Total * barCells)), 0), barCells)
+		}
+		bar := strings.Repeat("█", filled) + strings.Repeat("░", barCells-filled)
+		pr.cut(name.add(bar, gotermstyle.CodeGreen).add("  "+*row.Text, ""))
+		if len(row.ByYear) > 1 {
+			most := 0
+			for _, year := range row.ByYear {
+				most = max(most, year.Done)
+			}
+			years := make([]string, 0, len(row.ByYear))
+			for _, year := range row.ByYear {
+				years = append(years, fmt.Sprintf("%d %s %d", year.Year, sparkCell(float64(year.Done), float64(most)), year.Done))
+			}
+			pr.wrap(line{}.add(under+deref(row.DoneWords)+" by year  ", codeDim).add(strings.Join(years, " · "), ""))
+		}
+		if row.PaceText != nil {
+			pr.wrap(line{}.add(under+*row.PaceText, codeDim))
+		}
+	}
 }
 
 // goalNow is where a goal stands today, and the code it prints in.

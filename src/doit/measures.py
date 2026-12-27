@@ -12,9 +12,15 @@ saying this release has no reader for it.
 | `life.habit_completions` | a habit's id | completions | the `life-habits` completions adapter |
 | `life.books_finished` | none | books | the `life-books` adapter, by `read_finish_date` |
 | `learning.items_done` | a track, or none | items | the `learning-completed` adapter, by `completed_at` |
+| `producer.steps_done` | none | steps | producer's plan, by each step's `done_at` |
+| `slate.records_started` | a slate pursuit's number | records | slate's initiatives and ideas in it, by the first issue done |
 
 A log pays its pursuit, never a goal's count. An hour of reading pays the `read`
 pursuit's minutes, and only a book finished in life pays a books goal.
+
+A measure with a `whole_set` names everything its app holds of it, done or not,
+such as the owned books. The long-run rows of `doit goals list` count against
+that set, as `doit.long_run` reads it.
 
 Nothing here reads an app or a store. The service hands each function what it read.
 """
@@ -33,6 +39,19 @@ PURSUIT = 'pursuit'
 
 
 @dataclass(frozen=True)
+class WholeSet:
+    """Everything an app holds of a measure, done or not, which a goal's long-run row counts against."""
+
+    # The read that answers it, which a failed read's `source_failed` line names as its adapter.
+    read: str
+    # What the set holds, and what its done ones are, as a long-run row says them: `owned books`, `read`.
+    words: str
+    done: str
+    # Whether the set's own answer dates each done one. Where not, the measure's adapter dates them.
+    dated: bool = True
+
+
+@dataclass(frozen=True)
 class Measure:
     """One thing a goal counts, and where its count comes from."""
 
@@ -42,7 +61,7 @@ class Measure:
     one: str
     # How a goal's header names it, with {of} filled by measure_of.
     words: str
-    # The completions adapter that reads it, and the field each row is dated by.
+    # The completions adapter that reads it, and the field each row is dated by. Without an adapter, the whole set's rows are counted.
     adapter: str | None
     date_field: str | None
     # What measure_of names: required, none, or optional.
@@ -53,6 +72,10 @@ class Measure:
     of: str
     # The fit's taken row this measure's hours already count inside, such as the fleet row, so a goal on it adds none of its own.
     counted_inside: str | None = None
+    # Everything the app holds of the measure, where it holds a whole set to count against.
+    whole_set: WholeSet | None = None
+    # Whether measure_of is a whole number, such as a habit's id.
+    numbered: bool = False
 
 
 MEASURES = {
@@ -67,9 +90,19 @@ MEASURES = {
         'required',
         'habit_id',
         "a habit's id in life, a whole number",
+        numbered=True,
     ),
     'life.books_finished': Measure(
-        'life.books_finished', 'books', 'book', 'books finished, from life', 'life-books', 'read_finish_date', 'none', None, 'nothing'
+        'life.books_finished',
+        'books',
+        'book',
+        'books finished, from life',
+        'life-books',
+        'read_finish_date',
+        'none',
+        None,
+        'nothing',
+        whole_set=WholeSet('life-owned-books', 'owned books', 'read'),
     ),
     'learning.items_done': Measure(
         'learning.items_done',
@@ -81,11 +114,37 @@ MEASURES = {
         'optional',
         'track_name',
         "a track's name in learning, or nothing for every track",
+        whole_set=WholeSet('learning-tracks', 'track items', 'done', dated=False),
+    ),
+    'producer.steps_done': Measure(
+        'producer.steps_done',
+        'steps',
+        'step',
+        'plan steps done, from producer',
+        None,
+        'done_at',
+        'none',
+        None,
+        'nothing',
+        whole_set=WholeSet('producer-plan', 'plan steps', 'done'),
+    ),
+    'slate.records_started': Measure(
+        'slate.records_started',
+        'records',
+        'record',
+        'records started in pursuit {of}, from slate',
+        None,
+        'started_at',
+        'required',
+        None,
+        "a slate pursuit's number, a whole number",
+        whole_set=WholeSet('slate-pursuit-records', 'slate records', 'started'),
+        numbered=True,
     ),
 }
 
 # Measures the design names that need a read no release holds yet.
-WITHOUT_READER = ('producer.steps_done', 'slate.records_started', 'warehouse.hours_with_claude_in_repos')
+WITHOUT_READER = ('warehouse.hours_with_claude_in_repos',)
 
 
 def refusal(name: str) -> str | None:
@@ -110,6 +169,12 @@ def counted_inside(measure: str) -> str | None:
     return None if found is None else found.counted_inside
 
 
+def read_of(measure: str) -> str:
+    """The read that counts ``measure``, as a failed read's log names it: its adapter, its whole set's read, or the journal."""
+    found = MEASURES[measure]
+    return found.adapter or (found.whole_set.read if found.whole_set else 'journal')
+
+
 def one_of(measure: str, unit: str) -> str:
     """One of the unit, as a sentence names it: a book, a sitting, a minute."""
     return MEASURES[measure].one or unit.removesuffix('s')
@@ -129,7 +194,7 @@ def counted(measure: str, measure_of: str | None, rows: object, bounds: Bounds, 
     """
     found = MEASURES[measure]
     if not isinstance(rows, list):
-        raise ValueError(f'{found.adapter} answered {type(rows).__name__}, where a list of rows was asked for')
+        raise ValueError(f'{read_of(measure)} answered {type(rows).__name__}, where a list of rows was asked for')
     within = happened.rows_within(rows, str(found.date_field), bounds, now)
     if found.subject_field is None or measure_of is None:
         return float(len(within))

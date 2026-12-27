@@ -34,6 +34,7 @@ from doit import goals
 from doit import happened
 from doit import journal
 from doit import lanes
+from doit import long_run
 from doit import measures
 from doit import piles as pile_rules
 from doit import pursuits
@@ -1331,13 +1332,62 @@ class Views:
         return prices
 
     def goals_list(self) -> dict:
-        """`doit goals list --json`: every goal, the period each stands in now, and each period that waits for review."""
+        """`doit goals list --json`: every goal, the period each stands in now, each period that waits, and each running goal's long run.
+
+        Every goal's answer and every long-run row are read at once, so the
+        slowest app sets how long the list takes, and one app failing costs
+        only its own rows.
+        """
         now = self.now()
         held, periods = self.goal_rows(now)
         reads = self.measure_reads(self.config(), now)
-        with ThreadPoolExecutor(max_workers=max(len(held), 1)) as pool:
-            answers = list(pool.map(lambda row: self.goal_answer(row, periods.get(row['name'], []), reads, now), held))
-        return {'schema_version': goals.SCHEMA_VERSION, 'goals': answers, 'waiting': sum(1 for found in answers if found['waiting'])}
+        running = [row for row in held if row['ended_at'] is None]
+        with ThreadPoolExecutor(max_workers=max(len(held) + len(running), 1)) as pool:
+            answering = [pool.submit(self.goal_answer, row, periods.get(row['name'], []), reads, now) for row in held]
+            reading = [pool.submit(self.long_run_row, goal_of_row(row), reads, now) for row in running]
+            answers = [found.result() for found in answering]
+            rows = [found.result() for found in reading]
+        return {
+            'schema_version': goals.SCHEMA_VERSION,
+            'goals': answers,
+            'waiting': sum(1 for found in answers if found['waiting']),
+            'long_run': rows,
+        }
+
+    def long_run_row(self, goal: goals.Goal, reads: MeasureReads, now: dt.datetime) -> dict:
+        """One goal's long-run row, as `doit.long_run` reads it, or a row that shows no figure and says why its read failed."""
+        try:
+            basis = long_run.basis_of(goal)
+            if basis == long_run.APP_TOTAL:
+                found = reads.held(goal)
+                toward = self.done_toward_target(reads, goal, now) if goal.ends_on is not None else None
+                return long_run.total_row(goal, found, toward, self.minutes_on_pursuit(reads, goal, now), now)
+            if basis == long_run.TARGET:
+                last_year = Bounds(window.first_instant(now.date() - dt.timedelta(days=long_run.LAST_YEAR_DAYS)), now)
+                if now.date() < goal.starts_on:
+                    toward, per_year = 0.0, reads.done(goal, last_year)
+                else:
+                    toward, per_year = reads.done_within(goal, [Bounds(window.first_instant(goal.starts_on), now), last_year])
+                return long_run.target_row(goal, toward, per_year, self.minutes_on_pursuit(reads, goal, now), now)
+            return long_run.rate_row(goal, reads.done_within(goal, long_run.rate_weeks(now)))
+        except ReadFailed as error:
+            return long_run.failed_row(goal, error.reason)
+        except Exception as error:
+            # A reader's own fault costs its row, never the list the other goals are in.
+            reason = f'the long-run read of goal {goal.name} failed: {type(error).__name__}: {error}'
+            source_failed(f'goal:{goal.name}', measures.read_of(goal.measure), reason, exc_info=True)
+            return long_run.failed_row(goal, reason)
+
+    @staticmethod
+    def minutes_on_pursuit(reads: MeasureReads, goal: goals.Goal, now: dt.datetime) -> float | None:
+        """Every minute logged on the timed pursuit an app measure's goal paces, or None where it paces none."""
+        if goal.measure == measures.PURSUIT:
+            return None
+        try:
+            return reads.logged_minutes(goal.pursuit, long_run.ever(now))
+        except ReadFailed as error:
+            source_failed(f'goal:{goal.name}', 'journal', error.reason)
+            raise
 
     def goal_show(self, name: str, what_ifs: list[float]) -> dict:
         """`doit goals show --json`: one goal both ways, as a count by a date divided down and each amount rolled up to a date.

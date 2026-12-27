@@ -818,7 +818,7 @@ def create_app(
 
     @api.get('/goals')
     def goal_list(caller: Person) -> dict:
-        """Every goal, the period each stands in now, and the period of each that waits for review.
+        """Every goal, the period each stands in now, the period of each that waits for review, and each running goal's long run.
 
         This read first closes each period that has ended. schemas/goal-records.schema.json describes it.
         """

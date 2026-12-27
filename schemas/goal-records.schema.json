@@ -8,7 +8,8 @@
   "required": [
     "schema_version",
     "goals",
-    "waiting"
+    "waiting",
+    "long_run"
   ],
   "properties": {
     "schema_version": {
@@ -24,9 +25,164 @@
       "type": "integer",
       "minimum": 0,
       "description": "How many goals have a closed period that waits for review, one at most for each goal."
+    },
+    "long_run": {
+      "type": "array",
+      "description": "Each goal not ended, in the order of goals: how far it stands toward its far end, and when its pace gets there. Only GET /api/v1/goals answers it.",
+      "items": {
+        "$ref": "#/definitions/long_run"
+      }
     }
   },
   "definitions": {
+    "long_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "goal",
+        "basis",
+        "unit",
+        "total",
+        "done",
+        "text",
+        "done_words",
+        "by_year",
+        "last_year",
+        "finish_on",
+        "asks_per_year",
+        "pace_text",
+        "weeks",
+        "settled",
+        "pursuit_minutes",
+        "error"
+      ],
+      "properties": {
+        "goal": {
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "app_total",
+            "target",
+            "rate"
+          ],
+          "description": "app_total: against everything the measure's app holds of it, such as the owned books. target: toward the goal's target since its first day. rate: neither exists, so the row counts weeks."
+        },
+        "unit": {
+          "type": "string",
+          "description": "The goal's unit."
+        },
+        "total": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "The app's own count of its whole set, or the goal's target. Null for a rate, and where the read failed."
+        },
+        "done": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How many of the total are done, by the app's own count where it keeps one. A rate's count over its weeks. Null where the read failed."
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The row as `doit goals list` prints it, such as `65 of 330 owned books read`. Null where the read failed."
+        },
+        "done_words": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What a done one is, such as `read` or `started`, which names the count of each year."
+        },
+        "by_year": {
+          "type": "array",
+          "description": "Each year's count of the done ones, by the dates the measure reads, from the first year holding one through this year.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "year",
+              "done"
+            ],
+            "properties": {
+              "year": {
+                "type": "integer"
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "last_year": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How many were done in the last 365 days, the pace the row rolls forward."
+        },
+        "finish_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "The day the last year's pace reaches the total, or null where it is reached or nothing was done."
+        },
+        "asks_per_year": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What the goal's target asks a year from now to its end, or null where it names no target and end."
+        },
+        "pace_text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Such as `at 16 a year all 330 are read in 2043; 258 by 2031-12-31 asks 52 a year`. Null for a rate."
+        },
+        "weeks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "A rate's count in each of the last 13 Monday weeks, oldest first, this week last. Null on any other basis.",
+          "items": {
+            "type": "number"
+          }
+        },
+        "settled": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "How many started records are completed, kept as someday, or dropped, for slate.records_started. Null for every other measure."
+        },
+        "pursuit_minutes": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Every minute logged on the timed pursuit an app measure's goal paces, or null where it paces none."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the row's read failed, or null. A failed row shows no figure."
+        }
+      }
+    },
     "goal": {
       "type": "object",
       "additionalProperties": false,
@@ -138,11 +294,11 @@
         },
         "measure": {
           "type": "string",
-          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished or learning.items_done."
+          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done or slate.records_started."
         },
         "measure_of": {
           "type": "string",
-          "description": "What the measure counts: a pursuit's name, a habit's id, or a learning track's name."
+          "description": "What the measure counts: a pursuit's name, a habit's id, a learning track's name, or a slate pursuit's number."
         },
         "pursuit": {
           "type": "string",

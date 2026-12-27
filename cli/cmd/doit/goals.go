@@ -43,8 +43,13 @@ func newGoalsCommand() *cobra.Command {
 func newGoalsListCommand() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:     "list",
-		Short:   "Every goal, the period each stands in now, and how many periods wait for review",
+		Use:   "list",
+		Short: "Every goal, the period each stands in now and its long run, and how many periods wait for review",
+		Long: "Every goal, what it asks a period and where its period stands now. Below them, each running\n" +
+			"goal's long run: its done against the app's own total, such as the owned books, or against its\n" +
+			"target where the app keeps no total. Each year's count and the last year's pace follow, with\n" +
+			"the year that pace gets there. A goal with neither total shows a rate, a cell for each of the\n" +
+			"last 13 weeks. A row whose app failed to read says so and shows no figure.",
 		Example: "  doit goals list\n  doit goals list --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

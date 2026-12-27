@@ -162,6 +162,7 @@ MESO_SCOPES = ('meso.cycles.read', 'meso.review.read', 'meso.feedback.read')
 NOMAD_SCOPES = ('nomad.overview.read',)
 PROJECTS_SCOPES = ('projects.items.read',)
 SLATE_SCOPES = ('slate.records.read',)
+PRODUCER_SCOPES = ('producer.plan.read',)
 INGESTION_SCOPES = ('ingestion.review.read', 'ingestion.review.place')
 CONTENT_LIBRARY_SCOPES = ('content-library.lists.read',)
 FLEET_SCOPES = ('fleet.inbox.counts.read', 'fleet.quiz-answers.read', 'fleet.warehouse.skill-runs.read')
@@ -225,6 +226,7 @@ class Settings:
                 'nomad': app_settings('nomad', 'nomad-svc-doit', NOMAD_SCOPES),
                 'projects': app_settings('projects', 'projects-svc-doit', PROJECTS_SCOPES),
                 'slate': app_settings('slate', 'slate-svc-doit', SLATE_SCOPES),
+                'producer': app_settings('producer', 'producer-svc-doit', PRODUCER_SCOPES),
                 'ingestion': app_settings('ingestion', 'ingestion-svc-doit', INGESTION_SCOPES),
                 'fleet': app_settings('fleet', 'fleet-svc-doit', FLEET_SCOPES),
                 'content-library': app_settings('content-library', 'content-library-svc-doit', CONTENT_LIBRARY_SCOPES),
