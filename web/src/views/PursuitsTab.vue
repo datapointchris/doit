@@ -252,7 +252,7 @@ async function readVersions(kind: RecordKind, name: string) {
     const read = await recordVersions(kind, name)
     if (!isCurrent(kind, name)) return
     versions.value = read.map((version) => ({
-      text: yamlOf(JSON.parse(version.settings)),
+      text: yamlOf(version.settings),
       edited_by: version.edited_by,
       valid_from: version.valid_from,
     }))

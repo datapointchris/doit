@@ -33,6 +33,7 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
 
     The documents page's versions panel reads `/documents/pursuits/versions`.
     Each create, set, save and delete that lands leaves one version there.
+    The pursuits tab reads one record's versions at `/pursuits/<name>/versions`.
     """
     moments = (NOW + dt.timedelta(seconds=second) for second in itertools.count())
     client = client_for(store, clock=lambda: next(moments))
@@ -78,8 +79,4 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
     versions = client.get('/api/v1/documents/pursuits/versions').json()
     assert [version['valid_to'] is None for version in versions] == [False, False, False, True]
     assert versions[2]['text'] == rendered
-    assert [json.loads(row['settings'])['delay_cost'] for row in client.get('/api/v1/history/pursuits', params={'key': 'walk'}).json()] == [
-        2,
-        5,
-        5,
-    ]
+    assert [row['settings']['delay_cost'] for row in client.get('/api/v1/pursuits/walk/versions').json()] == [2, 5, 5]

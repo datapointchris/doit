@@ -24,18 +24,14 @@ export interface WrittenRecord {
   changed: boolean
 }
 
-// One version of a record, as GET /api/v1/history/{table} answers it, oldest
-// first. The history keeps `settings` as the JSON text the record held.
+// One version of a record, as GET /api/v1/{kind}/{name}/versions answers it, oldest first.
 export interface RecordVersion {
   name: string
-  settings: string
+  settings: Settings
   edited_by: string | null
   valid_from: string
   valid_to: string | null
 }
-
-// The versioned table that keeps each kind's history.
-const HISTORY_TABLE: Record<RecordKind, string> = { pursuits: 'pursuits', piles: 'piles', cycles: 'pursuit_cycles' }
 
 const BASE = '/api/v1'
 
@@ -71,5 +67,5 @@ export function deleteRecord(kind: RecordKind, name: string, version: string): P
 }
 
 export function recordVersions(kind: RecordKind, name: string): Promise<RecordVersion[]> {
-  return read<RecordVersion[]>(`${BASE}/history/${HISTORY_TABLE[kind]}?key=${encodeURIComponent(name)}`)
+  return read<RecordVersion[]>(`${recordPath(kind, name)}/versions`)
 }

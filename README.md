@@ -826,7 +826,8 @@ The pursuits tab edits each pursuit, pile and cycle in a form:
   its help under it. The service refuses a read it cannot make, in its own words.
 - **A save names the version it loaded.** One that another write moved past is refused. The tab
   then shows the stored record against your edit, and you start from either.
-- **Each record's saved versions sit beside its form**, and any two diff.
+- **Each record's saved versions sit beside its form**, and any two diff. They are read from
+  `GET /api/v1/<kind>/<name>/versions`.
 
 The page is a Vue app in `web/`. Its image is Caddy serving the build. `task web:test:e2e` drives
 it against the service and a stand-in provider, through `docker-compose.dev.yml`, and
@@ -848,7 +849,8 @@ is one copy of each.
   entry in it is also a row of its own table. Each pursuit, pile and cycle is a row alone, with its
   `notes` and the login that last wrote it. An update keeps the row it replaced, with when it
   held, in the table's `_history` twin: the SQL:2011 system-versioned temporal-table pattern, done
-  with triggers. `GET /api/v1/history/pursuits?key=read` is every pace and delay cost the pursuit ever had.
+  with triggers. `GET /api/v1/pursuits/read/versions` is every pace and delay cost the pursuit ever had,
+  and `/piles/<name>/versions` and `/cycles/<name>/versions` read a pile's and a cycle's.
   `GET /api/v1/documents/pursuits/versions` keeps each text the pursuits were saved as before
   they became records. After those come each text the records rendered once a write changed them,
   with the login of that write.
