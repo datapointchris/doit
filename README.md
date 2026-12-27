@@ -894,6 +894,14 @@ The cluster supplies what the base leaves out:
   optional. A pod started before it exists reads it once restarted.
 - A route on the address `DOIT_API_PUBLIC_URL` names. It sends `/api` and
   `/.well-known/oauth-protected-resource` to `doit-api`, and every other path to `doit-web`.
+- Where a forward-auth portal stands in front of that address, it lets two kinds of request
+  through unasked: `/.well-known/oauth-protected-resource`, and each `/api/v1` request carrying a
+  bearer token. A desk's `doit auth login` reads that document before it holds any token, and no
+  CLI request carries the portal's cookie. Every other request meets the portal first, the page's
+  login among them. Where the portal and the issuer are one provider, the service's login then
+  completes without asking again.
+  The page reads a 401 by its status alone, so a 401 from the portal sends a read to log in, as
+  the service's does.
 - Each NetworkPolicy the API's pod needs to reach the issuer and its sources. The page's pod
   reaches only the cluster's DNS.
 
