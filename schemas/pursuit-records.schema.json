@@ -1,0 +1,191 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:pursuit-records:v1",
+  "title": "GET /api/v1/pursuits",
+  "description": "The `records` of GET /api/v1/pursuits, one per pursuit in its written order, beside the list view that answer also carries. POST /api/v1/pursuits takes {name, settings}. PUT /api/v1/pursuits/{name} takes {settings, version}, the settings whole. DELETE /api/v1/pursuits/{name}?version= removes one. A version that another write moved past is refused with 409, and none with 428. A write of what is already held answers 200 with `changed: false`. Each write is checked against the whole register it would leave.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "records"
+  ],
+  "properties": {
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "settings",
+          "version",
+          "edited_by",
+          "valid_from"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The pursuit is kept by this name."
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The pursuit's fields. Each one's description is its help in `doit pursuits create --help`.",
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "The thing itself, in a few plain words. It titles the row where the pursuit has no resolve, so it names what you would do."
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why it costs what it does. `doit pursuits list`, `drift`, `dormant` and `doit next --explain` print it, and nothing adjusts by it."
+              },
+              "delay_cost": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "What falling behind on it costs against the rest: a number above 0, and 1 where it is left out. A pursuit wanted out of the order is paused instead."
+              },
+              "cadence": {
+                "type": "string",
+                "pattern": "^[0-9]+d$",
+                "description": "One occurrence every so many whole days, such as 3d. A pursuit takes cadence or weekly_minutes, and one with neither is tracked: never due, still logged and counted."
+              },
+              "weekly_minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "This many minutes a week, which measures the pursuit in time, so `doit pursuits log` asks how long each sitting took."
+              },
+              "until": {
+                "type": "string",
+                "format": "date",
+                "description": "An end date. After it the pursuit pauses and says so."
+              },
+              "paused": {
+                "type": "boolean",
+                "description": "Keeps the pursuit but out of the order, and the days it spends paused ask for nothing."
+              },
+              "resolve": {
+                "type": "object",
+                "required": [
+                  "app",
+                  "path"
+                ],
+                "properties": {
+                  "app": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string",
+                    "pattern": "^/"
+                  },
+                  "query": {
+                    "type": "object"
+                  }
+                },
+                "description": "A read answering \"specifically what?\": {app, path, query} asks GET <app>/api/v1/<path>. One row is a decision, and several are choices."
+              },
+              "resolve_where": {
+                "type": "object",
+                "description": "Field to value pairs keeping only the rows that are this pursuit, where the app's query has no filter for it."
+              },
+              "choices_shown": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "How many choices to show where three is not the number. It also lists them under the pursuit on the desk panel."
+              },
+              "items": {
+                "type": "string",
+                "description": "The key holding the rows where the read nests them."
+              },
+              "label": {
+                "type": "string",
+                "description": "The field of each row to show."
+              },
+              "id": {
+                "type": "string",
+                "description": "The field of each row that fills {id} in view and on_log."
+              },
+              "context": {
+                "type": [
+                  "string",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Where the item lives, shown after its title: one dotted path or several. A number indexes a list, as in projects.0.name."
+              },
+              "detail": {
+                "type": "string",
+                "description": "The field to take a one-sentence gist from. `doit next --json` and the journal entry carry it, and the row does not."
+              },
+              "view": {
+                "type": "string",
+                "description": "A command that opens the item in full, with {id} filled in. doit prints it and never runs it."
+              },
+              "on_log": {
+                "type": "string",
+                "description": "A command `doit pursuits log` runs once it has named the item, such as completing the task, with {id} filled in."
+              },
+              "evidence": {
+                "type": "object",
+                "required": [
+                  "app",
+                  "path"
+                ],
+                "properties": {
+                  "app": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string",
+                    "pattern": "^/"
+                  },
+                  "query": {
+                    "type": "object"
+                  }
+                },
+                "description": "A read written as resolve is, answering rows of what got done, so a pursuit done in its own app stops being offered. It must reach back to the zero point, because each day a limit drops is owed."
+              },
+              "evidence_time": {
+                "type": "string",
+                "description": "The timestamp field on each evidence row."
+              },
+              "evidence_items": {
+                "type": "string",
+                "description": "The key holding the evidence rows where they are nested."
+              },
+              "evidence_where": {
+                "type": "object",
+                "description": "Field to value pairs selecting the evidence rows that count."
+              },
+              "groups": {
+                "type": "object",
+                "description": "A heading: group name to {item id: item}, with the one pace over them that any item done pays. Each item takes a description, an optional command and evidence. `doit next` offers an item from the group done longest ago."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Your own words about it. A comment typed above its entry in `doit pursuits edit` lands here, and the edit shows it there again. Nothing reads it."
+              }
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "A hash of the settings, which a PUT or DELETE of the pursuit names."
+          },
+          "edited_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The login that last wrote the record."
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when the settings have stood."
+          }
+        }
+      }
+    }
+  }
+}

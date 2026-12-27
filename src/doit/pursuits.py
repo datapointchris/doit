@@ -143,6 +143,7 @@ KNOWN_FIELDS = {
     'evidence_where',
     'weekly_minutes',
     'groups',
+    'notes',
 }
 
 # Fields an item under a heading's `groups` may declare. An item carries no pace, because the
@@ -179,155 +180,12 @@ HEADING_BACKEND = 'groups'
 READ_KEYS = {'app', 'path', 'query'}
 READ_FORM = '{app: <name>, path: /<route>, query: {<parameter>: <value>}}'
 
+# The register an edit opens where none is held. A comment above an entry is
+# kept as that entry's notes, and `doit pursuits create --help` says what each
+# field means.
 TEMPLATE = """\
-# Pursuits, read by `doit next`. Hand-edit freely — this tool only reads.
-#
-# A pursuit is a strand of life you want to spend attention on. It declares how
-# much of it you want — its pace — and what falling behind on it costs against
-# the others — its delay cost. The two never touch: an owed row scores its days
-# overdue times its delay cost times the focus's emphasis, the owed rows are
-# shown highest score first, and nothing here moves a pace.
-#
-#   description  the thing itself, in a few plain words. It is the row's title
-#                for a pursuit with no resolve, so it names what you would do
-#   delay_cost   optional; what falling behind on this costs against the rest,
-#                a number above 0, and 1 where it is left out. A pursuit you
-#                want out of the order is paused rather than costed at 0
-#   reason       optional; why it costs what it does. `doit pursuits list`,
-#                `drift`, `dormant` and `doit next --explain` print it, and
-#                nothing reads it to adjust anything
-#
-# A pursuit declares at most one pace:
-#
-#   cadence         one occurrence every so many days, in whole days: 3d, 9d
-#   weekly_minutes  this many minutes a week, which makes the pursuit measured in
-#                   time: `doit pursuits log` asks how long each sitting took
-#
-# One declaring neither is tracked. It is never due and never offered, so it
-# takes no delay cost. It is still logged, read from its evidence, and counted in `doit
-# today` and `drift`. That suits something you already do plenty of and want to
-# see the time of. `doit pursuits log --minutes` records how long a sitting took when you
-# give it, and nothing asks.
-#
-#   until        optional end date; after it the pursuit pauses and says so
-#   paused       optional; keeps it in the file but out of the order, and the days
-#                it spends paused ask for nothing
-#   resolve      optional read answering "specifically what?" — see below
-#   on_log       optional command run after logging, e.g. completing the task
-#
-# Standing is one balance per pursuit: what its pace asked for since its zero
-# point, less what was done since — occurrences for a cadence, minutes for
-# weekly_minutes. It is shown as the one answer both units give: when this next
-# comes due. Partial time always rolls over, so a 20-minute sitting against 45
-# minutes a week pays 20 minutes off. Nothing ages out: a debt stands until it is
-# paid, and a burst stays credited. A pace applies from the first time doit reads
-# it, so editing one never reprices the days before the edit. The zero point is
-# written the first time doit reads a pursuit; `doit pursuits reset <pursuit>`
-# moves it to now, which is the one way to forgive a debt, and with no name it
-# moves every one.
-#
-# resolve is a read doit's service makes of an app it holds credentials for:
-# `{app: <name>, path: /<route>, query: {<parameter>: <value>}}` asks
-# `GET <app>/api/v1/<route>`. The app answers JSON, so name the fields to read:
-# `label` for what to show, `id` for what on_log substitutes into, and `items`
-# when the list is nested inside the document.
-#
-# How many rows come back is the register saying whether it means one thing or
-# several. One row is a decision, so `doit next` shows it and `doit pursuits log` records it.
-# Several are choices: `doit next` shows the first three under the pursuit, and
-# `doit pursuits log` asks which one you did wherever `on_log` would act on it. Enter, or
-# nobody there to ask, names none — an hour of reading is not a claim about
-# which book. Narrow the read to one where you mean one.
-#
-#   choices_shown  optional; how many choices to show where three is not the
-#                  number, such as 5 for the top of a task list. A limit in the
-#                  read's query still decides how many the app answers. It
-#                  also lists the choices under the pursuit on the desk panel,
-#                  which otherwise lists only a pursuit whose log completes one
-#
-# No rows is shown in red, as `<app>: matched nothing` followed by the
-# description. Either the read has drifted from its app or there is nothing to
-# do the pursuit on yet, and the row cannot tell which.
-#
-#   resolve_where  optional field: value pairs keeping only the rows that are
-#                  this pursuit. Narrow the read's query where the app can;
-#                  reach for this where it has no filter for the distinction.
-#
-# A title names an item without placing it, so `context` follows it on the same
-# line. It takes one dotted path or several, and a number in one indexes a list
-# (`projects.0.name`):
-#
-#   context      where it lives — one path or several, joined
-#
-# Two more fields are recorded rather than displayed. An offered row is one line, so
-# neither a paragraph nor a command fits on it, and both reach `doit next --json`
-# and the journal entry the log writes:
-#
-#   detail       the field to take a one-sentence gist from, usually notes
-#   view         command that opens the item in full, {id} substituted
-#
-# Where resolve asks "what should I do?", evidence asks the same app "did I
-# already?" — so a pursuit you satisfy through its own CLI stops being offered
-# without you also logging it here. The later of the two answers wins, and the
-# apps are asked on a timer rather than per command. `doit pursuits evidence`
-# asks them now and names any that could not be reached.
-#
-#   evidence        a read written as resolve's, answering rows of what got done
-#   evidence_time   the timestamp field on each row
-#   evidence_items  optional key holding the rows when they are nested
-#   evidence_where  optional field: value pairs selecting the rows that count
-#
-# Evidence counts occurrences, so a cadence takes it and so does a tracked
-# pursuit. An app says which day something happened and never how long, so a
-# weekly_minutes pursuit is paid by `doit pursuits log --minutes` alone.
-#
-# Standing counts back to the zero point, so the read has to answer that far
-# back. A limit in its query drops the oldest days, and each one dropped is owed.
-#
-# Under `groups`, a heading holds named groups of items with one pace over them.
-# Any item done pays that pace, so no item takes a pace of its own. `doit next`
-# offers one item. It picks the group done longest ago, then the item in it done
-# longest ago. Items never done come first, in the order they are written.
-#
-#   groups       optional; group name to {item id: item}. Each item takes a
-#                description, an optional command, and evidence written as
-#                above. The heading takes no resolve, on_log, evidence or
-#                weekly_minutes of its own. `doit pursuits log --item <id>`
-#                names the item, so each id is unique across the groups
-#
-# A cycle holds a pursuit that counts occurrences to a tighter pace for a
-# stretch, and lapses by itself after its until date, so nothing has to be put
-# back by hand. Cycles sit in a list beside pursuits, which stay as declared.
-# `cadence` is a floor, so where two running cycles hold one pursuit the shorter
-# cadence wins. A cycle sets no target and keeps no count. What matters for a
-# while is a focus, set with `doit focus set`, rather than a cycle.
-#
-#  cycles:
-#    - name: tidy-up
-#      until: 2026-09-05
-#      cadence: {chores: 2d}
-#
-# A pile is rows that wait on you in an app, such as the fleet inbox. It sits in
-# a block beside pursuits, because it has no pace and no balance: its depth is
-# read live from the app. Over its limit it is owed, and its row scores the days
-# of arrivals over the limit times its delay cost times the focus's emphasis.
-# `doit pursuits skip` and `resume` take a pile, and every other pursuit verb
-# refuses one.
-#
-#   adapter      the read the service makes; the register refuses an unknown one and names those it reads
-#   limit        how many rows may wait before the pile is owed, 0 or more
-#   delay_cost   optional, as a pursuit's, 1 where it is left out
-#   command      optional; what to run to work the pile down, shown on its row
-#   description  optional; the row's text where it declares no command
-#
-#  piles:
-#    clear-the-inbox:
-#      description: Answer what waits on you in the fleet inbox
-#      adapter: fleet-inbox
-#      limit: 100
-#      command: claude /answer-waiting
-
 pursuits:
+  # One task off the list every three days, completed in life as it is logged.
   chores:
     description: The next thing on the task list
     cadence: 3d
@@ -340,6 +198,7 @@ pursuits:
     evidence: {app: life, path: /tasks, query: {status: completed}}
     evidence_time: complete_date
 
+  # Two hours a week of whichever book is being read.
   read-library:
     description: A book already on the shelf
     weekly_minutes: 120
@@ -347,6 +206,7 @@ pursuits:
     label: title
     context: author
 
+  # Three hours a week, and falling behind costs half again what the rest do.
   study-computer-science:
     description: The current section of the CS track
     delay_cost: 1.5
@@ -434,8 +294,9 @@ def pursuits_from_document(document: dict, where: object) -> dict:
         cost = config.get('delay_cost')
         if cost is not None and (not isinstance(cost, int | float) or isinstance(cost, bool) or not math.isfinite(cost) or cost <= 0):
             raise RegisterError(f'{name}: delay_cost must be a number above 0; a pursuit wanted out of the order is paused')
-        if config.get('reason') is not None and not isinstance(config['reason'], str):
-            raise RegisterError(f'{name}: reason must be text')
+        for text in ('reason', 'notes'):
+            if config.get(text) is not None and not isinstance(config[text], str):
+                raise RegisterError(f'{name}: {text} must be text')
         if cadence is not None and not DAYS_CADENCE.fullmatch(str(cadence).strip()):
             raise RegisterError(f'{name}: cadence is a whole number of days, like 3d or 9d')
         if minutes is not None and (not isinstance(minutes, int) or isinstance(minutes, bool) or minutes <= 0):
@@ -589,14 +450,14 @@ def piles_from_document(document: dict, pursuits: dict, where: object) -> dict:
         cost = config.get('delay_cost')
         if cost is not None and (not isinstance(cost, int | float) or isinstance(cost, bool) or not math.isfinite(cost) or cost <= 0):
             raise RegisterError(f'pile {name}: delay_cost must be a number above 0; a pile wanted out of the order is skipped')
-        for text in ('description', 'command'):
+        for text in ('description', 'command', 'notes'):
             if config.get(text) is not None and not isinstance(config[text], str):
                 raise RegisterError(f'pile {name}: {text} must be text')
     return piles
 
 
 # Keys a cycle may declare. Refused otherwise, for the reason a pursuit's are.
-CYCLE_FIELDS = {'name', 'until', 'cadence'}
+CYCLE_FIELDS = {'name', 'until', 'cadence', 'notes'}
 
 
 class Cycle(NamedTuple):
@@ -623,11 +484,15 @@ def cycles_from_document(document: dict, pursuits: dict, where: object) -> list[
     declared = document.get('cycles') or []
     if not isinstance(declared, list):
         raise RegisterError(f'{where}: `cycles` must be a list, each entry with a name and an until date')
-    cycles = []
+    cycles: list[Cycle] = []
     for entry in declared:
         if not isinstance(entry, dict) or not isinstance(entry.get('name'), str) or not entry['name']:
             raise RegisterError(f'{where}: every cycle is a mapping with a name')
         name = entry['name']
+        if any(cycle.name == name for cycle in cycles):
+            raise RegisterError(f'cycle {name}: another cycle has the same name, and each is a record kept by its name')
+        if entry.get('notes') is not None and not isinstance(entry['notes'], str):
+            raise RegisterError(f'cycle {name}: notes must be text')
         if 'multiply' in entry:
             raise RegisterError(f'cycle {name}: a cycle takes no multiply; a focus sets each emphasis with `{focus.SET_USAGE}`')
         unknown = set(entry) - CYCLE_FIELDS
@@ -648,6 +513,42 @@ def cycles_from_document(document: dict, pursuits: dict, where: object) -> list[
                 raise RegisterError(f'cycle {name}: cadence.{pursuit} is a whole number of days, like 3d or 9d')
         cycles.append(Cycle(name, until, {pursuit: str(days).strip() for pursuit, days in cadence.items()}))
     return cycles
+
+
+def checked_register(document: dict, where: object) -> tuple[dict, dict, list[Cycle]]:
+    """A register's pursuits, piles and cycles, each validated against the others, or a RegisterError naming the first fault.
+
+    Every write of a pursuit, pile or cycle checks the whole register it would
+    leave, because a cycle names its pursuits and a pile may not share a
+    pursuit's name.
+    """
+    found = pursuits_from_document(document, where)
+    return found, piles_from_document(document, found, where), cycles_from_document(document, found, where)
+
+
+def register_from_records(pursuits: dict[str, dict], piles: dict[str, dict], cycles: dict[str, dict]) -> dict:
+    """The register that the records hold, in the register's order, typed as a YAML read of its text types it.
+
+    Each record's settings are JSON, so an `until` arrives as its ISO text and
+    goes back to a date. A cycle's name is its record's key, and its entry
+    carries it, as the register's `cycles:` list does.
+    """
+    return {
+        'pursuits': {name: typed(settings) for name, settings in pursuits.items()},
+        'piles': {name: dict(settings) for name, settings in piles.items()},
+        'cycles': [{'name': name, **typed(settings)} for name, settings in cycles.items()],
+    }
+
+
+def typed(settings: dict) -> dict:
+    """A record's settings with an ISO `until` read back as a date. Any other `until` stays, for the check to refuse."""
+    until = settings.get('until')
+    if not isinstance(until, str):
+        return dict(settings)
+    try:
+        return {**settings, 'until': dt.date.fromisoformat(until)}
+    except ValueError:
+        return dict(settings)
 
 
 def running_cycles(cycles: list[Cycle], today: dt.date) -> list[Cycle]:

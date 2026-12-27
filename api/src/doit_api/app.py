@@ -51,6 +51,7 @@ from doit import tracked_week
 from doit.desk_nudge import Answer
 
 from . import documents
+from .computed_views import KINDS
 from .computed_views import Views
 from .computed_views import instant
 from .errors import NotFound
@@ -87,6 +88,33 @@ class DocumentBody(Strict):
             'The version the edit loaded: the `version` that GET of the document answered, or that its template '
             'answered where none is saved yet. A save on a version another save has moved past is refused with 409, '
             'and one naming none with 428.'
+        ),
+    )
+
+
+class RecordSettings(Strict):
+    settings: dict[str, Any] = Field(
+        description=(
+            "The record's fields, each as schemas/pursuit-records.schema.json, pile-records.schema.json or "
+            'cycle-records.schema.json describes it. The record holds exactly these, so a field left out is cleared.'
+        )
+    )
+
+
+class RecordCreate(RecordSettings):
+    """A pursuit, pile or cycle to add at the end of its block."""
+
+    name: str = Field(min_length=1, description='The name it is kept by, which a log, a skip and a focus name it by.')
+
+
+class RecordSet(RecordSettings):
+    """A record's settings, replaced whole."""
+
+    version: str | None = Field(
+        None,
+        description=(
+            "The version the write loaded: the record's `version` in the read of its kind. A set on a version another "
+            'write has moved past is refused with 409, and one naming none with 428.'
         ),
     )
 
@@ -304,20 +332,22 @@ def create_app(
         """The OpenAPI document. A client names its info.version when an answer lacks a field it needs."""
         return app.openapi()
 
-    @api.get('/documents')
-    def document_list(caller: Person) -> list[dict]:
-        """Every document a person can edit, with who last edited it and since when, both null where nobody has."""
-        held = {name: store.document(name) for name in documents.NAMES}
-        return [
-            {'name': name, 'edited_by': found.edited_by if found else None, 'valid_from': found.valid_from if found else None}
-            for name, found in held.items()
-        ]
-
-    @api.get('/documents/{name}')
-    def document_read(name: str, caller: Person) -> dict:
-        found = store.document(name) if name in documents.NAMES else None
+    def held_document(name: str) -> dict | None:
+        """A document as a read answers it, the pursuits rendered from their records, or None where none is held."""
+        if name == 'pursuits':
+            rendered = documents.rendered_pursuits(store)
+            if rendered is None:
+                return None
+            return {
+                'name': name,
+                'text': rendered.text,
+                'edited_by': rendered.edited_by,
+                'valid_from': rendered.valid_from,
+                'version': rendered.version,
+            }
+        found = store.document(name)
         if found is None:
-            raise NotFound(f'no document named {name}' if name not in documents.NAMES else f'{name} has not been written yet')
+            return None
         return {
             'name': found.name,
             'text': found.text,
@@ -326,6 +356,26 @@ def create_app(
             'version': documents.version_of(found.text),
         }
 
+    @api.get('/documents')
+    def document_list(caller: Person) -> list[dict]:
+        """Every document a person can edit, with who last edited it and since when, both null where nobody has.
+
+        The pursuits document's are the newest write's to its records.
+        """
+        held = {name: held_document(name) for name in documents.NAMES}
+        return [
+            {'name': name, 'edited_by': found['edited_by'] if found else None, 'valid_from': found['valid_from'] if found else None}
+            for name, found in held.items()
+        ]
+
+    @api.get('/documents/{name}')
+    def document_read(name: str, caller: Person) -> dict:
+        """A document's whole text and the version a save of it names. The pursuits text is rendered from their records."""
+        found = held_document(name) if name in documents.NAMES else None
+        if found is None:
+            raise NotFound(f'no document named {name}' if name not in documents.NAMES else f'{name} has not been written yet')
+        return found
+
     @api.put('/documents/{name}')
     def document_write(name: str, body: DocumentBody, caller: Person) -> dict:
         """Replace a document. It is validated whole first, and a refusal names the first fault and writes nothing.
@@ -333,7 +383,10 @@ def create_app(
         The save names the version it loaded. One that another save has moved past is refused with 409, naming the
         version held, and one naming none with 428. The answer names the version the document now stands at.
 
-        A pursuits save retires the standing draw, because a pace or a delay cost it changes reorders `next`.
+        A pursuits save creates, sets and deletes the pursuits, piles and cycles its text declares, in one transaction,
+        each comment kept in the notes of the entry it belongs to. Its version is the whole set's, which a change to
+        any of them or to the tracked week moves. It retires the standing draw, because a pace or a delay cost it
+        changes reorders `next`.
         """
         if body.version is None:
             raise PreconditionRequired(
@@ -359,9 +412,17 @@ def create_app(
 
     @api.get('/documents/{name}/versions')
     def document_versions(name: str, caller: Person) -> list[dict]:
+        """Every version of a document, oldest first, the current one last with no `valid_to`.
+
+        The pursuits document's are each text saved before its records held it,
+        then each text its records rendered after a write, with that write's login.
+        """
         if name not in documents.NAMES:
             raise NotFound(f'no document named {name}')
-        return store.document_versions(name)
+        versions = store.document_versions(name)
+        if name == 'pursuits':
+            versions += store.pursuits_text_versions()
+        return versions
 
     @api.get('/history/{table}')
     def history(
@@ -374,7 +435,87 @@ def create_app(
 
     @api.get('/pursuits')
     def pursuit_list(caller: Person) -> dict:
+        """Every pursuit and the state behind it, each row `doit pursuits list` prints, and each pursuit's record.
+
+        `records` holds each pursuit in the register's order, as schemas/pursuit-records.schema.json describes, with
+        the version a set or a delete of it names.
+        """
         return views.pursuit_list()
+
+    @api.get('/piles')
+    def pile_records(caller: Person) -> dict:
+        """Every pile's record in the register's order, as schemas/pile-records.schema.json describes each."""
+        return views.records('piles')
+
+    @api.get('/cycles')
+    def cycle_records(caller: Person) -> dict:
+        """Every cycle's record in the register's order, as schemas/cycle-records.schema.json describes each."""
+        return views.records('cycles')
+
+    def record_routes(block: str, path: str) -> None:
+        """POST, PUT and DELETE of one record of ``block`` at ``path``, each checked against the whole register it would leave."""
+        kind = KINDS[block]
+
+        def create(body: RecordCreate, caller: Person, response: Response) -> dict:
+            written = views.create_record(block, body.name, body.settings, caller.who)
+            if not written['changed']:
+                response.status_code = 200
+            return written
+
+        def replace(name: str, body: RecordSet, caller: Person) -> dict:
+            if body.version is None:
+                raise PreconditionRequired(
+                    f'a set of {kind} {name} names the version of it the set loaded, and this one names none. '
+                    'Run `doit update` for a doit that sends it.'
+                )
+            return views.set_record(block, name, body.settings, body.version, caller.who)
+
+        def remove(
+            name: str,
+            caller: Person,
+            version: Annotated[str | None, Query(description=f"The version the delete loaded: the {kind}'s `version` in its read.")] = None,
+        ) -> dict:
+            if version is None:
+                raise PreconditionRequired(
+                    f'a delete of {kind} {name} names the version of it the delete loaded, and this one names none. '
+                    'Run `doit update` for a doit that sends it.'
+                )
+            return views.delete_record(block, name, version, caller.who)
+
+        api.add_api_route(
+            path,
+            create,
+            methods=['POST'],
+            status_code=201,
+            name=f'{kind}_create',
+            description=(
+                f'Add a {kind} at the end of its block, answered 201 with its record. One already holding these settings '
+                'is answered 200 with `changed: false`, and one holding others is refused with 409.'
+            ),
+        )
+        api.add_api_route(
+            f'{path}/{{name}}',
+            replace,
+            methods=['PUT'],
+            name=f'{kind}_set',
+            description=(
+                f"Replace a {kind}'s settings whole, built on the version it loaded. A version another write moved past is "
+                'refused with 409, and none with 428. A set of what it already holds answers `changed: false`.'
+            ),
+        )
+        api.add_api_route(
+            f'{path}/{{name}}',
+            remove,
+            methods=['DELETE'],
+            name=f'{kind}_delete',
+            description=(
+                f'Delete a {kind}, built on the version it loaded. Its history keeps it, and a pursuit keeps its journal. '
+                'One already gone answers `changed: false`.'
+            ),
+        )
+
+    for block, path in (('pursuits', '/pursuits'), ('piles', '/piles'), ('cycles', '/cycles')):
+        record_routes(block, path)
 
     @api.get('/pursuits/drift')
     def pursuit_drift(

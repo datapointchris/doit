@@ -1,5 +1,6 @@
 import contextlib
 import json
+import logging
 import sqlite3
 
 import pytest
@@ -7,6 +8,7 @@ from stand_ins import client_for
 from stand_ins import save_document
 
 from doit import piles
+from doit_api import store as store_module
 from doit_api.readers.declared_reads import Readers
 from doit_api.readers.github import GitHub
 from doit_api.settings import ClickHouseSettings
@@ -37,7 +39,6 @@ def test_an_edit_keeps_the_row_it_replaced_and_a_refused_document_writes_nothing
     versions = client.get('/api/v1/history/pursuits', params={'key': 'tasks'}).json()
     assert [(json.loads(row['settings'])['delay_cost'], row['valid_to'] is None) for row in versions] == [(3, False), (5, True)]
     assert refused.status_code == 422
-    assert len(client.get('/api/v1/documents/pursuits/versions').json()) == 2
 
 
 PILES = """
@@ -69,32 +70,89 @@ def test_saving_refuses_an_adapter_with_no_reader_and_a_weight_after_the_contrac
     assert [json.loads(row['settings'])['adapter'] for row in client.get('/api/v1/history/piles').json()] == ['fleet-inbox']
 
 
-def test_a_held_register_with_a_forecast_block_answers_every_view_and_a_save_of_it_is_refused(store):
-    """A register saved before the tracked week still holds the block, and the person deletes it at their next save.
+HELD = """\
+# How to write the register: the template's instructions.
 
-    `doit tracked-week set --budget-minutes 60` after the migration, then a
-    save of that register: the refusal states the 60 and offers no command
-    that would put the block's 90 back.
+forecast:
+  budget_minutes: 90
+
+pursuits:
+  # Tasks wait in life.
+  #
+  # The oldest go first.
+  tasks:
+    description: Clear one task
+    cadence: 2d
+    delay_cost: 3
+    # The query keeps the list short.
+    resolve: {app: life, path: /tasks, query: {limit: 3}}
+    label: name
+    id: id
+  stretch:
+    description: Stretch
+    cadence: 1d
+    delay_cost: 3
+
+cycles:
+  - name: tidy-up
+    until: 2026-09-05
+    cadence: {tasks: 1d}
+  - name: tidy-up
+    until: 2030-01-05
+    cadence: {tasks: 1d}
+"""
+
+
+def test_the_move_makes_records_of_a_held_register_and_a_save_still_refuses_its_forecast_block(tmp_path, monkeypatch, caplog):
+    """A register saved before the records still holds its text, and the store's next open moves it once.
+
+    The text holds a lapsed `tidy-up` cycle and a copy given a new `until`,
+    which the release that saved it accepted. The move names the copy
+    `tidy-up-2`, so the service starts and each cycle keeps its effect.
+    Each comment in an entry lands in that entry's notes. The template's
+    header and the `forecast` block are dropped, and the documents history
+    keeps the text. A save of the held text still refuses the block, and
+    after `doit tracked-week set --budget-minutes 60` the refusal states the
+    60 and offers no command that would put the block's 90 back.
     """
-    client = client_for(store)
-    held = '# the day\nforecast:\n  budget_minutes: 90\n\n' + PURSUITS
-    with store.write() as connection:
-        Store.put(connection, 'documents', 'pursuits', {'text': held, 'edited_by': 'chris'}, '2026-11-01T00:00:00.000Z')
+    path = tmp_path / 'doit.db'
+    monkeypatch.setattr(store_module, 'MIGRATIONS', MIGRATIONS[:13])
+    with Store(path).write() as connection:
+        Store.put(connection, 'documents', 'pursuits', {'text': HELD, 'edited_by': 'chris'}, '2026-11-01T00:00:00.000Z')
+    monkeypatch.setattr(store_module, 'MIGRATIONS', MIGRATIONS)
+    with caplog.at_level(logging.INFO, logger='doit_api.store'):
+        store = Store(path)
+        Store(path)
 
+    client = client_for(store)
     views = [client.get(path) for path in ('/api/v1/pursuits', '/api/v1/next', '/api/v1/today', '/api/v1/pursuits/register')]
-    refused_unset = save_document(client, 'pursuits', held).json()['message']
+    records = {record['name']: record for record in client.get('/api/v1/pursuits').json()['records']}
+    refused_unset = save_document(client, 'pursuits', HELD).json()['message']
     week: dict[str, object] = {'hours': None, 'taken': {}, 'habits_inside': {}, 'budget_minutes': 60, 'version': ''}
     client.put('/api/v1/tracked-week', json=week).raise_for_status()
-    refused_set = save_document(client, 'pursuits', held)
-    saved = save_document(client, 'pursuits', PURSUITS)
+    refused_set = save_document(client, 'pursuits', HELD)
+    rendered = client.get('/api/v1/documents/pursuits').json()['text']
+    saved = save_document(client, 'pursuits', rendered)
 
+    moves = [record for record in caplog.records if record.getMessage() == 'register_moved_into_records']
+    assert [(move.pursuits, move.with_notes, move.blocks_dropped, move.cycles_renamed) for move in moves] == [
+        (2, 1, ['forecast'], ['tidy-up as tidy-up-2'])
+    ]
     assert [view.status_code for view in views] == [200, 200, 200, 200]
-    assert 'lines 2 to 3' in refused_unset
+    assert [record['name'] for record in client.get('/api/v1/cycles').json()['records']] == ['tidy-up', 'tidy-up-2']
+    assert records['tasks']['settings']['notes'] == 'Tasks wait in life.\n\nThe oldest go first.\nThe query keeps the list short.'
+    assert (records['tasks']['edited_by'], 'notes' in records['stretch']['settings']) == ('chris', False)
+    versions = client.get('/api/v1/documents/pursuits/versions').json()
+    assert [(version['text'], version['edited_by'], version['valid_to'] is None) for version in versions] == [
+        (HELD, 'chris', False),
+        (rendered, 'chris', True),
+    ]
+    assert 'lines 3 to 4' in refused_unset
     assert '`doit tracked-week set --budget-minutes 90`' in refused_unset
     assert refused_set.status_code == 422
     assert 'takes 60 minutes a day' in refused_set.json()['message']
     assert '--budget-minutes 90' not in refused_set.json()['message']
-    assert saved.status_code == 200
+    assert (saved.status_code, saved.json()['changed']) == (200, False)
 
 
 STRETCH = 'items:\n  stretch:\n    description: Stretch\n    cadence: 1w\n'

@@ -73,16 +73,24 @@ document's version is a hash of its text rather than its `valid_from`, because t
 millisecond, or on a test's fixed clock, share a `valid_from`. The tracked week's version is a hash
 of its values for the same reason, and a set of the values already held answers 200 the same way.
 
-**Read past a `forecast:` block in the pursuits text, and refuse a save that carries one.** The
-tracked week holds the forecast's day, and every view parses the stored text, which a register
-saved before the tracked week still holds the block in. A parser that refused the block would fail
-every view until the person edited the text, and PyYAML keeps no comments to rewrite it with. So
-`documents.parse_pursuits` reads past it, and `pursuits.refuse_forecast_block` refuses it at the
-person's next save. The refusal names the block's lines and the tracked week's budget. It offers the
-block's value to set only where the tracked week states none, because a set since the migration may
-have moved the day past it. A scripted `VISUAL='sed -i …' doit pursuits edit` is refused the same
-way until the block is gone. Refusing only a block the save changed would keep that scripted edit
-working, but would leave a stale second copy of the day in the text for good.
+**Keep the pursuits text rendered from the records, with each entry's comments in its `notes`.**
+Each pursuit, pile and cycle is a record that `doit pursuits create`, `set` and `delete` write
+alone. `/documents/pursuits` renders every record as one text, and parses a save back into them.
+PyYAML keeps no comments, so `doit/pursuits_text.py` reads them from the scanner's tokens. It writes
+each comment block into the notes of the entry it sits above. A save that leaves a comment with no
+entry to hold it is refused, rather than dropping words the person typed. The text's version is a
+hash of every record and the tracked week, so a save is refused where any of them changed since
+the load. Every record write passes through `documents.write_register`, so a refusal that every
+write must meet goes there.
+
+**Drop a `forecast:` block at the move into records, and refuse a save that carries one.** The
+tracked week holds the forecast's day. A register saved before the tracked week still held the
+block in its text. The fourteenth migration keeps the block out of every record, and
+`documents_history` keeps the text. `pursuits.refuse_forecast_block` refuses the block at a save.
+The refusal names the block's lines and the tracked week's budget. It offers the block's value to
+set only where the tracked week states none, because a set since the migration may have moved the
+day past it. A text holding the block, such as an edit kept on a desk from before the move, is
+refused until the block is gone.
 
 **Keep a `habits_inside` row whose pursuit left the register.** A pursuits save may rename or remove
 a pursuit that a tracked-week row names, and nothing moves the row. The set carries a held row
@@ -202,14 +210,19 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
 
 ## Documents and records are the service's, and a machine keeps its login, its caches and its desk nudge
 
-- **Documents** — the pursuits, the review register and the sources. The service stores each as its
-  text, so comments and layout survive, and `editDocument` in `cli/cmd/doit/document_edit.go`
-  round-trips it through the editor. Never in the repo: it is personal, and the repo is public.
+- **Documents** — the review register and the sources. The service stores each as its text, so
+  comments and layout survive, and `editDocument` in `cli/cmd/doit/document_edit.go` round-trips
+  it through the editor. `doit pursuits edit` round-trips the pursuits the same way, as the text
+  their records render. Never in the repo: it is personal, and the repo is public.
   A save names the version it loaded, and an edit kept on a desk keeps that version beside it in
   `$XDG_STATE_HOME/doit/<name>-unsaved.version`.
 - **The tracked week** — one versioned row in `tracked_week`, which `doit tracked-week set` and
   `PUT /api/v1/tracked-week` replace whole. The forecast takes its day from its `budget_minutes`,
   through `forecast.day_minutes`, and `doit/tracked_week.py` holds the rules for its values.
+- **Pursuit records** — one row for each pursuit, pile and cycle, in `pursuits`, `piles` and
+  `pursuit_cycles`, each with its `notes`, the login that last wrote it and its place in the
+  written order. `schemas/pursuit-records.schema.json` describes each field, and its descriptions
+  are the help `doit pursuits create --help` prints.
 - **Records** — the journal, review completions, offered counts, forecast readings and the desk
   nudge's answers, in the service's store. A Go verb reaches them only through `cli/internal/service`.
   Each change to them ships to the warehouse as it commits, except in the tables
@@ -314,6 +327,19 @@ Shapes that look wrong and are not:
   reverting the change that added them.
 - **The store keeps an `imports` table nothing writes.** It is the only record of what each desk's
   files added when they moved onto the service.
+- **The store holds no `pursuits` row in `documents` once the fourteenth migration has run.**
+  `move_register_into_records` turned the text into records, and `documents_history` keeps every
+  text the row held. Each write that changes the text the records render adds that text to
+  `pursuits_text_versions`, and the move adds the first. `/documents/pursuits/versions` answers
+  the held texts, then those.
+- **The fourteenth migration checks the held text against no rule.** The release that saved the
+  text checked it. A rule added later would otherwise change what a store still at thirteen
+  becomes, or stop it opening. So the move names a repeated cycle `tidy-up-2` rather than refuse
+  it, and its triggers name their columns as literals. It still reads the text with
+  `pursuits_text.parsed`, because that grammar is what the move applies.
+- **The record tables' history triggers fire only on `settings` or `edited_by`.** A tie in delay
+  cost is broken by the written order, so each record keeps its `position`. A reorder moves only
+  positions, and is no new version of any record.
 - **The first migration still creates `forecast_settings`, and `TRACKED_WEEK_SCHEMA` drops it.**
   A new store runs every migration, and the thirteenth copies the table's budget into
   `tracked_week`. So `store.FORECAST_SETTINGS_SCHEMA` keeps the table as text, outside

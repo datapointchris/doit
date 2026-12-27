@@ -140,7 +140,7 @@ CREATE TABLE piles (
         delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL,
         -- What to run to work the pile down, shown on its row. Null where it declares none.
         command TEXT GENERATED ALWAYS AS (json_extract(settings, '$.command')) VIRTUAL,
-     valid_from TEXT NOT NULL);
+     valid_from TEXT NOT NULL, edited_by TEXT, position INTEGER);
 CREATE TABLE piles_history (
         -- The pile's name in the pursuits document's `piles:` block.
         name TEXT NOT NULL,
@@ -156,15 +156,15 @@ CREATE TABLE piles_history (
         delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL,
         -- What to run to work the pile down, shown on its row. Null where it declares none.
         command TEXT GENERATED ALWAYS AS (json_extract(settings, '$.command')) VIRTUAL,
-     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
+     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, edited_by TEXT, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
 CREATE TABLE pursuit_cycles (name TEXT PRIMARY KEY,
     settings TEXT NOT NULL CHECK (json_valid(settings)),
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
- valid_from TEXT NOT NULL);
+ valid_from TEXT NOT NULL, edited_by TEXT, position INTEGER);
 CREATE TABLE pursuit_cycles_history (name TEXT NOT NULL,
     settings TEXT NOT NULL CHECK (json_valid(settings)),
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
- valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
+ valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, edited_by TEXT, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
 CREATE TABLE pursuits (name TEXT PRIMARY KEY,
     settings TEXT NOT NULL CHECK (json_valid(settings)),
     description TEXT GENERATED ALWAYS AS (json_extract(settings, '$.description')) VIRTUAL,
@@ -172,7 +172,7 @@ CREATE TABLE pursuits (name TEXT PRIMARY KEY,
     weekly_minutes INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.weekly_minutes')) VIRTUAL,
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
     paused INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.paused')) VIRTUAL,
- valid_from TEXT NOT NULL, delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL);
+ valid_from TEXT NOT NULL, delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL, edited_by TEXT, position INTEGER);
 CREATE TABLE pursuits_history (name TEXT NOT NULL,
     settings TEXT NOT NULL CHECK (json_valid(settings)),
     description TEXT GENERATED ALWAYS AS (json_extract(settings, '$.description')) VIRTUAL,
@@ -180,7 +180,13 @@ CREATE TABLE pursuits_history (name TEXT NOT NULL,
     weekly_minutes INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.weekly_minutes')) VIRTUAL,
     until TEXT GENERATED ALWAYS AS (json_extract(settings, '$.until')) VIRTUAL,
     paused INTEGER GENERATED ALWAYS AS (json_extract(settings, '$.paused')) VIRTUAL,
- valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
+ valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL, edited_by TEXT, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
+CREATE TABLE pursuits_text_versions (
+    id INTEGER PRIMARY KEY,
+    text TEXT NOT NULL,
+    edited_by TEXT NOT NULL,
+    valid_from TEXT NOT NULL
+);
 CREATE TABLE review_completions (
     id INTEGER PRIMARY KEY,
     entry TEXT NOT NULL,
@@ -395,77 +401,77 @@ CREATE TRIGGER offer_counts_by_day_ships_each_update AFTER UPDATE ON offer_count
 CREATE INDEX piles_history_by_key ON piles_history (name, valid_from);
 CREATE TRIGGER piles_keeps_what_a_delete_removed AFTER DELETE ON piles
     BEGIN
-        INSERT INTO piles_history (name, settings, valid_from, valid_to)
-        VALUES (OLD.name, OLD.settings, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        INSERT INTO piles_history (name, settings, edited_by, valid_from, valid_to)
+        VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
-CREATE TRIGGER piles_keeps_what_an_update_replaced AFTER UPDATE ON piles
+CREATE TRIGGER piles_keeps_what_an_update_replaced AFTER UPDATE OF settings, edited_by ON piles
     BEGIN
-        INSERT INTO piles_history (name, settings, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.valid_from, NEW.valid_from);
+        INSERT INTO piles_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, NEW.valid_from);
     END;
 CREATE TRIGGER piles_ships_each_delete AFTER DELETE ON piles
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'piles', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'settings', OLD.settings, 'valid_from', OLD.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'piles', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'settings', OLD.settings, 'valid_from', OLD.valid_from, 'edited_by', OLD.edited_by, 'position', OLD.position), OLD.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER piles_ships_each_insert AFTER INSERT ON piles
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'piles', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'piles', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from, 'edited_by', NEW.edited_by, 'position', NEW.position), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER piles_ships_each_update AFTER UPDATE ON piles
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'piles', json_array(NEW.name), 'update', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'piles', json_array(NEW.name), 'update', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from, 'edited_by', NEW.edited_by, 'position', NEW.position), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE INDEX pursuit_cycles_history_by_key ON pursuit_cycles_history (name, valid_from);
 CREATE TRIGGER pursuit_cycles_keeps_what_a_delete_removed AFTER DELETE ON pursuit_cycles
     BEGIN
-        INSERT INTO pursuit_cycles_history (name, settings, valid_from, valid_to)
-        VALUES (OLD.name, OLD.settings, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        INSERT INTO pursuit_cycles_history (name, settings, edited_by, valid_from, valid_to)
+        VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
-CREATE TRIGGER pursuit_cycles_keeps_what_an_update_replaced AFTER UPDATE ON pursuit_cycles
+CREATE TRIGGER pursuit_cycles_keeps_what_an_update_replaced AFTER UPDATE OF settings, edited_by ON pursuit_cycles
     BEGIN
-        INSERT INTO pursuit_cycles_history (name, settings, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.valid_from, NEW.valid_from);
+        INSERT INTO pursuit_cycles_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, NEW.valid_from);
     END;
 CREATE TRIGGER pursuit_cycles_ships_each_delete AFTER DELETE ON pursuit_cycles
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'pursuit_cycles', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'settings', OLD.settings, 'valid_from', OLD.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'pursuit_cycles', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'settings', OLD.settings, 'valid_from', OLD.valid_from, 'edited_by', OLD.edited_by, 'position', OLD.position), OLD.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER pursuit_cycles_ships_each_insert AFTER INSERT ON pursuit_cycles
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'pursuit_cycles', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'pursuit_cycles', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from, 'edited_by', NEW.edited_by, 'position', NEW.position), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER pursuit_cycles_ships_each_update AFTER UPDATE ON pursuit_cycles
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'pursuit_cycles', json_array(NEW.name), 'update', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'pursuit_cycles', json_array(NEW.name), 'update', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from, 'edited_by', NEW.edited_by, 'position', NEW.position), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE INDEX pursuits_history_by_key ON pursuits_history (name, valid_from);
 CREATE TRIGGER pursuits_keeps_what_a_delete_removed AFTER DELETE ON pursuits
     BEGIN
-        INSERT INTO pursuits_history (name, settings, valid_from, valid_to)
-        VALUES (OLD.name, OLD.settings, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        INSERT INTO pursuits_history (name, settings, edited_by, valid_from, valid_to)
+        VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
-CREATE TRIGGER pursuits_keeps_what_an_update_replaced AFTER UPDATE ON pursuits
+CREATE TRIGGER pursuits_keeps_what_an_update_replaced AFTER UPDATE OF settings, edited_by ON pursuits
     BEGIN
-        INSERT INTO pursuits_history (name, settings, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.valid_from, NEW.valid_from);
+        INSERT INTO pursuits_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, NEW.valid_from);
     END;
 CREATE TRIGGER pursuits_ships_each_delete AFTER DELETE ON pursuits
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'pursuits', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'settings', OLD.settings, 'valid_from', OLD.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'pursuits', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'settings', OLD.settings, 'valid_from', OLD.valid_from, 'edited_by', OLD.edited_by, 'position', OLD.position), OLD.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER pursuits_ships_each_insert AFTER INSERT ON pursuits
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'pursuits', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'pursuits', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from, 'edited_by', NEW.edited_by, 'position', NEW.position), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE TRIGGER pursuits_ships_each_update AFTER UPDATE ON pursuits
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'pursuits', json_array(NEW.name), 'update', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        VALUES (lower(hex(randomblob(16))), 'pursuits', json_array(NEW.name), 'update', json_object('name', NEW.name, 'settings', NEW.settings, 'valid_from', NEW.valid_from, 'edited_by', NEW.edited_by, 'position', NEW.position), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE INDEX review_completions_history_by_key ON review_completions_history (entry, valid_from);
 CREATE TRIGGER review_completions_keeps_what_a_delete_removed AFTER DELETE ON review_completions

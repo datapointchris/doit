@@ -99,7 +99,7 @@ def test_a_logged_entry_ships_under_its_cloudevents_attributes_and_stays_until_t
         'walk',
         entry['id'],
     )
-    assert {record['body']['table_name'] for record in collector.records} >= {'documents', 'pursuits'}
+    assert {record['body']['table_name'] for record in collector.records} >= {'journal_events', 'pursuits'}
 
 
 def test_a_refused_change_holds_back_no_other_and_nothing_is_passed_over_before_the_collector_takes_one(store, collector):
