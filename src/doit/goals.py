@@ -16,6 +16,13 @@ weeks and 12 months, so a day is an average.
 A period's span holds its first and last days, `starts_on` and `ends_on`, in
 the service's zone. It ends at the first instant of the day after `ends_on`.
 
+A goal paces its pursuit over stretches that `stretches` reads from the goal's
+versions, so a goal moved to another pursuit keeps what it paced before. While
+a stretch runs, the goal's period asks its amount in place of the pursuit's own
+pace, converted by `in_pursuit_unit`. `pursuit_pacing` hands that, and every
+stretch up to now, to `pursuits.build_state`. `pace_conflict` names a pause, a
+term or a cycle that would leave a period asking nothing.
+
 Nothing here reads a store, an app or a clock. The service hands each function
 what it read.
 """
@@ -26,12 +33,15 @@ import dataclasses as dc
 import datetime as dt
 import math
 from collections.abc import Collection
+from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
 from typing import NamedTuple
 
+from doit import allocate
 from doit import measures
+from doit import pursuits
 from doit import window
 from doit.window import Bounds
 from doit.window import Period
@@ -186,6 +196,170 @@ def holds_its_pursuit(goal: Goal, today: dt.date) -> bool:
     return goal.pursuit is not None and goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
 
 
+class Stretch(NamedTuple):
+    """A stretch over which a goal paced one pursuit, from ``start`` until ``stop``, or on past now where None.
+
+    ``goal`` is the goal as the last of its versions in the stretch held it.
+    """
+
+    goal: Goal
+    pursuit: str
+    start: dt.datetime
+    stop: dt.datetime | None
+
+    def runs_at(self, now: dt.datetime) -> bool:
+        return self.start <= now and (self.stop is None or now < self.stop)
+
+
+def stretches(versions: Iterable[tuple[Goal, dt.datetime]], register: Mapping[str, dict]) -> list[Stretch]:
+    """Every stretch over which a goal paced a pursuit, from each goal's versions and when each was set.
+
+    A goal's first version paces from its first period's first day, and each
+    later one from when it was set. Each paces until the next is set, its
+    `ended_at` or the end of its `ends_on`, whichever comes first. So moving a
+    goal to another pursuit, ending it or bringing its end forward leaves each
+    stretch it paced as it was. A version whose amount converts into nothing in
+    its pursuit's unit paces nothing, so the pursuit keeps its own pace then.
+    Versions in a row on one pursuit join into one stretch.
+    """
+    by_goal: dict[str, list[tuple[Goal, dt.datetime]]] = {}
+    for goal, set_at in versions:
+        by_goal.setdefault(goal.name, []).append((goal, set_at))
+    found: list[Stretch] = []
+    for held in by_goal.values():
+        held.sort(key=lambda version: version[1])
+        last: Stretch | None = None
+        for index, (goal, set_at) in enumerate(held):
+            pursuit = goal.pursuit
+            if pursuit is None or pursuit not in register:
+                last = None
+                continue
+            if in_pursuit_unit(goal, goal.amount, pursuits.is_timed(register[pursuit])) is None:
+                last = None
+                continue
+            start = window.first_instant(goal.starts_on)
+            if index:
+                start = max(start, set_at)
+            ends = None if goal.ends_on is None else window.first_instant(goal.ends_on + dt.timedelta(days=1))
+            following = held[index + 1][1] if index + 1 < len(held) else None
+            stop = min((instant for instant in (following, goal.ended_at, ends) if instant is not None), default=None)
+            if stop is not None and stop <= start:
+                continue
+            if last is not None and last.pursuit == pursuit and last.stop == start:
+                last = Stretch(goal, pursuit, last.start, stop)
+                found[-1] = last
+            else:
+                last = Stretch(goal, pursuit, start, stop)
+                found.append(last)
+    return found
+
+
+def in_pursuit_unit(goal: Goal, amount: float, timed: bool) -> float | None:
+    """``amount`` of the goal as its pursuit counts it, or None where nothing converts it.
+
+    A goal on the pursuit measure already counts in its pursuit's unit. An app
+    measure converts into a timed pursuit's minutes at `minutes_per_unit`. It
+    converts into nothing where no rate is set, or where the pursuit counts
+    checkoffs, because a unit of the app's has no length in checkoffs.
+    """
+    if goal.measure == measures.PURSUIT:
+        return amount
+    if timed and goal.minutes_per_unit is not None:
+        return amount * goal.minutes_per_unit
+    return None
+
+
+def pursuit_pacing(held: Sequence[Stretch], register: Mapping[str, dict], now: dt.datetime) -> pursuits.PursuitPacing:
+    """What the stretches ``held`` ask of each registered pursuit at ``now``, and what each paced up to then.
+
+    A stretch running at ``now`` covers its pursuit, and its goal's period
+    holding today asks its amount. A stretch begun inside that period, as a
+    goal moved from another pursuit begins, asks the period's share from its
+    start on. Every stretch begun by ``now`` is left out of its pursuit's own
+    standing. The latest to stop by ``now`` is where the pursuit's own pace
+    takes effect again.
+    """
+    today = now.date()
+    asks: dict[str, pursuits.PeriodAsk] = {}
+    spans: dict[str, list[tuple[dt.datetime, dt.datetime]]] = {}
+    ends: dict[str, dt.datetime] = {}
+    for stretch in held:
+        name, goal = stretch.pursuit, stretch.goal
+        if name not in register or stretch.start >= now:
+            continue
+        spans.setdefault(name, []).append((stretch.start, now if stretch.stop is None else min(stretch.stop, now)))
+        if not stretch.runs_at(now):
+            stopped = stretch.stop or now
+            ends[name] = max(ends.get(name, stopped), stopped)
+            continue
+        span = current_span(goal, today)
+        timed = pursuits.is_timed(register[name])
+        amount = in_pursuit_unit(goal, goal.amount, timed)
+        if span is None or amount is None:
+            continue
+        bounds = span.bounds()
+        start = max(bounds.start, stretch.start)
+        share = (bounds.stop - start) / (bounds.stop - bounds.start)
+        asks[name] = pursuits.PeriodAsk(goal.name, span.starts_on, span.ends_on, goal.period.words(), amount * share, amount, timed, start)
+    return pursuits.PursuitPacing(asks, spans, ends)
+
+
+def covered_spans(
+    held: Sequence[Stretch], rows: Mapping[str, Sequence[Mapping[str, Any]]], register: Mapping[str, dict], now: dt.datetime
+) -> dict[str, list[pursuits.CoveredSpan]]:
+    """Each period of each stretch up to ``now``, by pursuit, oldest first.
+
+    A closed period asks the amount its row keeps, and an open one the amount
+    in force. Each is cut to the stretch, so a goal moved to another pursuit
+    mid-period splits that period between the two. ``rows`` are each goal's
+    period rows, by goal.
+    """
+    found: dict[str, list[pursuits.CoveredSpan]] = {}
+    for stretch in held:
+        goal = stretch.goal
+        last = now if stretch.stop is None else min(stretch.stop, now)
+        if stretch.pursuit not in register or last <= stretch.start:
+            continue
+        timed = pursuits.is_timed(register[stretch.pursuit])
+        amounts = {str(row['starts_on']): float(row['amount']) for row in rows.get(goal.name, [])}
+        for span in periods_of(goal, last.astimezone().date()):
+            bounds = span.bounds()
+            start, stop = max(bounds.start, stretch.start), min(bounds.stop, last)
+            amount = in_pursuit_unit(goal, amounts.get(span.starts_on.isoformat(), goal.amount), timed)
+            if stop <= start or amount is None:
+                continue
+            found.setdefault(stretch.pursuit, []).append(pursuits.CoveredSpan(goal.name, span.starts_on, span.ends_on, start, stop, amount))
+    for spans in found.values():
+        spans.sort(key=lambda covered: covered.start)
+    return found
+
+
+def pace_conflict(goal: Goal, config: Mapping[str, Any], cycles: Sequence[pursuits.Cycle], today: dt.date) -> str | None:
+    """What in the register keeps ``goal`` from pacing its pursuit, or None where nothing does.
+
+    A pause takes the pursuit out of the order, a term ending before the
+    goal's end does the same partway, and a cycle in force holds the pursuit
+    to a cadence of its own. ``config`` is the pursuit's settings, and
+    ``cycles`` the register's. A goal whose amount converts into nothing in
+    the pursuit's unit paces nothing, so nothing keeps it from pacing.
+    """
+    name = goal.pursuit
+    if name is None or in_pursuit_unit(goal, goal.amount, pursuits.is_timed(dict(config))) is None:
+        return None
+    if config.get('paused'):
+        return f'{name} is paused'
+    until = config.get('until')
+    if isinstance(until, str):
+        until = dt.date.fromisoformat(until)
+    if until is not None and (goal.ends_on is None or until < goal.ends_on):
+        ending = 'has no end' if goal.ends_on is None else f'ends on {goal.ends_on}'
+        return f"{name}'s term ends on {until}, and goal {goal.name} {ending}"
+    holding = next((cycle for cycle in pursuits.running_cycles(list(cycles), today) if name in cycle.cadence), None)
+    if holding is not None:
+        return f'cycle {holding.name} holds {name} to {holding.cadence[name]} through {holding.until}'
+    return None
+
+
 def periods_of(goal: Goal, through: dt.date) -> list[Span]:
     """Every period from the goal's start that starts on or before ``through``, and none past its end."""
     spans: list[Span] = []
@@ -334,13 +508,8 @@ class Position(NamedTuple):
 def position(goal: Goal, span: Span, done: float, now: dt.datetime, amount: float | None = None) -> Position:
     """``done`` in ``span`` against the amount, and the days it lags even pace: the share of the period elapsed."""
     asked = goal.amount if amount is None else amount
-    bounds = span.bounds()
-    length = (bounds.stop - bounds.start).total_seconds()
-    share = min(max((now - bounds.start).total_seconds() / length, 0.0), 1.0)
-    even = asked * share
-    per_day = asked / span.days()
-    behind = (even - done) / per_day if per_day else 0.0
-    return Position(done, asked, max(asked - done, 0.0), even, behind)
+    place = allocate.period_place(asked, done, span.bounds().share_elapsed(now), span.days())
+    return Position(done, asked, place.left, place.even_pace, place.days_behind)
 
 
 def measured_minutes_per_unit(minutes: float, units: float) -> float | None:
@@ -384,7 +553,7 @@ def rate_line(goal: Goal, amount: float, sitting: tuple[float, str] | None = Non
         )
     one = measures.one_of(goal.measure, goal.unit)
     if goal.minutes_per_unit is None:
-        return f'no minutes a {one} are set, so what it asks of {goal.pursuit or "a pursuit"} is unpriced'
+        return f'no minutes a {one} are set' + ('' if goal.pursuit is None else f', so {goal.pursuit} keeps its own pace')
     basis = 'a measured' if goal.rate_basis == MEASURED else 'an assumed'
     weekly = each.per_week * goal.minutes_per_unit
     return (

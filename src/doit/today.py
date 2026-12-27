@@ -8,10 +8,11 @@ like a lane of two overdue chores.
 
 **Above both lists, what today asks to hold the pace.** The timed pursuits'
 minutes and the counted pursuits' checkoffs, each in its own unit, with the
-habits, review and practice as checklists under them. Then what is behind beyond
-today, and each timescale worth showing with how much more a day would clear it.
-`doit.quota` holds the arithmetic. Where the pursuits could not be read, the line
-names them instead of a figure.
+habits, review and practice as checklists under them. A pursuit a goal covers
+is apart from both, on a line saying what its period has left. Then what is
+behind beyond today, and each timescale worth showing with how much more a day
+would clear it. `doit.quota` holds the arithmetic. Where the pursuits could not
+be read, the line names them instead of a figure.
 
 **What is not done is said once, in the due list, and it prints first.** It is
 what the reader acts on, and the done list is the record beneath it. Each group
@@ -239,13 +240,18 @@ def pursuits_due(state: dict, bounds: Bounds) -> Lane:
 
     A pursuit moved today is left off however far behind it still is. Doing it
     checks it off for the day, so the done list names it and this does not.
+    A pursuit a goal covers says what its period has left, such as
+    `6h 56m left this week`, because no day owes it anything.
     """
     moved = {name for name, _ in happened.moved_within(state, bounds)}
+    covered = pursuits.covered_of(state)
     rows = []
     for name, due_in in owing(state):
         if name in moved:
             continue
         note = 'due today' if due_in is None or -1 < due_in <= 0 else f'{span_text(due_in)} overdue'
+        if name in covered:
+            note = pursuits.left_text(covered[name])
         described = state['active'][name].get('description', '')
         rows.append(
             Row(name, described, note, Urgency.OVERDUE, f'doit pursuits log {name}', CompletionTarget(CompletionKind.PURSUIT, name))

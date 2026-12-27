@@ -175,11 +175,12 @@ def due_lane(day: today.Day, name: str) -> Lane | None:
 
 
 def listed_pursuits(day: today.Day) -> list[str]:
-    """Each pursuit on today's due list, furthest behind first, then each other one that today's figures count."""
+    """Each pursuit on today's due list, furthest behind first, then each one that today's figures count or a goal's period asks of."""
     lane = due_lane(day, lanes.PURSUITS)
     owed = [row.completes.ref for row in lane.rows if row.completes] if lane is not None and lane.available else []
     counted = [entry.name for entry in day.figures.pursuits] if day.figures is not None else []
-    return list(dict.fromkeys([*owed, *counted]))
+    covered = [period.name for period in day.figures.periods] if day.figures is not None else []
+    return list(dict.fromkeys([*owed, *counted, *covered]))
 
 
 def lists_choices(config: dict) -> bool:
@@ -204,6 +205,7 @@ def pursuits_part(day: today.Day, register: dict, usual: dict, days: dict[str, d
     if lane is not None and not lane.available:
         return {'status': 'unavailable', 'reason': lane.reason or None, 'rows': []}
     notes = {row.completes.ref: row.note for row in lane.rows if row.completes} if lane is not None else {}
+    periods = {period.name: period.note for period in day.figures.periods} if day.figures is not None else {}
     rows = []
     for name in listed_pursuits(day):
         config = register.get(name) or {}
@@ -215,7 +217,7 @@ def pursuits_part(day: today.Day, register: dict, usual: dict, days: dict[str, d
                 'description': config.get('description') or '',
                 'unit': unit_of(config),
                 'owed': name in notes,
-                'note': notes.get(name),
+                'note': notes.get(name) or periods.get(name),
                 **figures(days.get(name)),
                 'writes_through': through,
                 'usual_minutes': usual.get(name),
@@ -344,6 +346,8 @@ def view(
     """
     totals = quota.to_dict(day.figures or quota.Quota())
     days = {entry['name']: entry for entry in totals['pursuits']}
+    # A pursuit a goal paces counts its period's amount and what it did there, and no day's behind.
+    days.update({period['name']: {'need': period['amount'], 'done': period['done'], 'behind': None} for period in totals['periods']})
     if selection is not None and not selection.get('offered'):
         selection, suggestion_reason = None, NOTHING_OFFERED
     if selection is None:

@@ -207,7 +207,11 @@ class Views:
         return evidence.answered(payload, register, watching)
 
     def state(self, config: documents.Config, now: dt.datetime, *, force: bool = False) -> dict:
-        """The pursuit state, with any sighting or pace it finds appended to the journal."""
+        """The pursuit state, with any sighting or pace it finds appended to the journal.
+
+        Each pursuit a goal covers is asked for its goal's period, as
+        `goals.pursuit_pacing` reads the stretches each goal's versions paced.
+        """
 
         def append(found: list[dict]) -> None:
             self.store.append(found, MACHINE, now)
@@ -222,7 +226,19 @@ class Views:
             observations=self.observations(config.pursuits, now, force=force, piles=config.piles),
             focus_in_force=self.current_focus(),
             piles=config.piles,
+            pacing=goals.pursuit_pacing(self.goal_stretches(config.pursuits), config.pursuits, now),
         )
+
+    def goal_stretches(self, register: dict) -> list[goals.Stretch]:
+        """Every stretch over which a goal paced a pursuit, read from every version of every goal, ended ones too."""
+        versions = [
+            (
+                goal_of_row({**row, 'settings': json.loads(row['settings'])}),
+                dt.datetime.fromisoformat(row['valid_from'].replace('Z', '+00:00')),
+            )
+            for row in self.store.history('goals')
+        ]
+        return goals.stretches(versions, register)
 
     def current_focus(self) -> focus.Focus | None:
         """The latest focus set, where nothing ended it. It holds through its last day, which each reader judges by its own day."""
@@ -555,7 +571,7 @@ class Views:
             standing['logged'] = sorted({*standing.get('logged', []), name})
             self.store.save_draw(standing)
         days = pursuits.due_with(state, name, entry)
-        return {'entry': entry, 'due_in_days': days, 'due': None if days is None else pursuits.format_due(days)}
+        return {'entry': entry, 'due_in_days': days, 'due': pursuits.due_text_with(state, name, entry, days)}
 
     def log_check(self, name: str, config: documents.Config, minutes_refusal: str | None, item_id: str | None) -> dict:
         """What a log of `name` would record, checked and written nowhere: the choice it is about, and its on_log.
@@ -596,7 +612,10 @@ class Views:
         self.retire_draw(now)
         # A pile's skip says so, because its rows keep waiting through it.
         kind = {'kind': pile_rules.KIND} if name in config.piles else {}
-        return {'entry': entry, 'days': days, 'until': expires.isoformat(), **kind}
+        # A skip leaves a covered pursuit's goal period asking what it asks, so the answer says so.
+        covered = pursuits.covered_of(state).get(name)
+        still = {'period_still_asks': f"goal {covered['goal']}'s period still asks it: {pursuits.left_text(covered)}"} if covered else {}
+        return {'entry': entry, 'days': days, 'until': expires.isoformat(), **kind, **still}
 
     def resume(self, body: dict, recorded_by: str) -> dict:
         """End a standing skip now, for one pursuit or pile, or every skipped one."""
@@ -616,14 +635,29 @@ class Views:
         return {'resumed': chosen, 'entries': entries}
 
     def reset(self, body: dict, recorded_by: str) -> dict:
-        """Start balances again from now: the pursuits named, or every one when none is."""
+        """Start balances again from now: the pursuits named, or every one when none is.
+
+        A pursuit a goal covers keeps no balance, so a reset naming one is
+        refused. A reset of every pursuit leaves each covered one, and names it
+        with its goal.
+        """
         config, now = self.registered(), self.now()
         named = body.get('pursuits')
+        state = self.state(config, now)
+        covered = pursuits.covered_of(state)
         chosen = sorted(config.pursuits) if not named else [self.row_named(str(name), config, 'reset') for name in named]
-        entries = pursuits.reset_records(chosen, self.state(config, now), now, **self.author(body, recorded_by))
+        if named and (paced := next((name for name in chosen if name in covered), None)):
+            goal = covered[paced]['goal']
+            raise Conflict(
+                f'{paced} is paced by goal {goal}, whose period asks of it in place of a balance, so there is nothing to start again. '
+                f'`doit goals periods list` shows its closed periods, and `doit goals end {goal} --reason <why>` returns it to its own pace'
+            )
+        left = {name: covered[name]['goal'] for name in chosen if name in covered}
+        chosen = [name for name in chosen if name not in left]
+        entries = pursuits.reset_records(chosen, state, now, **self.author(body, recorded_by))
         self.store.append(entries, recorded_by, now)
         self.retire_draw(now)
-        return {'reset': chosen, 'entries': entries}
+        return {'reset': chosen, 'entries': entries, 'paced_by_goals': left}
 
     @staticmethod
     def author(body: dict, recorded_by: str) -> dict:
@@ -643,7 +677,9 @@ class Views:
         except window.Refused as error:
             raise BadRequest(str(error)) from error
         state = self.state(config, now)
-        rows = pursuits.drift_rows(config.pursuits, state, start, end, self.store.offers_by_day())
+        _, periods = self.goal_rows(now, freeze=False)
+        spans = goals.covered_spans(self.goal_stretches(config.pursuits), periods, config.pursuits, now)
+        rows = pursuits.drift_rows(config.pursuits, state, start, end, self.store.offers_by_day(), spans)
         return {
             'since': start and start.isoformat(),
             'until': (end or now).isoformat(),
@@ -961,6 +997,7 @@ class Views:
             config.cycles,
             self.current_focus(),
             machine=MACHINE,
+            stretches=self.goal_stretches(config.pursuits),
         )
         with self.store.write() as connection:
             self.store.add_reading(connection, dc.asdict(reading), stamp(now))
@@ -1274,6 +1311,14 @@ class Views:
             raise BadRequest(str(error)) from error
         reads = self.measure_reads(config, now)
         draft = goals.goal_of(name, {**settings, 'amount': settings['amount'] or 0.0})
+        unchanged = name in named and named[name]['settings'] == settings
+        if draft.pursuit is not None and not unchanged:
+            conflict = goals.pace_conflict(draft, config.pursuits[draft.pursuit], config.cycles, today)
+            if conflict is not None:
+                raise Conflict(
+                    f'{conflict}, so goal {name} cannot pace it. '
+                    'Change that with `doit pursuits edit` first, or set the goal on another pursuit'
+                )
         try:
             if draft.measure == 'life.habit_completions' and (held is None or held.measure_of != draft.measure_of):
                 try:

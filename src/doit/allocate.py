@@ -25,6 +25,7 @@ numbers, so the model is testable without a journal or a register.
 
 import math
 from collections.abc import Iterable
+from typing import NamedTuple
 
 # The interval of a pursuit measured in time. Its pace is declared as minutes a
 # week, so one checkoff is one week's minutes and the schedule asks for it weekly.
@@ -87,6 +88,22 @@ def projected_days_until_due(owed: float, interval: float, size: float, holding:
         owed += rate * (start - day)
         day = max(finish, start)
     return day + (size - owed) / rate
+
+
+class PeriodPlace(NamedTuple):
+    """Where one goal period stands, as `goals.Position` describes each field."""
+
+    left: float
+    even_pace: float
+    days_behind: float
+
+
+def period_place(amount: float, done: float, share_elapsed: float, days: float) -> PeriodPlace:
+    """``done`` in a period of ``days`` days against its ``amount``, with ``share_elapsed`` of the period gone."""
+    even = amount * share_elapsed
+    per_day = amount / days
+    behind = (even - done) / per_day if per_day else 0.0
+    return PeriodPlace(max(amount - done, 0.0), even, behind)
 
 
 def score(days_overdue: float | None, delay_cost: float, emphasis: float) -> float:

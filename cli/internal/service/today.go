@@ -33,6 +33,14 @@ type Quota struct {
 	Checklists []QuotaChecklist `json:"checklists"`
 	// Unavailable says why the pursuits could not be read, or is "".
 	Unavailable string `json:"unavailable"`
+	// Periods are the pursuits a goal covers, which the ask leaves out. A
+	// service from before goals paced pursuits sends none, and covers none.
+	Periods []QuotaPeriod `json:"periods,omitempty"`
+}
+
+// QuotaPeriod is what a covered pursuit's goal period has left, as its line under the ask says it.
+type QuotaPeriod struct {
+	Text string `json:"text"`
 }
 
 // QuotaUnit is the pursuits counted in one unit, summed.

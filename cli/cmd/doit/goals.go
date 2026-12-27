@@ -152,7 +152,7 @@ func newGoalsSetCommand() *cobra.Command {
 			if !set.Changed && set.Goal.Version == held.Version {
 				said = "Already held"
 			}
-			return screens.GoalWritten(cmd.OutOrStdout(), said, set.Goal, gotermstyle.PaletteFor(os.Stdout))
+			return screens.GoalWritten(cmd.OutOrStdout(), said, set.Goal, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
 	}
 	addFieldFlags(cmd.Flags(), goalFields)
@@ -230,7 +230,7 @@ func newGoalsEndCommand() *cobra.Command {
 			if !ended.Changed {
 				said = "Already ended"
 			}
-			return screens.GoalWritten(cmd.OutOrStdout(), said, ended.Goal, gotermstyle.PaletteFor(os.Stdout))
+			return screens.GoalWritten(cmd.OutOrStdout(), said, ended.Goal, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "Why the goal ends")

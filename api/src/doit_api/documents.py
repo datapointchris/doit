@@ -215,17 +215,27 @@ def write_register(
 
 
 def refuse_dropping_a_paced_pursuit(connection, held: dict[str, list[Record]], wanted: dict[str, list[tuple[str, str]]], at: str) -> None:
-    """Refuse a write that deletes or renames a pursuit a goal still reads, or flips whether a counted one is timed, naming the goal.
+    """Refuse a write that drops a pursuit from a goal that reads it, or flips whether a counted one is timed, naming the goal.
 
     A rename in the text is a delete beside a create, so each pursuit ``held``
     names that ``wanted`` lacks is checked, whichever write it came from. A goal
     reads its pursuit while it paces it, and while a period of a goal that
     counts it has not frozen. A goal on the pursuit measure counts in the unit
     it was set in, so the pursuit keeps or lacks its weekly minutes meanwhile.
-    The person ends the goal or sets it on another pursuit first.
+    While a goal paces a pursuit, a pause, a term ending before the goal does
+    and a cycle in force holding it are refused too, as `goals.pace_conflict`
+    names them. Each of those is refused only where the write brings it, so a
+    record that already held one saves as it stands. The person ends the goal
+    or sets it on another pursuit first.
     """
     gone = {record.name for record in held['pursuits']} - {name for name, _ in wanted['pursuits']}
     kept = {name: json.loads(settings) for name, settings in wanted['pursuits']}
+    wanted_pursuits, _, wanted_cycles = checked(
+        pursuits.register_from_records(
+            *({name: json.loads(settings) for name, settings in wanted[block]} for block in pursuits_text.BLOCKS)
+        )
+    )
+    held_pursuits, _, held_cycles = checked(register_of(held))
     today = dt.datetime.fromisoformat(at.replace('Z', '+00:00')).astimezone().date()
     for row in Store.goals_in(connection):
         reading = goals.goal_of(row['name'], row['settings'], row['ended_at'], row['end_reason'])
@@ -237,6 +247,19 @@ def refuse_dropping_a_paced_pursuit(connection, held: dict[str, list[Record]], w
                 f'End the goal with `doit goals end {reading.name} --reason <why>`, or set it on another pursuit with '
                 f'`doit goals set {reading.name} --pursuit <pursuit>`, first'
             )
+        if goals.holds_its_pursuit(reading, today) and reading.pursuit in wanted_pursuits:
+            conflict = goals.pace_conflict(reading, wanted_pursuits[reading.pursuit], wanted_cycles, today)
+            was = (
+                goals.pace_conflict(reading, held_pursuits[reading.pursuit], held_cycles, today)
+                if reading.pursuit in held_pursuits
+                else None
+            )
+            if conflict is not None and conflict != was:
+                raise BadRequest(
+                    f'pursuits: {conflict}, and goal {reading.name} paces {reading.pursuit}. '
+                    f'End the goal with `doit goals end {reading.name} --reason <why>`, or set it on another pursuit with '
+                    f'`doit goals set {reading.name} --pursuit <pursuit>`, first'
+                )
         if reading.measure == measures.PURSUIT and reading.pursuit in kept:
             unit = measures.unit_of(measures.PURSUIT, reading.pursuit, kept)
             if unit != reading.unit:

@@ -109,6 +109,11 @@ class Bounds(NamedTuple):
     def holds(self, instant: dt.datetime) -> bool:
         return self.start <= instant < self.stop
 
+    def share_elapsed(self, now: dt.datetime) -> float:
+        """How much of the window lies before ``now``, from 0 before it to 1 after it."""
+        length = (self.stop - self.start).total_seconds()
+        return min(max((now - self.start).total_seconds() / length, 0.0), 1.0)
+
     def touches(self, day: dt.date) -> bool:
         """Whether any of a local day falls inside, the test a record keeping only the day can be put to."""
         return first_instant(day) < self.stop and first_instant(day + dt.timedelta(days=1)) > self.start

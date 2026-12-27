@@ -74,11 +74,15 @@ func TestGoalVerbsSetShowAndReviewAPeriodThroughTheService(t *testing.T) {
 	if listed := run(0, "goals", "list"); !strings.Contains(listed, "doit goals set") {
 		t.Errorf("doit goals list with no goal does not name doit goals set:\n%s", listed)
 	}
-	if waiting := run(0, "goals", "periods", "list"); !strings.Contains(waiting, "No goal period waits for review") {
-		t.Errorf("doit goals periods list with none waiting printed:\n%s", waiting)
+	var none serviceclient.GoalPeriods
+	read("urn:doit:goal-periods:v1", &none, "goals", "periods", "list")
+	if len(none.Periods) != 0 {
+		t.Errorf("doit goals periods list with no goal set holds %+v", none.Periods)
 	}
-	run(0, "goals", "set", "read-weekly", "--statement", "Read eight hours a week", "--measure", "pursuit",
-		"--measure-of", "read", "--period", "1w", "--amount", "480")
+	if set := run(0, "goals", "set", "read-weekly", "--statement", "Read eight hours a week", "--measure", "pursuit",
+		"--measure-of", "read", "--period", "1w", "--amount", "480"); !strings.Contains(set, "1h 00m of 8h · 7h 00m left") {
+		t.Errorf("doit goals set does not print where the period stands on one line:\n%s", set)
+	}
 	run(2, "goals", "set", "read-weekly")
 	if second := run(1, "goals", "set", "read-more", "--statement", "Read more", "--measure", "pursuit",
 		"--measure-of", "read", "--period", "1w", "--amount", "60"); !strings.Contains(second, "read-weekly") {

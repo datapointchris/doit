@@ -204,8 +204,8 @@ func GoalHistory(w io.Writer, history service.GoalHistory, widths Widths, p gote
 }
 
 // GoalWritten prints a goal a set or an end wrote, said as what happened.
-func GoalWritten(w io.Writer, said string, goal service.Goal, p gotermstyle.Palette) error {
-	pr := &printer{w: w, p: p, widths: Widths{}}
+func GoalWritten(w io.Writer, said string, goal service.Goal, widths Widths, p gotermstyle.Palette) error {
+	pr := &printer{w: w, p: p, widths: widths}
 	pr.whole(line{}.add(said+" ", "").add(goal.Name, gotermstyle.CodeCyan).add(": "+goal.AsksText+" from "+goal.Shown.StartsOn, ""))
 	goalStanding(pr, goal)
 	return pr.written

@@ -25,6 +25,10 @@ qualifies, the longest is shown when every one asks too much, and otherwise the
 shortest that does not, so a backlog is never left unsaid. Checkoffs a day are
 rounded up, because nobody can do a fraction of one.
 
+**No day owes a pursuit a goal covers anything.** Its goal's period asks of it,
+so it stays out of today's ask, the behind total and the catch-up lines. What
+its period has left is a line of its own, in the pursuit's own unit.
+
 Habits, review items and Labs are checklists beside the figures. Each item is
 done or not, and its own record says when it is due.
 """
@@ -36,7 +40,10 @@ from dataclasses import field
 from typing import NamedTuple
 
 from doit.pursuits import asked_since
-from doit.pursuits import completed_since
+from doit.pursuits import completed_outside
+from doit.pursuits import covered_of
+from doit.pursuits import left_text
+from doit.pursuits import period_line
 from doit.pursuits import records_by_pursuit
 
 TIMESCALES = ((3, '3 days'), (7, '1 week'), (14, '2 weeks'), (30, '1 month'), (90, '3 months'))
@@ -83,6 +90,22 @@ class CatchUp:
     shown: bool
 
 
+class Period(NamedTuple):
+    """What a covered pursuit's goal period has left, in the pursuit's unit, and the line `doit today` prints for it."""
+
+    name: str
+    goal: str
+    unit: str
+    amount: float
+    done: float
+    left: float
+    starts_on: str
+    ends_on: str
+    text: str
+    # What the period has left, as a due row's note says it.
+    note: str
+
+
 @dataclass(frozen=True)
 class Quota:
     """The day's figures. Both units are None where no pursuits were read, and ``unavailable`` says why."""
@@ -93,12 +116,38 @@ class Quota:
     catch_up: list[CatchUp] = field(default_factory=list)
     checklists: list[Checklist] = field(default_factory=list)
     unavailable: str = ''
+    periods: list[Period] = field(default_factory=list)
 
 
 def paced(state: dict) -> list[str]:
-    """The pursuits every figure counts: active, scheduled, and not skipped."""
-    passed = set(state['suppressed'])
+    """The pursuits every figure counts: active, scheduled, not skipped, and paced by no goal."""
+    passed = {*state['suppressed'], *covered_of(state)}
     return [name for name in state['active'] if name not in passed and math.isfinite(state['intervals'].get(name, math.inf))]
+
+
+def periods(state: dict) -> list[Period]:
+    """Each covered pursuit's goal period, in the order the register declares them.
+
+    A skip takes a pursuit out of the draw, and its goal's period still asks its
+    amount, so a skipped pursuit keeps its line.
+    """
+    covered = covered_of(state)
+    return [
+        Period(
+            name,
+            entry['goal'],
+            entry['unit'],
+            entry['amount'],
+            entry['done'],
+            entry['left'],
+            entry['starts_on'],
+            entry['ends_on'],
+            period_line(name, entry),
+            left_text(entry),
+        )
+        for name in state['active']
+        if (entry := covered.get(name)) is not None
+    ]
 
 
 def turns(asked: float) -> float:
@@ -113,11 +162,12 @@ def pursuit_day(state: dict, name: str, own: list[dict]) -> PursuitDay:
     origin = state['origins'][name]
     pace_of = (state['intervals'][name], state['checkoff_size'][name])
     minutes = state['weekly_minutes'].get(name)
-    asked_by_midnight = asked_since(own, origin, midnight, pace_of) if midnight > origin else 0.0
-    asked_by_tonight = asked_since(own, origin, midnight + dt.timedelta(days=1), pace_of)
+    paced = (state.get('paced_spans') or {}).get(name, ())
+    asked_by_midnight = asked_since(own, origin, midnight, pace_of, without=paced) if midnight > origin else 0.0
+    asked_by_tonight = asked_since(own, origin, midnight + dt.timedelta(days=1), pace_of, without=paced)
     if not minutes:
         asked_by_midnight, asked_by_tonight = turns(asked_by_midnight), turns(asked_by_tonight)
-    paid_today = completed_since(own, state['evidence_days'].get(name, []), now, max(origin, midnight), minutes)
+    paid_today = completed_outside(own, state['evidence_days'].get(name, []), now, max(origin, midnight), minutes, paced)
     owed_at_midnight = asked_by_midnight - (state['done'][name] - paid_today)
     need = max(0.0, asked_by_tonight - asked_by_midnight + min(0.0, owed_at_midnight))
     return PursuitDay(
@@ -174,6 +224,7 @@ def build(state: dict | None, checklists: list[Checklist], unavailable: str = ''
         pursuits=days,
         catch_up=timescales(minutes, checkoffs),
         checklists=checklists,
+        periods=periods(state),
     )
 
 
@@ -219,4 +270,5 @@ def to_dict(figures: Quota) -> dict:
             {'name': entry.name, 'done': entry.done, 'total': entry.total, 'unavailable': entry.unavailable} for entry in figures.checklists
         ],
         'unavailable': figures.unavailable,
+        'periods': [period._asdict() for period in figures.periods],
     }
