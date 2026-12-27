@@ -706,7 +706,8 @@ func newPursuitsEditCommand() *cobra.Command {
 			"where none are written. The save writes each record the text changed, and is refused\n" +
 			"where any record or the tracked week changed since the edit loaded it.\n\n" +
 			"A comment typed above an entry is kept as that entry's notes, and the next edit shows it\n" +
-			"there again. `doit pursuits create --help` says what each field means.",
+			"there again. `doit pursuits create --help` says what each pursuit field means. The\n" +
+			"README says what a pile's and a cycle's fields mean.",
 		Example: "  doit pursuits edit  change several pursuits at once, or reorder them",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

@@ -238,6 +238,23 @@ the desk panel shows its `command` and records nothing. `doit pursuits list` pri
 under the pursuits, with its rows against its limit and the age of its reading. The forecast
 leaves piles out, because nothing predicts a pile's depth.
 
+### A cycle tightens a pace for a stretch, and lapses by itself
+
+A cycle holds a pursuit that counts occurrences to a tighter pace for a stretch. It lapses by
+itself after its `until` date, so nothing has to be put back by hand. Cycles sit in a list beside
+`pursuits:`, and the pursuits stay as declared:
+
+```yaml
+cycles:
+  - name: tidy-up
+    until: 2026-09-05
+    cadence: {chores: 2d}
+```
+
+`cadence` maps each pursuit to its pace for the stretch. It is a floor, so where two running cycles
+hold one pursuit, the shorter cadence wins. A cycle sets no target and keeps no count. What matters
+for a while is a focus, set with `doit focus set`, rather than a cycle.
+
 ### `doit next` offers one item of a heading, from its stalest group
 
 Under `groups:`, a heading declares its items in named groups, with one pace over all of them.
@@ -803,9 +820,9 @@ it against the service and a stand-in provider, through `docker-compose.dev.yml`
 
 ## The service — one store, and every view computed behind it
 
-`api/` is doit as a service: a FastAPI app over one SQLite database. It holds the three
-pursuits, piles and cycles, the documents a person edits — the review register and the sources — and the tracked
-week, the journal, the review completions, the offered counts and the forecast readings. Every pursuit, review,
+`api/` is doit as a service: a FastAPI app over one SQLite database. It holds each pursuit, pile
+and cycle as a record, the documents a person edits (the review register and the sources), the
+tracked week, the journal, the review completions, the offered counts and the forecast readings. Every pursuit, review,
 lane, forecast and source view has a route, and the CLI's `--json` prints that route's answer.
 
 The CLI is the service's client. A command that reads asks a route and renders what it answers,
@@ -819,13 +836,16 @@ is one copy of each.
   held, in the table's `_history` twin: the SQL:2011 system-versioned temporal-table pattern, done
   with triggers. `GET /api/v1/history/pursuits?key=read` is every pace and delay cost the pursuit ever had.
   `GET /api/v1/documents/pursuits/versions` keeps each text the pursuits were saved as before
-  they became records.
+  they became records. After those come each text the records rendered once a write changed them,
+  with the login of that write.
 - **Each pursuit, pile and cycle is written on its own version.** `GET /api/v1/pursuits` answers
   each pursuit's record under `records`, and `GET /api/v1/piles` and `GET /api/v1/cycles` answer
   theirs. Each record carries a `version`, a hash of its settings. `POST` to the same path adds
   one. `PUT <path>/<name>` replaces its settings whole and sends that `version` back. `DELETE
-  <path>/<name>?version=` removes it. Each is refused with 409 and 428 as a document save is,
-  and checked against the whole register it would leave. `doit pursuits create`, `set` and
+  <path>/<name>?version=` removes it. A `PUT` or `DELETE` naming a version that another write
+  moved past is refused with 409, and one naming none with 428. A `POST` of a name that holds
+  other settings is refused with 409. Each write is checked against the whole register it would
+  leave. `doit pursuits create`, `set` and
   `delete` are those writes. `schemas/pursuit-records.schema.json`, `pile-records.schema.json` and
   `cycle-records.schema.json` are the shapes of the reads.
 - **A document save names the version it loaded.** `GET /api/v1/documents/<name>` answers a
