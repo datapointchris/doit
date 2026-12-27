@@ -12,9 +12,9 @@
         v-if="opens(chip)"
         type="button"
         class="chip"
-        :class="[lookAt(chip, gone), { owed: chip.owed, open: open === chip.name }]"
+        :class="[lookAt(chip, gone), { owed: chip.owed, open: open === chip.name, unread: chip.choices_error }]"
         :data-chip="chip.name"
-        :title="chip.description || undefined"
+        :title="hintOf(chip)"
         :aria-expanded="open === chip.name"
         @click="toggle(chip)">
         {{ chip.name }}
@@ -23,12 +23,13 @@
       <PickButton
         v-else
         kind="chip"
-        :class="{ owed: chip.owed }"
+        :class="{ owed: chip.owed, unread: chip.choices_error }"
+        :data-chip="chip.name"
         :pick-key="chip.key"
         :pick="pickOf(picks, chip.key)"
         :done="gone"
-        :hint="chip.description || undefined"
-        @pick="chip.key && log(chip.key, null)">
+        :hint="hintOf(chip)"
+        @pick="chip.key && log(chip.name, chip.key, null)">
         {{ chip.name }}
       </PickButton>
     </template>
@@ -51,7 +52,7 @@
         :choices="opened.choices"
         :choices-error="opened.choices_error"
         :picks="picks"
-        @log="log" />
+        @log="logOpened" />
     </div>
   </PanelLine>
 </template>
@@ -85,7 +86,10 @@ const opened = computed(() => chips.value.find(({ row }) => row.name === open.va
 const note = ref('')
 
 // A counted chip with nothing behind it logs on its click. A timed one asks how long, and a choice sits behind a ▾.
-const opens = (chip: PursuitChip) => chip.unit === 'minutes' || chip.choices.length > 0 || chip.choices_error !== null
+const opens = (chip: PursuitChip) => chip.unit === 'minutes' || chip.choices.length > 0
+
+// A chip whose choices could not be read says why on the line, before it is opened.
+const hintOf = (chip: PursuitChip) => chip.choices_error ?? (chip.description || undefined)
 
 function toggle(chip: PursuitChip) {
   open.value = open.value === chip.name ? null : chip.name
@@ -93,18 +97,24 @@ function toggle(chip: PursuitChip) {
 
 const lookAt = (chip: PursuitChip, gone: boolean) => lookOf(pickOf(props.picks, chip.key), gone).look
 
-// A log that went through clears the note and closes the entry, and one that did not keeps both for another try.
-async function log(key: string, minutes: number | null) {
-  if (await store.click(key, minutes, note.value)) {
-    note.value = ''
-    open.value = null
-  }
+// The note goes with the log that sent it, so the field clears at the send, and a log that recorded nothing gives it
+// back. A log that went through closes its own pursuit's entry, and leaves alone one opened since.
+async function log(pursuit: string, key: string, minutes: number | null) {
+  const sent = note.value
+  note.value = ''
+  const ended = await store.click(key, minutes, sent)
+  if (ended === 'done' && open.value === pursuit) open.value = null
+  if (ended === 'recorded nothing' && !note.value) note.value = sent
+}
+
+function logOpened(key: string, minutes: number | null) {
+  if (opened.value) void log(opened.value.name, key, minutes)
 }
 
 // Enter logs what the open entry starts on: its usual amount, else 30, or done on a counted pursuit.
 function logStart() {
   const chip = opened.value
   if (!chip?.key) return
-  void log(chip.key, chip.unit === 'minutes' ? startingAmount(chip.usual_minutes) : null)
+  void log(chip.name, chip.key, chip.unit === 'minutes' ? startingAmount(chip.usual_minutes) : null)
 }
 </script>

@@ -293,6 +293,37 @@ describe('the panel page against a fake watch', () => {
     expect(page.find('[data-entry="sketch"]').exists()).toBe(false)
   })
 
+  it('while a log with a note still runs, another chip sends no note, and an entry opened since stays open with its note', async () => {
+    await open()
+    watch.holdPicks()
+    const field = page.get('input[aria-label="what the next log was"]')
+    await field.setValue('charcoal study')
+    await page.get('[data-chip="sketch"]').trigger('click')
+    await page.get('[data-entry="sketch"]').findAll('.chip')[1]!.trigger('click')
+    await flushPromises()
+    await click('pursuit:chore')
+    expect([watch.posted, watch.notes]).toEqual([
+      ['pursuit:sketch', 'pursuit:chore'],
+      ['charcoal study', undefined],
+    ])
+
+    await page.get('[data-chip="read"]').trigger('click')
+    await field.setValue('chapter five')
+    watch.release()
+    await flushPromises()
+    expect(page.find('[data-entry="read"]').exists()).toBe(true)
+    expect((field.element as HTMLInputElement).value).toBe('chapter five')
+  })
+
+  it('a chip whose choices could not be read says why on the line, and a counted one still logs on its click', async () => {
+    watch.view.pursuits.chips[2]!.choices_error = 'learning answered 502'
+    await open()
+    const chore = page.get('[data-chip="chore"]')
+    expect([chore.classes(), chore.attributes('title')]).toEqual([expect.arrayContaining(['unread']), 'learning answered 502'])
+    await click('pursuit:chore')
+    expect(watch.posted).toEqual(['pursuit:chore'])
+  })
+
   it("a chip's ▾ shows the book behind it", async () => {
     await open()
     expect(page.get('[data-chip="read"]').text()).toContain('▾')

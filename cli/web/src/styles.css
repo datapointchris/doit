@@ -214,6 +214,11 @@ button:disabled {
   color: var(--up-next);
 }
 
+.chip.unread {
+  border-color: var(--late);
+  color: var(--late);
+}
+
 .chip .chev {
   font-size: 0.7rem;
   color: var(--text-faint);

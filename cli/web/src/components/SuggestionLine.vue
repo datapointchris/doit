@@ -79,9 +79,11 @@ watch(
   () => (note.value = ''),
 )
 
-// A log that went through clears its note, and one that did not keeps it for another try.
+// The note goes with the log that sent it, so the field clears at the send. A log that recorded nothing gives it back.
 async function log(key: string, minutes: number | null) {
-  if (await store.click(key, minutes, note.value)) note.value = ''
+  const sent = note.value
+  note.value = ''
+  if ((await store.click(key, minutes, sent)) === 'recorded nothing' && !note.value) note.value = sent
 }
 
 // Enter logs what the line starts on: its usual amount, else 30, or done on a counted pursuit.
