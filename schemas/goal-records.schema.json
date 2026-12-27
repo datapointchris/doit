@@ -1,0 +1,269 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:goal-records:v1",
+  "title": "GET /api/v1/goals",
+  "description": "Every goal in the order it was first set, each with the period it stands in now and its period that waits for review. PUT /api/v1/goals/{name} takes {settings, version}, the settings whole, and answers {goal, changed}. POST /api/v1/goals/{name}/end takes {reason, version}. A version that another write moved past is refused with 409, and none with 428. A write of what is already held answers 200 with `changed: false`. Every goals read and write first closes each period that has ended.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "goals",
+    "waiting"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/goal"
+      }
+    },
+    "waiting": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many closed periods of goals still running wait for review."
+    }
+  },
+  "definitions": {
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "settings",
+        "unit",
+        "measure_words",
+        "in_force",
+        "ended_at",
+        "end_reason",
+        "set_by",
+        "set_at",
+        "valid_from",
+        "version",
+        "current",
+        "waiting"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The goal is kept by this name. history and periods are routes, so no goal is named either."
+        },
+        "settings": {
+          "$ref": "#/definitions/settings"
+        },
+        "unit": {
+          "type": "string",
+          "description": "What the measure counts in: minutes or sittings for a pursuit, or the app's unit, such as books."
+        },
+        "measure_words": {
+          "type": "string",
+          "description": "The measure as a person says it, such as `books finished, from life`."
+        },
+        "in_force": {
+          "type": "boolean",
+          "description": "Whether a period of the goal holds today: it has started, and neither ended nor been ended."
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When the goal was ended, or null while it runs."
+        },
+        "end_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "set_by": {
+          "type": "string",
+          "description": "The login that last set or ended the goal."
+        },
+        "set_at": {
+          "type": "string"
+        },
+        "valid_from": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string",
+          "description": "What a write of this goal names as the version it loaded."
+        },
+        "current": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/position"
+            }
+          ]
+        },
+        "waiting": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:doit:goal-periods:v1#/definitions/period"
+            }
+          ]
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The goal's settings. Each one's description is its help in `doit goals set --help`.",
+      "required": [
+        "statement",
+        "measure",
+        "unit",
+        "starts_on",
+        "period",
+        "amount"
+      ],
+      "properties": {
+        "statement": {
+          "type": "string",
+          "description": "What the goal is for, in your words."
+        },
+        "measure": {
+          "type": "string",
+          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished or learning.items_done."
+        },
+        "measure_of": {
+          "type": "string",
+          "description": "What the measure counts: a pursuit's name, a habit's id, or a learning track's name."
+        },
+        "pursuit": {
+          "type": "string",
+          "description": "The pursuit the goal paces. A pursuit takes one goal at a time."
+        },
+        "unit": {
+          "type": "string",
+          "description": "The measure's unit, which the service fills from the measure."
+        },
+        "target": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The count the goal means to reach by its end, in its unit."
+        },
+        "starts_on": {
+          "type": "string",
+          "format": "date",
+          "description": "The first day of the first period: a Monday, or the first of a month. The period holding today where left out."
+        },
+        "ends_on": {
+          "type": "string",
+          "format": "date",
+          "description": "The last day of the last period. A goal without one runs on."
+        },
+        "period": {
+          "type": "string",
+          "description": "How long each period runs: 1w, 2w or 1mo, in Monday weeks or calendar months."
+        },
+        "amount": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "What each period asks, in the unit. Where left out, the target divided over the periods left."
+        },
+        "floor": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The least a period may do and still count as kept, in the unit."
+        },
+        "minutes_per_unit": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "An app measure's minutes for one unit, which prices the amount in its pursuit's time. measured takes the rate the closed periods logged."
+        },
+        "rate_basis": {
+          "enum": [
+            "assumed",
+            "measured"
+          ],
+          "description": "assumed where minutes_per_unit was given, measured where the closed periods gave it."
+        }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the goal stands in the period holding today.",
+      "required": [
+        "starts_on",
+        "ends_on",
+        "span_text",
+        "amount",
+        "done",
+        "left",
+        "even_pace",
+        "days_behind",
+        "done_text",
+        "error"
+      ],
+      "properties": {
+        "starts_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "ends_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "span_text": {
+          "type": "string",
+          "description": "The period as `doit goals` prints it, such as `week of Mon 07 Dec`."
+        },
+        "amount": {
+          "type": "number"
+        },
+        "done": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What the measure counts in the period so far, or null where it failed to read."
+        },
+        "left": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "even_pace": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What an even pace across the period would have done by now."
+        },
+        "days_behind": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "How many days of that even pace the period is behind it, below 0 where ahead."
+        },
+        "done_text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Such as `1h 00m of 8h · 7h 00m left`."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the measure failed to read, or null."
+        }
+      }
+    }
+  }
+}

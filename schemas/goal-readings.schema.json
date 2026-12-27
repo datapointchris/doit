@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:goal-readings:v1",
+  "title": "GET /api/v1/goals/{name}",
+  "description": "One goal read both ways: its target divided down into an amount a period, and each amount rolled up into the date the target is met. Each repeated `amount` query adds a row priced at that amount a period. Readings take 52 weeks and 12 months a year.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "goal",
+    "readings",
+    "done_toward_target",
+    "readings_errors",
+    "rate_line",
+    "periods"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "goal": {
+      "$ref": "urn:doit:goal-records:v1#/definitions/goal"
+    },
+    "readings": {
+      "type": "array",
+      "description": "The rate the last year measured, each amount asked, the line through the target by the end, and the amount in force.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "amount",
+          "per_year",
+          "per_month",
+          "per_week",
+          "per_day",
+          "finish_on",
+          "in_force",
+          "cells"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Such as `as the last year went`, `1.7 a month` or `258 by 2031-12-31`."
+          },
+          "amount": {
+            "type": "number",
+            "description": "The row's amount a period."
+          },
+          "per_year": {
+            "type": "number"
+          },
+          "per_month": {
+            "type": "number"
+          },
+          "per_week": {
+            "type": "number"
+          },
+          "per_day": {
+            "type": "number"
+          },
+          "finish_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When the target is met at this amount, or null without a target."
+          },
+          "in_force": {
+            "type": "boolean",
+            "description": "Whether this row's amount is the goal's."
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "The year, month, week and finish columns as `doit goals show` prints them."
+          }
+        }
+      }
+    },
+    "done_toward_target": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "What the measure counts since the goal started, or null where it failed to read."
+    },
+    "readings_errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Why a read behind the rows failed."
+    },
+    "rate_line": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the amount in force asks of the paced pursuit, such as `at an assumed 8h a book, 4.3 a month asks 7h 56m a week`, or null where the amount is already in minutes."
+    },
+    "periods": {
+      "type": "array",
+      "items": {
+        "$ref": "urn:doit:goal-periods:v1#/definitions/period"
+      },
+      "description": "Each closed period, oldest first."
+    }
+  }
+}

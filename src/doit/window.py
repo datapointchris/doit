@@ -18,6 +18,36 @@ class Refused(ValueError):
     """A span, a day or an instant that this grammar cannot read, or a window that ends before it starts."""
 
 
+PERIOD = re.compile(r'([1-9]\d*)(w|mo)')
+PERIOD_UNITS = {'w': 'week', 'mo': 'month'}
+
+
+class Period(NamedTuple):
+    """A goal's period: a whole number of Monday weeks or calendar months."""
+
+    length: int
+    unit: str
+
+    def __str__(self) -> str:
+        return f'{self.length}{"w" if self.unit == "week" else "mo"}'
+
+    def words(self) -> str:
+        """The period as a sentence names it: `week`, `2 weeks`, `month`."""
+        return self.unit if self.length == 1 else f'{self.length} {self.unit}s'
+
+
+def period(value: str) -> Period:
+    """A period such as 1w, 2w or 1mo, or a refusal saying how one is spelled.
+
+    A span is a duration, and a month has no fixed one, so a period has its own
+    reader rather than `span`.
+    """
+    match = PERIOD.fullmatch(str(value))
+    if match is None:
+        raise Refused(f'a period is a whole number of weeks or months, such as 1w, 2w or 1mo, not {value!r}')
+    return Period(int(match[1]), PERIOD_UNITS[match[2]])
+
+
 def span(value: str, units: str = 'smhdw') -> dt.timedelta | None:
     """A span such as 30m or 2w as a duration, None where it is not one in `units`.
 

@@ -44,6 +44,7 @@ from dataclasses import field
 
 import yaml
 
+from doit import goals
 from doit import pursuits
 from doit import pursuits_text
 from doit import review
@@ -203,12 +204,34 @@ def write_register(
     Each write that changes the text the records render keeps that text, with
     its writer, as the pursuits document's next version.
     """
+    refuse_dropping_a_paced_pursuit(connection, held, wanted, at)
     moved = Store.write_records(connection, held, wanted, edited_by, at)
     text = pursuits_text.rendered(register_of(Store.records_in(connection)))
     newest = Store.newest_pursuits_text(connection)
     if newest is None or newest['text'] != text:
         Store.add_pursuits_text(connection, text, edited_by, at)
     return moved
+
+
+def refuse_dropping_a_paced_pursuit(connection, held: dict[str, list[Record]], wanted: dict[str, list[tuple[str, str]]], at: str) -> None:
+    """Refuse a write that deletes or renames a pursuit a goal paces, naming the goal.
+
+    A rename in the text is a delete beside a create, so each pursuit ``held``
+    names that ``wanted`` lacks is checked, whichever write it came from. The
+    person ends the goal or sets it on another pursuit first.
+    """
+    gone = {record.name for record in held['pursuits']} - {name for name, _ in wanted['pursuits']}
+    if not gone:
+        return
+    today = dt.datetime.fromisoformat(at.replace('Z', '+00:00')).astimezone().date()
+    for row in Store.goals_in(connection):
+        pacing = goals.goal_of(row['name'], row['settings'], row['ended_at'], row['end_reason'])
+        if pacing.pursuit in gone and goals.holds_its_pursuit(pacing, today):
+            raise BadRequest(
+                f'pursuits: {pacing.pursuit} is paced by goal {pacing.name}, so it is neither deleted nor renamed. '
+                f'End the goal with `doit goals end {pacing.name} --reason <why>`, or set it on another pursuit with '
+                f'`doit goals set {pacing.name} --pursuit <pursuit>`, first'
+            )
 
 
 def refuse_saving_a_forecast_block(text: str, held_week: dict | None) -> None:

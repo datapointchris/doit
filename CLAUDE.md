@@ -149,6 +149,22 @@ so a checkout with no page build still compiles. `npm run build` in `cli/web` wr
 then shows it modified, so `git restore -- cli/internal/panelpage/dist/index.html` before a commit.
 The release builds the page and fails where the build wrote no script under `dist/assets`.
 
+**Close a goal's periods in the read that comes after their end.** Every goals, today, next and
+dashboard read runs `Views.close_due_periods` first, and so does each goal write. So a period has
+no row until a read after it ends. A scheduled close would be a second writer of the table, and a
+job to keep running. Two reads at once write one row, through `INSERT OR IGNORE` on the period's
+key. A period whose measure fails to read stays pending, and the read logs `source_failed`.
+
+**Read a closed period's done live until its review.** A mark logged after a period ends counts by
+its `occurred_at`, so it lands in the period it happened in. The review's answer freezes `done`.
+So does the next period closing first, which turns the waiting one `renewed_unreviewed`. Nothing
+left undone carries into the next period, which opens at the amount in force.
+
+**Refuse a delete or a rename of a pursuit that a running goal paces.**
+`documents.refuse_dropping_a_paced_pursuit` runs in `write_register`, which every record write and
+every text save passes. So a rename typed in `doit pursuits edit` meets it too. Without it, the goal
+would price a pursuit that no longer exists.
+
 ## The service runs no command, and the CLI's own code starts the processes below
 
 A pursuit's `view` is printed for the reader to run, and nothing starts it. Everything else doit
@@ -223,6 +239,12 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
   `pursuit_cycles`, each with its `notes`, the login that last wrote it and its place in the
   written order. `schemas/pursuit-records.schema.json` describes each field, and its descriptions
   are the help `doit pursuits create --help` prints.
+- **Goals and their periods** — one row for each goal in `goals`, its settings as JSON, and one row
+  for each closed period in `goal_periods`. `doit goals set` and `end` write a goal. A period's
+  review answer writes the period and the goal in one transaction. `doit/goals.py` holds the rules,
+  and `doit/measures.py` names each measure and the read that counts it.
+  `schemas/goal-records.schema.json` describes each setting, and its descriptions are the help
+  `doit goals set --help` prints.
 - **Records** — the journal, review completions, offered counts, forecast readings and the desk
   nudge's answers, in the service's store. A Go verb reaches them only through `cli/internal/service`.
   Each change to them ships to the warehouse as it commits, except in the tables
@@ -344,6 +366,11 @@ Shapes that look wrong and are not:
   A new store runs every migration, and the thirteenth copies the table's budget into
   `tracked_week`. So `store.FORECAST_SETTINGS_SCHEMA` keeps the table as text, outside
   `VERSIONED`, where the `/history` route never names it.
+- **`store.GOALS_SCHEMA` writes the history table and triggers of `goal_periods` by hand.**
+  `versioned_schema` builds them for a table keyed by one column, and a period is keyed by its goal
+  and its first day.
+- **No goal is named `history` or `periods`.** Each is a route under `/api/v1/goals`, so
+  `goals.RESERVED_NAMES` refuses both as a goal's name.
 - **`readers/projects.py` picks the focus project itself.** projects serves its items and which
   are blocked, and its CLI picks the focus in `projects next`. The module copies that rule, so a
   change to it in projects is made here too.

@@ -104,6 +104,25 @@ class Readers:
         """The hours spent building with Claude, as the warehouse's last hourly build counted them."""
         return clickhouse.hours_with_claude(self.clickhouse_settings, now, self.clickhouse_client)
 
+    def completions_rows(self, adapter: str, bounds: Bounds, now: dt.datetime) -> object:
+        """The rows a completions adapter answers over ``bounds``, refused where the app says it cut the list short.
+
+        A goal counts every row, so a list cut short would count less than was done.
+        """
+        payload, said = self.adapter_reads[adapter](bounds, now)
+        if said:
+            raise ReadFailed(f'{adapter} cut its list short, so it cannot be counted: {said}')
+        return payload
+
+    def habit(self, habit_id: str) -> object:
+        """One habit in life, refused naming it where life no longer holds it."""
+        try:
+            return life.habit(self.app('life'), habit_id)
+        except ReadFailed as error:
+            if error.status == 404:
+                raise ReadFailed(f'habit {habit_id} is gone from life, so its completions cannot be counted') from error
+            raise
+
     def completions(self, app: str, read: Callable[[App, Bounds], object]) -> Callable[[Bounds, dt.datetime], tuple[object, str]]:
         return lambda bounds, now: (read(self.app(app), bounds), '')
 

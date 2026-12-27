@@ -24,6 +24,8 @@
         "documents",
         "focuses",
         "forecast_readings",
+        "goal_periods",
+        "goals",
         "journal_events",
         "offer_counts_by_day",
         "piles",
@@ -277,6 +279,171 @@
               "stored_at": {
                 "type": "string",
                 "description": "When the service stored it, as UTC text."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "goal_periods"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of goal and starts_on, in that order."
+          },
+          "row": {
+            "description": "A goal's closed period, written once as it ends, and frozen by the answer to its review.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "goal",
+              "starts_on",
+              "ends_on",
+              "amount",
+              "done",
+              "closed_at",
+              "frozen_at",
+              "review",
+              "reviewed_at",
+              "note",
+              "valid_from"
+            ],
+            "properties": {
+              "goal": {
+                "type": "string"
+              },
+              "starts_on": {
+                "type": "string",
+                "description": "The period's first day."
+              },
+              "ends_on": {
+                "type": "string",
+                "description": "The period's last day."
+              },
+              "amount": {
+                "type": "number",
+                "description": "What the period asked, in the goal's unit, as the goal held it when the period closed."
+              },
+              "done": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "What the period did, frozen by its review, or null while it is read live."
+              },
+              "closed_at": {
+                "type": "string",
+                "description": "When the period was written closed."
+              },
+              "frozen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When done was frozen, or null while it waits for review."
+              },
+              "review": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "renewed",
+                  "recalculated",
+                  "changed",
+                  "ended",
+                  "renewed_unreviewed"
+                ],
+                "description": "The answer to the period's review, pending while it waits, renewed_unreviewed where the next period closed first."
+              },
+              "reviewed_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When the review was answered."
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Words kept with the answer."
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "goals"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of name, in that order."
+          },
+          "row": {
+            "description": "A goal, which the goals verbs set and end, and from which each of its periods derives its amount.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "settings",
+              "ended_at",
+              "end_reason",
+              "set_by",
+              "set_at",
+              "valid_from"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "settings": {
+                "type": "string",
+                "description": "The goal's settings as JSON: statement, measure, measure_of, pursuit, unit, target, starts_on, ends_on, period, amount, floor, and for an app measure minutes_per_unit and rate_basis."
+              },
+              "ended_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When the goal ended, or null while it runs."
+              },
+              "end_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why the goal ended, in the words of whoever ended it."
+              },
+              "set_by": {
+                "type": "string",
+                "description": "The login that last set or ended the goal."
+              },
+              "set_at": {
+                "type": "string",
+                "description": "When the goal was last set or ended."
+              },
+              "valid_from": {
+                "type": "string"
               }
             }
           }
