@@ -116,11 +116,19 @@ class MeasureReads:
             raise
 
     def pursuit_done(self, name: str, bounds: Bounds) -> float:
-        """A pursuit's done inside ``bounds``, in its own unit, or ReadFailed where the register no longer holds it."""
+        """A pursuit's done inside ``bounds``, in its own unit.
+
+        ReadFailed where the register no longer holds it, or where its evidence
+        or a heading item's failed its last read, since the days kept from
+        before that read would count less than was done.
+        """
         declared = self.register.get(name)
         if declared is None:
             raise ReadFailed(f'pursuit {name} is gone from the register, so what it did cannot be counted')
         state = self.state()
+        failed = [*filter(None, [(state.get('evidence_errors') or {}).get(name)]), *pursuits.heading_failures(state, name)]
+        if failed:
+            raise ReadFailed(f'pursuit {name} has evidence that failed to read, so what it did cannot be counted: {"; ".join(failed)}')
         own = [record for record in state['records'] if record.get('pursuit') == name]
         minutes = float(declared['weekly_minutes']) if pursuits.is_timed(declared) else None
         return measures.pursuit_done(own, (state.get('evidence_days') or {}).get(name, []), bounds, minutes, self.now)

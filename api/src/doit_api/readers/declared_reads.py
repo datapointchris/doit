@@ -62,6 +62,10 @@ def source_failed(source: str, adapter: str | None, reason: str, *, exc_info: bo
     log.error('source_failed', extra={'source': source, 'adapter': adapter, 'reason': reason}, exc_info=exc_info)
 
 
+class Gone(ReadFailed):
+    """The app answered that it holds nothing the read names, so the same read finds nothing later either."""
+
+
 class Readers:
     """Every app the service reads, and the read each declared source and pursuit selects."""
 
@@ -94,6 +98,10 @@ class Readers:
             **{adapter: self.completions('projects', read) for adapter, read in projects.COMPLETIONS.items()},
             **{adapter: self.completions('slate', read) for adapter, read in slate.COMPLETIONS.items()},
         }
+        # The read a goal's count makes, for each adapter whose lane read stops at what its lane shows.
+        self.counted_reads: dict[str, Callable[[Bounds, dt.datetime], tuple[object, str]]] = {
+            'learning-completed': lambda bounds, now: learning.completed(self.app('learning'), bounds, learning.COUNTED_LIMIT),
+        }
         # One read per adapter in `piles.ADAPTERS`, each answering when every waiting row began to wait.
         self.pile_reads: dict[str, Callable[[], list[object]]] = {
             piles.FLEET_INBOX: lambda: fleet.inbox_pile(self.app('fleet')),
@@ -107,20 +115,21 @@ class Readers:
     def completions_rows(self, adapter: str, bounds: Bounds, now: dt.datetime) -> object:
         """The rows a completions adapter answers over ``bounds``, refused where the app says it cut the list short.
 
-        A goal counts every row, so a list cut short would count less than was done.
+        A goal counts every row, so a list cut short would count less than was
+        done. An adapter in ``counted_reads`` asks for more rows than its lane shows.
         """
-        payload, said = self.adapter_reads[adapter](bounds, now)
+        payload, said = (self.counted_reads.get(adapter) or self.adapter_reads[adapter])(bounds, now)
         if said:
             raise ReadFailed(f'{adapter} cut its list short, so it cannot be counted: {said}')
         return payload
 
     def habit(self, habit_id: str) -> object:
-        """One habit in life, refused naming it where life no longer holds it."""
+        """One habit in life, refused with `Gone` naming it where life holds no such habit."""
         try:
             return life.habit(self.app('life'), habit_id)
         except ReadFailed as error:
             if error.status == 404:
-                raise ReadFailed(f'habit {habit_id} is gone from life, so its completions cannot be counted') from error
+                raise Gone(f'habit {habit_id} is gone from life, so its completions cannot be counted') from error
             raise
 
     def completions(self, app: str, read: Callable[[App, Bounds], object]) -> Callable[[Bounds, dt.datetime], tuple[object, str]]:
