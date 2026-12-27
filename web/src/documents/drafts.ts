@@ -16,7 +16,7 @@ export function isUnsaved(name: DocumentName): boolean {
   return draft !== undefined && draft.text !== draft.loaded.text
 }
 
-export const anyUnsaved = computed(() => Object.keys(drafts).some(isUnsaved))
+export const anyUnsavedDocument = computed(() => Object.keys(drafts).some(isUnsaved))
 
 export function forgetDrafts(): void {
   for (const name of Object.keys(drafts)) delete drafts[name]

@@ -52,7 +52,7 @@ test('logs in, edits the review and sources documents, is refused, diffs two ver
   await expectSaved(page)
 
   await page.getByTestId('document-tab-review').click()
-  const versions = page.getByTestId('document-version')
+  const versions = page.getByTestId('saved-version')
   await expect(versions).toHaveCount(3)
   await page.locator('[data-version="1"]').getByTestId('version-compare').check()
   await page.locator('[data-version="2"]').getByTestId('version-compare').check()

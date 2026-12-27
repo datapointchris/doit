@@ -33,6 +33,7 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
 
     The documents page's versions panel reads `/documents/pursuits/versions`.
     Each create, set, save and delete that lands leaves one version there.
+    The pursuits tab reads one record's versions at `/pursuits/<name>/versions`.
     """
     moments = (NOW + dt.timedelta(seconds=second) for second in itertools.count())
     client = client_for(store, clock=lambda: next(moments))
@@ -40,6 +41,7 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
     created = client.post('/api/v1/pursuits', json={'name': 'walk', 'settings': WALK})
     created_again = client.post('/api/v1/pursuits', json={'name': 'walk', 'settings': WALK})
     commanded = client.post('/api/v1/pursuits', json={'name': 'mail', 'settings': {**WALK, 'resolve': {'command': 'mail --unread'}}})
+    slashed = client.post('/api/v1/pursuits', json={'name': 'walk/run', 'settings': WALK})
     loaded = client.get('/api/v1/documents/pursuits').json()
     version = records_of(client)['walk']['version']
     set_once = client.put('/api/v1/pursuits/walk', json={'settings': {**WALK, 'delay_cost': 5}, 'version': version})
@@ -63,6 +65,7 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
 
     assert (created.status_code, created_again.status_code, created_again.json()['changed']) == (201, 200, False)
     assert commanded.status_code == 422
+    assert slashed.json()['message'].startswith('pursuits: walk/run: a name holds no /')
     assert [set_once.status_code, set_stale.status_code, set_unversioned.status_code, saved_stale.status_code] == [200, 409, 428, 409]
     assert saved.status_code == 200
     assert after_save['walk']['settings'] == {**WALK, 'delay_cost': 5, 'notes': 'After lunch.'}
@@ -76,8 +79,4 @@ def test_a_pursuit_is_created_set_deleted_and_round_trips_through_edit(store):
     versions = client.get('/api/v1/documents/pursuits/versions').json()
     assert [version['valid_to'] is None for version in versions] == [False, False, False, True]
     assert versions[2]['text'] == rendered
-    assert [json.loads(row['settings'])['delay_cost'] for row in client.get('/api/v1/history/pursuits', params={'key': 'walk'}).json()] == [
-        2,
-        5,
-        5,
-    ]
+    assert [row['settings']['delay_cost'] for row in client.get('/api/v1/pursuits/walk/versions').json()] == [2, 5, 5]

@@ -26,8 +26,11 @@ COPY src/ src/
 COPY uv.lock ./
 COPY api/pyproject.toml api/
 COPY api/src/ api/src/
+# The cache mount outlives a build, and uv takes the root package's wheel from
+# it while pyproject.toml is unchanged, whatever src/ holds. Refreshing the
+# package builds its wheel from the src/ copied above.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --package doit-api --no-dev --no-editable
+    uv sync --locked --package doit-api --no-dev --no-editable --refresh-package doit
 
 FROM python:3.13-slim-trixie
 
