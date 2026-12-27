@@ -163,7 +163,7 @@ def test_a_logged_pursuit_counts_toward_its_standing_and_names_who_logged_it(sto
 def test_the_standing_draw_retries_a_failed_resolve_and_drops_each_logged_pursuit_until_none_is_left(store):
     """The draw holds still for its window, so a recovered app and a log both have to show through it."""
     down = [True]
-    answer = [{'name': 'Trim Dingo Nails', 'id': 4}]
+    answer = [{'name': 'Trim the Hedge', 'id': 4}]
     tasks = stand_in('life', {'/tasks': lambda request: httpx2.Response(500, json={'message': 'down'}) if down[0] else answer})
     client = client_for(store, apps={'life': tasks})
     register = 'pursuits:\n  chores:\n    cadence: 1d\n    resolve: {app: life, path: /tasks}\n    label: name\n    id: id\n'
@@ -180,7 +180,7 @@ def test_the_standing_draw_retries_a_failed_resolve_and_drops_each_logged_pursui
 
     assert first['resolved']['chores']['error']
     assert again['draw_id'] == first['draw_id']
-    assert again['resolved']['chores']['choices'][0]['label'] == 'Trim Dingo Nails'
+    assert again['resolved']['chores']['choices'][0]['label'] == 'Trim the Hedge'
     assert (logged['draw_id'], logged['was_offered'], logged['rank_offered']) == (
         first['draw_id'],
         True,
