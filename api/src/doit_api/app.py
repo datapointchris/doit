@@ -21,6 +21,7 @@ apps and a verifier that knows one token, and exercises the whole surface with
 no network.
 """
 
+import json
 import logging
 import threading
 import uuid
@@ -59,6 +60,7 @@ from .errors import PreconditionRequired
 from .errors import install_error_handlers
 from .forecasting import ForecastLoop
 from .settings import Settings
+from .store import RECORD_TABLES
 from .store import VERSIONED
 from .store import Store
 from .warehouse_relay import WarehouseRelay
@@ -453,7 +455,10 @@ def create_app(
         return views.records('cycles')
 
     def record_routes(block: str, path: str) -> None:
-        """POST, PUT and DELETE of one record of ``block`` at ``path``, each checked against the whole register it would leave."""
+        """POST, PUT and DELETE of one record of ``block`` at ``path``, and a GET of its versions.
+
+        Each write is checked against the whole register it would leave.
+        """
         kind = KINDS[block]
 
         def create(body: RecordCreate, caller: Person, response: Response) -> dict:
@@ -482,6 +487,19 @@ def create_app(
                 )
             return views.delete_record(block, name, version, caller.who)
 
+        def versions(name: str, caller: Person) -> list[dict]:
+            return [{**row, 'settings': json.loads(row['settings'])} for row in store.history(RECORD_TABLES[block], name)]
+
+        api.add_api_route(
+            f'{path}/{{name}}/versions',
+            versions,
+            methods=['GET'],
+            name=f'{kind}_versions',
+            description=(
+                f'Every saved version of one {kind}, oldest first, each with its settings, the login that wrote it and when. '
+                'The current one has no `valid_to`, and a deleted one has none current.'
+            ),
+        )
         api.add_api_route(
             path,
             create,

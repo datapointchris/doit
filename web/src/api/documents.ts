@@ -1,4 +1,4 @@
-import { anyUnsaved } from '../documents/drafts'
+import { anyUnsaved } from '../unsaved'
 import { Refused, request } from './request'
 
 // A document's name, as GET /api/v1/documents lists it. The service owns the set.
@@ -45,7 +45,7 @@ function shownOrder(name: DocumentName): number {
   return at === -1 ? SHOWN_FIRST.length : at
 }
 
-// Every read asks whether the page holds an unsaved edit of any document,
+// Every read asks whether the page holds an unsaved edit in any tab,
 // because a 401 on any read would otherwise send the browser away from it.
 function read<T>(path: string): Promise<T> {
   return request<T>(path, { holdsUnsaved: anyUnsaved.value })

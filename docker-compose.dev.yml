@@ -55,7 +55,8 @@ services:
 
   doit-web:
     build:
-      context: web
+      context: .
+      dockerfile: web/Dockerfile
     ports:
       - '127.0.0.1:8098:8080'
     depends_on:
