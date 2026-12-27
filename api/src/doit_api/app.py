@@ -45,6 +45,7 @@ from .forecasting import ForecastLoop
 from .settings import Settings
 from .store import VERSIONED
 from .store import Store
+from .warehouse_relay import WarehouseRelay
 
 log = logging.getLogger(__name__)
 
@@ -172,16 +173,25 @@ class ForecastBody(Strict):
     budget_minutes: int | None = Field(None, gt=0, description="Minutes a day to spend. The register's budget when omitted.")
 
 
-def create_app(*, settings: Settings, store: Store, views: Views, verifier, forecast_loop: ForecastLoop | None = None) -> FastAPI:
+def create_app(
+    *,
+    settings: Settings,
+    store: Store,
+    views: Views,
+    verifier,
+    forecast_loop: ForecastLoop | None = None,
+    warehouse_relay: WarehouseRelay | None = None,
+) -> FastAPI:
     """The ASGI app, wired to the collaborators it is handed."""
+    loops = [loop for loop in (forecast_loop, warehouse_relay) if loop is not None]
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if forecast_loop is not None:
-            forecast_loop.start()
+        for loop in loops:
+            loop.start()
         yield
-        if forecast_loop is not None:
-            forecast_loop.stop()
+        for loop in loops:
+            loop.stop()
 
     app = FastAPI(
         title='doit-api',

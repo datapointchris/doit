@@ -821,6 +821,7 @@ It reads its configuration from the environment and nowhere else:
 | `DOIT_API_<APP>_URL`, `DOIT_API_<APP>_CLIENT_SECRET` | Each app the service reads, named as in `Settings.from_environment`. |
 | `DOIT_API_GITHUB_CLIENT_ID`, `DOIT_API_GITHUB_PRIVATE_KEY` | The GitHub App the pull request lane reads through. |
 | `DOIT_API_CLICKHOUSE_URL`, `_USER`, `_PASSWORD` | The account that reads desk check results. |
+| `DOIT_API_WAREHOUSE_LOGS_URL` | The OTLP logs URL that each change to the store ships to. Unset, the store keeps every change. |
 
 An app, GitHub or ClickHouse left unset is not an error at startup. Its lanes say which variable
 is missing, so the service runs while a credential is on its way.

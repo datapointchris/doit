@@ -1,0 +1,772 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:store-change-record:v1",
+  "title": "doit.resource_changed",
+  "description": "The body of one doit.resource_changed log record: one change to a row of doit's store, which its API ships from the store's warehouse_outbox. The record's attributes are the CloudEvent's, under OpenTelemetry's cloudevents.* names, with fleet.schema_version set to this schema's version, the number its $id ends on, and fleet.actor where the row names a login. This file is the source of the shape, and doit's test_store_change_schema.py compares each shipped table's columns with it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seq",
+    "table_name",
+    "operation",
+    "key",
+    "row",
+    "changed_at"
+  ],
+  "properties": {
+    "seq": {
+      "type": "integer",
+      "description": "The outbox sequence number, the order in which the store committed its changes."
+    },
+    "table_name": {
+      "enum": [
+        "desk_nudge_answers",
+        "documents",
+        "focuses",
+        "forecast_readings",
+        "forecast_settings",
+        "journal_events",
+        "offer_counts_by_day",
+        "piles",
+        "pursuit_cycles",
+        "pursuits",
+        "review_completions",
+        "review_entries",
+        "sources"
+      ],
+      "description": "The store table the changed row belongs to."
+    },
+    "operation": {
+      "enum": [
+        "snapshot",
+        "insert",
+        "update",
+        "delete"
+      ],
+      "description": "What happened to the row. A snapshot is a row as it stood when its table first shipped, or after a migration. A delete carries the row as it stood before."
+    },
+    "key": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "integer"
+        ]
+      },
+      "description": "The values that key the row. They never name another row of the table later."
+    },
+    "row": {
+      "type": "object",
+      "description": "Every stored column of the row. A JSON text column stays a string."
+    },
+    "changed_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the store wrote the change, as UTC text."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "desk_nudge_answers"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of nudge_id, answer, in that order."
+          },
+          "row": {
+            "description": "A desk nudge's timing answer, keyed by the nudge and the answer.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "nudge_id",
+              "answer",
+              "fired_at",
+              "answered_at",
+              "machine",
+              "recorded_by",
+              "stored_at"
+            ],
+            "properties": {
+              "nudge_id": {
+                "type": "string"
+              },
+              "answer": {
+                "type": "string"
+              },
+              "fired_at": {
+                "type": "string"
+              },
+              "answered_at": {
+                "type": "string"
+              },
+              "machine": {
+                "type": "string"
+              },
+              "recorded_by": {
+                "type": "string"
+              },
+              "stored_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "documents"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of name, in that order."
+          },
+          "row": {
+            "description": "The text of a document a person edits: pursuits, review or sources.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "text",
+              "edited_by",
+              "valid_from"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "edited_by": {
+                "type": "string"
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "focuses"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of focus_id, in that order."
+          },
+          "row": {
+            "description": "A focus that weights some pursuits over others until its last day.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "focus_id",
+              "statement",
+              "until",
+              "emphasis",
+              "set_by",
+              "set_at",
+              "ended_at",
+              "end_reason",
+              "valid_from"
+            ],
+            "properties": {
+              "focus_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "statement": {
+                "type": "string"
+              },
+              "until": {
+                "type": "string"
+              },
+              "emphasis": {
+                "type": "string"
+              },
+              "set_by": {
+                "type": "string"
+              },
+              "set_at": {
+                "type": "string"
+              },
+              "ended_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "end_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "forecast_readings"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of machine, generated, in that order."
+          },
+          "row": {
+            "description": "The register run forward from one moment, taken by the service as the machine doit-service.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "machine",
+              "generated",
+              "generated_utc",
+              "reading",
+              "stored_at"
+            ],
+            "properties": {
+              "machine": {
+                "type": "string",
+                "description": "The machine that took the reading, doit-service for every reading the service takes."
+              },
+              "generated": {
+                "type": "string",
+                "description": "The moment the reading was run from, with its offset."
+              },
+              "generated_utc": {
+                "type": "string",
+                "description": "The same moment as UTC text."
+              },
+              "reading": {
+                "type": "string",
+                "description": "The forecast whole, as JSON text."
+              },
+              "stored_at": {
+                "type": "string",
+                "description": "When the service stored it, as UTC text."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "forecast_settings"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of singleton, in that order."
+          },
+          "row": {
+            "description": "How often the service takes a forecast reading.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "singleton",
+              "budget_minutes",
+              "valid_from"
+            ],
+            "properties": {
+              "singleton": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "budget_minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "journal_events"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of id, in that order."
+          },
+          "row": {
+            "description": "A journal entry: a done, skip, reset or pace, keyed by its UUIDv7 and never changed once written.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "pursuit",
+              "event",
+              "occurred_at",
+              "machine",
+              "actor",
+              "record",
+              "recorded_by",
+              "stored_at",
+              "occurred_on",
+              "minutes"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The entry's UUIDv7."
+              },
+              "pursuit": {
+                "type": "string",
+                "description": "The pursuit the entry is for, empty where it names none."
+              },
+              "event": {
+                "type": "string",
+                "description": "done, skip, reset or pace."
+              },
+              "occurred_at": {
+                "type": "string",
+                "description": "When the entry says it happened, else when it was logged, as UTC text. Empty where neither parses."
+              },
+              "machine": {
+                "type": "string",
+                "description": "The desk that logged the entry."
+              },
+              "actor": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Who the CLI says logged it, such as $USER or claude-code/<session>."
+              },
+              "record": {
+                "type": "string",
+                "description": "The entry whole, as JSON text, as the CLI or the service wrote it."
+              },
+              "recorded_by": {
+                "type": "string",
+                "description": "The login whose token stored it."
+              },
+              "stored_at": {
+                "type": "string",
+                "description": "When the service stored it, as UTC text."
+              },
+              "occurred_on": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The entry's day in the service's zone, as doit.journal.local_day reads it. Null where no time parses."
+              },
+              "minutes": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "The minutes the entry kept, as doit.journal.recorded_minutes reads them. Null where it kept none."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "offer_counts_by_day"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of day, machine, pursuit, in that order."
+          },
+          "row": {
+            "description": "How many times a draw offered a pursuit on one machine on one day.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "day",
+              "machine",
+              "pursuit",
+              "offered"
+            ],
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "machine": {
+                "type": "string"
+              },
+              "pursuit": {
+                "type": "string"
+              },
+              "offered": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "piles"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of name, in that order."
+          },
+          "row": {
+            "description": "A pile the pursuits document declares.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "settings",
+              "valid_from"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "settings": {
+                "type": "string"
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "pursuit_cycles"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of name, in that order."
+          },
+          "row": {
+            "description": "A pursuit's cycle settings.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "settings",
+              "valid_from"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "settings": {
+                "type": "string"
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "pursuits"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of name, in that order."
+          },
+          "row": {
+            "description": "A pursuit the pursuits document declares, with its settings.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "settings",
+              "valid_from"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "settings": {
+                "type": "string"
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "review_completions"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of entry, done_on, in that order."
+          },
+          "row": {
+            "description": "A review entry done on a day. A person takes one back by deleting it.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "entry",
+              "done_on",
+              "recorded_by",
+              "stored_at"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The completion's rowid. SQLite gives it again after the newest completion is taken back, so the key is entry and done_on."
+              },
+              "entry": {
+                "type": "string",
+                "description": "The review entry done."
+              },
+              "done_on": {
+                "type": "string",
+                "description": "The day it was done, YYYY-MM-DD."
+              },
+              "recorded_by": {
+                "type": "string",
+                "description": "The login whose token stored it."
+              },
+              "stored_at": {
+                "type": "string",
+                "description": "When the service stored it, as UTC text."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "review_entries"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of id, in that order."
+          },
+          "row": {
+            "description": "An entry of the review register.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "block",
+              "description",
+              "cadence",
+              "command",
+              "show",
+              "valid_from"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "block": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cadence": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "show": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "sources"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of id, in that order."
+          },
+          "row": {
+            "description": "A source the sources document declares.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "block",
+              "adapter",
+              "command",
+              "timeout",
+              "lanes",
+              "valid_from"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "block": {
+                "type": "string"
+              },
+              "adapter": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timeout": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "lanes": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -24,6 +24,10 @@ dependencies = [
     # Signing the GitHub App's assertion. `crypto` is what signs RS256.
     "pyjwt[crypto]>=2.10",
     "pyyaml>=6.0",
+    # Shipping each change in the store's outbox to the fleet's collector, as OTLP log records.
+    # 1.46.0 is the first release with the public opentelemetry.logs and log_exporter modules.
+    "opentelemetry-sdk>=1.46.0",
+    "opentelemetry-exporter-otlp-proto-http>=1.46.0",
 ]
 
 [project.scripts]

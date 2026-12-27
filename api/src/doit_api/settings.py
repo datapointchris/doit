@@ -179,6 +179,8 @@ class Settings:
     apps: dict[str, AppSettings] = field(default_factory=dict)
     github: GitHubSettings = GitHubSettings()
     clickhouse: ClickHouseSettings = ClickHouseSettings()
+    # The warehouse relay ships to this OTLP logs URL. Empty keeps every change in the outbox.
+    warehouse_logs_url: str = ''
     client_id_prefix: str = CLIENT_ID_PREFIX
     service_client_id_prefix: str = SERVICE_CLIENT_ID_PREFIX
 
@@ -210,6 +212,7 @@ class Settings:
                 user=optional_env('DOIT_API_CLICKHOUSE_USER'),
                 password=optional_env('DOIT_API_CLICKHOUSE_PASSWORD'),
             ),
+            warehouse_logs_url=optional_env('DOIT_API_WAREHOUSE_LOGS_URL'),
         )
 
 
