@@ -430,13 +430,15 @@
             "description": "The values of name, in that order."
           },
           "row": {
-            "description": "A pile the pursuits document declares.",
+            "description": "A pile, a record that the pursuits verbs and the pursuits document edit.",
             "type": "object",
             "additionalProperties": false,
             "required": [
               "name",
               "settings",
-              "valid_from"
+              "valid_from",
+              "edited_by",
+              "position"
             ],
             "properties": {
               "name": {
@@ -450,6 +452,20 @@
               },
               "valid_from": {
                 "type": "string"
+              },
+              "edited_by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The login that last wrote the record."
+              },
+              "position": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The record's place in the order its kind is written in, which breaks a tie in delay cost."
               }
             }
           }
@@ -470,13 +486,15 @@
             "description": "The values of name, in that order."
           },
           "row": {
-            "description": "A pursuit's cycle settings.",
+            "description": "A cycle's settings, a record that the pursuits document edits.",
             "type": "object",
             "additionalProperties": false,
             "required": [
               "name",
               "settings",
-              "valid_from"
+              "valid_from",
+              "edited_by",
+              "position"
             ],
             "properties": {
               "name": {
@@ -490,6 +508,20 @@
               },
               "valid_from": {
                 "type": "string"
+              },
+              "edited_by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The login that last wrote the record."
+              },
+              "position": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The record's place in the order its kind is written in, which breaks a tie in delay cost."
               }
             }
           }
@@ -510,13 +542,15 @@
             "description": "The values of name, in that order."
           },
           "row": {
-            "description": "A pursuit the pursuits document declares, with its settings.",
+            "description": "A pursuit, a record that the pursuits verbs and the pursuits document edit.",
             "type": "object",
             "additionalProperties": false,
             "required": [
               "name",
               "settings",
-              "valid_from"
+              "valid_from",
+              "edited_by",
+              "position"
             ],
             "properties": {
               "name": {
@@ -530,6 +564,20 @@
               },
               "valid_from": {
                 "type": "string"
+              },
+              "edited_by": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The login that last wrote the record."
+              },
+              "position": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "The record's place in the order its kind is written in, which breaks a tie in delay cost."
               }
             }
           }

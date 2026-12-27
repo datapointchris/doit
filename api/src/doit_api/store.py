@@ -61,6 +61,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import json
+import logging
 import sqlite3
 import threading
 from collections.abc import Iterable
@@ -72,6 +73,10 @@ from pybrowserlogin.sqlitestore import SCHEMA as PYBROWSERLOGIN_SCHEMA
 from pybrowserlogin.sqlitestore import SqliteStore
 
 from doit import journal
+from doit import pursuits
+from doit import pursuits_text
+
+log = logging.getLogger(__name__)
 
 BUSY_TIMEOUT_MS = 10_000
 
@@ -79,19 +84,27 @@ BUSY_TIMEOUT_MS = 10_000
 # history table holds the same columns plus `valid_to`.
 VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     'documents': ('name', ('text', 'edited_by')),
-    'pursuits': ('name', ('settings',)),
-    'pursuit_cycles': ('name', ('settings',)),
+    'pursuits': ('name', ('settings', 'edited_by')),
+    'pursuit_cycles': ('name', ('settings', 'edited_by')),
     'review_entries': ('id', ('block', 'description', 'cadence', 'command', 'show')),
     'sources': ('id', ('block', 'adapter', 'command', 'timeout', 'lanes')),
     # Read by entry, which holds one row a day, so nothing writes it through `put`.
     'review_completions': ('entry', ('done_on', 'recorded_by', 'stored_at')),
     'desk_nudge_answers': ('nudge_id', ('answer', 'fired_at', 'answered_at', 'machine', 'recorded_by', 'stored_at')),
     'focuses': ('focus_id', ('statement', 'until', 'emphasis', 'set_by', 'set_at', 'ended_at', 'end_reason')),
-    'piles': ('name', ('settings',)),
+    'piles': ('name', ('settings', 'edited_by')),
     'tracked_week': ('singleton', ('hours', 'taken', 'habits_inside', 'budget_minutes', 'edited_by')),
 }
 
 FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'review_entries', 'sources')
+
+# Each block of the register, and the table that holds its entries as records.
+RECORD_TABLES = {'pursuits': 'pursuits', 'piles': 'piles', 'cycles': 'pursuit_cycles'}
+
+# What a record table's history kept before the move gave each record its
+# `edited_by`. The migrations that made those tables build from it, so a new
+# store runs them as written.
+SETTINGS_ONLY = ('settings',)
 
 # The forecast's day as the first migration made it, which `TRACKED_WEEK_SCHEMA`
 # copies into `tracked_week` and drops. It is text rather than built from
@@ -118,7 +131,7 @@ BEGIN
 END;
 """
 
-# A pursuit's settings are the mapping the pursuits document declares, held as JSON so a
+# A pursuit's settings are the mapping of its record, held as JSON so a
 # pursuit reads back exactly as it was written. The facts a question about the
 # pursuits over time asks of are columns derived from it. The first migration
 # builds from this text, so it keeps `weight`, which a later migration drops.
@@ -238,28 +251,45 @@ def history_columns(table: str) -> str:
     )
 
 
-def history_schema(table: str) -> str:
-    """The history table a versioned table keeps its replaced rows in, and the triggers that fill it."""
-    key, values = VERSIONED[table]
-    copied = ', '.join((key, *values))
-    old = ', '.join(f'OLD.{column}' for column in (key, *values))
+def history_schema(table: str, values: tuple[str, ...] | None = None) -> str:
+    """The history table a versioned table keeps its replaced rows in, and the triggers that fill it.
+
+    The triggers copy the key and ``values``, which are the table's compared
+    columns where none are named.
+    """
+    key = VERSIONED[table][0]
     return f"""
     CREATE TABLE {table}_history ({history_columns(table)});
     CREATE INDEX {table}_history_by_key ON {table}_history ({key}, valid_from);
-    CREATE TRIGGER {table}_keeps_what_an_update_replaced AFTER UPDATE ON {table}
-    BEGIN
-        INSERT INTO {table}_history ({copied}, valid_from, valid_to) VALUES ({old}, OLD.valid_from, NEW.valid_from);
-    END;
-    CREATE TRIGGER {table}_keeps_what_a_delete_removed AFTER DELETE ON {table}
-    BEGIN
-        INSERT INTO {table}_history ({copied}, valid_from, valid_to)
-        VALUES ({old}, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
-    END;
+    {';\n    '.join(history_triggers(table, values))};
     """
 
 
-def versioned_schema(table: str) -> str:
-    return f'CREATE TABLE {table} ({TABLE_COLUMNS[table]} valid_from TEXT NOT NULL);' + history_schema(table)
+def history_triggers(table: str, values: tuple[str, ...] | None = None, update_of: str = '') -> list[str]:
+    """The two triggers that copy a row an update or a delete replaced into the table's history, each one statement.
+
+    ``update_of`` names the columns an update fires on, such as `settings, edited_by`, so an
+    update of any other column keeps no version. Every column fires it where none are named.
+    """
+    key, compared = VERSIONED[table]
+    copied = ', '.join((key, *(compared if values is None else values)))
+    old = ', '.join(f'OLD.{column}' for column in copied.split(', '))
+    fires = f' OF {update_of}' if update_of else ''
+    return [
+        f"""CREATE TRIGGER {table}_keeps_what_an_update_replaced AFTER UPDATE{fires} ON {table}
+    BEGIN
+        INSERT INTO {table}_history ({copied}, valid_from, valid_to) VALUES ({old}, OLD.valid_from, NEW.valid_from);
+    END""",
+        f"""CREATE TRIGGER {table}_keeps_what_a_delete_removed AFTER DELETE ON {table}
+    BEGIN
+        INSERT INTO {table}_history ({copied}, valid_from, valid_to)
+        VALUES ({old}, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END""",
+    ]
+
+
+def versioned_schema(table: str, values: tuple[str, ...] | None = None) -> str:
+    return f'CREATE TABLE {table} ({TABLE_COLUMNS[table]} valid_from TEXT NOT NULL);' + history_schema(table, values)
 
 
 RECORDS_SCHEMA = """
@@ -377,10 +407,10 @@ CREATE INDEX focuses_by_set_at ON focuses (set_at);
 """
 )
 
-# Each pile the pursuits document declares, kept in history once an edit replaces it.
-PILES_SCHEMA = versioned_schema('piles')
+# Each pile's record, kept in history once an edit replaces it.
+PILES_SCHEMA = versioned_schema('piles', SETTINGS_ONLY)
 
-# The pursuits document refuses `weight`, and `delay_cost` orders the rows, so
+# A pursuit refuses `weight`, and `delay_cost` orders the rows, so
 # the column derived from it goes. A past row's settings still hold the value.
 WEIGHT_DROPPED_SCHEMA = """
 ALTER TABLE pursuits DROP COLUMN weight;
@@ -453,6 +483,105 @@ DROP TABLE forecast_settings;
 )
 
 
+def settings_text(block: str, settings: dict) -> str:
+    """A record's settings as its `settings` column holds them: JSON, a date as its ISO text.
+
+    The fields stand in the order the text renders them, and every value keeps
+    the order it was written in, because a heading tries its groups in that order.
+    """
+    return json.dumps(pursuits_text.in_field_order(block, settings), default=str)
+
+
+def records_of(document: dict) -> dict[str, list[tuple[str, str]]]:
+    """Each block's records in a checked register, as each name and its settings column, in the register's order.
+
+    A cycle's name keys its record, so its settings leave the name out. Notes
+    holding nothing are left out, so a record's version moves only with what it says.
+    """
+    found: dict[str, list[tuple[str, str]]] = {}
+    for block in RECORD_TABLES:
+        declared = document.get(block) or ({} if block != 'cycles' else [])
+        entries = [(entry['name'], entry) for entry in declared] if isinstance(declared, list) else list(declared.items())
+        found[block] = [(str(name), settings_text(block, stored_settings(block, entry))) for name, entry in entries]
+    return found
+
+
+def stored_settings(block: str, entry: dict) -> dict:
+    """An entry's settings as its record holds them: no name for a cycle, and no empty notes."""
+    return {
+        field: value
+        for field, value in entry.items()
+        if not (block == 'cycles' and field == 'name') and not (field == 'notes' and not str(value or '').strip())
+    }
+
+
+def move_register_into_records(connection: sqlite3.Connection) -> None:
+    """Make each pursuit, pile and cycle a record, from the pursuits document's text, which then leaves the documents.
+
+    Each entry's comments become its `notes`. The comments above the first
+    top-level key are the template's instructions, which became each field's
+    help, so they are dropped, as is a block no record holds, such as the
+    `forecast` block the tracked week replaced. `documents_history` keeps the
+    whole text. Each record gains the login that last saved the text, and its
+    place in the text's order, which breaks a tie in delay cost. A record the
+    move leaves as it was keeps its `valid_from`, and one it changes keeps
+    what it replaced in history.
+    """
+    at = stamp(dt.datetime.now(dt.UTC))
+    for table in RECORD_TABLES.values():
+        connection.execute(f'DROP TRIGGER {table}_keeps_what_an_update_replaced')
+        connection.execute(f'DROP TRIGGER {table}_keeps_what_a_delete_removed')
+        connection.execute(f'ALTER TABLE {table} ADD COLUMN edited_by TEXT')
+        connection.execute(f'ALTER TABLE {table}_history ADD COLUMN edited_by TEXT')
+        connection.execute(f'ALTER TABLE {table} ADD COLUMN position INTEGER')
+    held = connection.execute("SELECT text, edited_by FROM documents WHERE name = 'pursuits'").fetchone()
+    if held is not None:
+        moved = pursuits_text.parsed(held[0], 'pursuits', header_is_notes=False)
+        pursuits.checked_register(moved.document, 'pursuits')
+        records = records_of(moved.document)
+        for block, table in RECORD_TABLES.items():
+            rewrite_in_order(connection, table, records[block], held[1], at)
+        connection.execute("DELETE FROM documents WHERE name = 'pursuits'")
+        log.info(
+            'register_moved_into_records',
+            extra={
+                **{block: len(records[block]) for block in RECORD_TABLES},
+                'with_notes': sum('"notes"' in settings for rows in records.values() for _, settings in rows),
+                'comments_dropped': len(moved.unkept) + sum(len(comments) for comments in moved.blocks.values()),
+                'blocks_dropped': sorted(moved.blocks),
+            },
+        )
+    for table in RECORD_TABLES.values():
+        for trigger in history_triggers(table, update_of='settings, edited_by'):
+            connection.execute(trigger)
+
+
+def rewrite_in_order(connection: sqlite3.Connection, table: str, wanted: list[tuple[str, str]], edited_by: str, at: str) -> None:
+    """Make a record table hold exactly ``wanted``, in its order, with its history triggers dropped.
+
+    A row whose settings stand keeps its `valid_from`, though its text now
+    keeps the order its fields render in. A row whose settings move, or that
+    ``wanted`` leaves out, is written into history by hand, closed at ``at``.
+    """
+    held = {row[0]: (row[1], row[2]) for row in connection.execute(f'SELECT name, settings, valid_from FROM {table}')}
+    connection.execute(f'DELETE FROM {table}')
+    for position, (name, settings) in enumerate(wanted):
+        old = held.pop(name, None)
+        since = old[1] if old is not None and json.loads(old[0]) == json.loads(settings) else at
+        if old is not None and since == at:
+            connection.execute(
+                f'INSERT INTO {table}_history (name, settings, valid_from, valid_to) VALUES (?, ?, ?, ?)', (name, old[0], old[1], at)
+            )
+        connection.execute(
+            f'INSERT INTO {table} (name, settings, edited_by, position, valid_from) VALUES (?, ?, ?, ?, ?)',
+            (name, settings, edited_by, position, since),
+        )
+    for name, (settings, since) in held.items():
+        connection.execute(
+            f'INSERT INTO {table}_history (name, settings, valid_from, valid_to) VALUES (?, ?, ?, ?)', (name, settings, since, at)
+        )
+
+
 def journal_answers(record: dict, now: dt.datetime) -> tuple[str | None, float | None]:
     """An entry's day in the zone of `now` and its minutes, each as `doit.journal` reads them."""
     day = journal.local_day(record, now)
@@ -479,7 +608,9 @@ def add_journal_answers(connection: sqlite3.Connection) -> None:
 # Applied in order, each once. `PRAGMA user_version` holds how many have run. A
 # change to the schema is appended here, never made to an entry a database has run.
 MIGRATIONS = (
-    ''.join(versioned_schema(table) for table in FIRST_VERSIONED_TABLES) + FORECAST_SETTINGS_SCHEMA + RECORDS_SCHEMA,
+    ''.join(versioned_schema(table, SETTINGS_ONLY if table in RECORD_TABLES.values() else None) for table in FIRST_VERSIONED_TABLES)
+    + FORECAST_SETTINGS_SCHEMA
+    + RECORDS_SCHEMA,
     COMPLETION_HISTORY_SCHEMA,
     OFFERS_BY_DAY_SCHEMA,
     DESK_NUDGE_ANSWERS_SCHEMA,
@@ -492,6 +623,7 @@ MIGRATIONS = (
     SHELL_NUDGE_DROPPED_SCHEMA,
     BROWSER_LOGIN_SCHEMA,
     TRACKED_WEEK_SCHEMA,
+    move_register_into_records,
 )
 
 
@@ -656,6 +788,17 @@ class Document:
     name: str
     text: str
     edited_by: str
+    valid_from: str
+
+
+@dataclass(frozen=True)
+class Record:
+    """One pursuit, pile or cycle as its table holds it, its settings as JSON text."""
+
+    name: str
+    settings: str
+    edited_by: str | None
+    position: int | None
     valid_from: str
 
 
@@ -854,6 +997,59 @@ class Store:
         assignments = ', '.join(f'{column} = ?' for column in values)
         connection.execute(f'UPDATE {table} SET {assignments}, valid_from = ? WHERE {key} = ?', (*ordered, at, key_value))
         return 'changed'
+
+    def records(self) -> dict[str, list[Record]]:
+        """Every pursuit, pile and cycle, by block, each block in the register's order."""
+        with self.connect() as connection:
+            return Store.records_in(connection)
+
+    @staticmethod
+    def records_in(connection: sqlite3.Connection) -> dict[str, list[Record]]:
+        """Every pursuit, pile and cycle as ``connection`` sees it, so a write compares against what it replaces in its own transaction."""
+        return {
+            block: [
+                Record(*row)
+                for row in connection.execute(
+                    f'SELECT name, settings, edited_by, position, valid_from FROM {table} ORDER BY position, rowid'
+                )
+            ]
+            for block, table in RECORD_TABLES.items()
+        }
+
+    @staticmethod
+    def write_records(
+        connection: sqlite3.Connection, held: dict[str, list[Record]], wanted: dict[str, list[tuple[str, str]]], edited_by: str, at: str
+    ) -> dict[str, dict[str, list[str]]]:
+        """Make each record table hold exactly ``wanted``, in its order, and say what moved in each block.
+
+        A record whose settings move keeps what it replaced in history. One that
+        only moves place in the order keeps no version, because its table's
+        history triggers fire on its settings alone.
+        """
+        moved: dict[str, dict[str, list[str]]] = {}
+        for block, table in RECORD_TABLES.items():
+            before = {record.name: record for record in held[block]}
+            names = {name for name, _ in wanted[block]}
+            moved[block] = {'added': [], 'changed': [], 'removed': [name for name in before if name not in names]}
+            for name in moved[block]['removed']:
+                connection.execute(f'DELETE FROM {table} WHERE name = ?', (name,))
+            for position, (name, settings) in enumerate(wanted[block]):
+                old = before.get(name)
+                if old is None:
+                    connection.execute(
+                        f'INSERT INTO {table} (name, settings, edited_by, position, valid_from) VALUES (?, ?, ?, ?, ?)',
+                        (name, settings, edited_by, position, at),
+                    )
+                    moved[block]['added'].append(name)
+                elif old.settings != settings:
+                    connection.execute(
+                        f'UPDATE {table} SET settings = ?, edited_by = ?, position = ?, valid_from = ? WHERE name = ?',
+                        (settings, edited_by, position, at, name),
+                    )
+                    moved[block]['changed'].append(name)
+                elif old.position != position:
+                    connection.execute(f'UPDATE {table} SET position = ? WHERE name = ?', (position, name))
+        return moved
 
     def journal(self) -> list[dict]:
         """Every journal entry, ordered by the instant it says the thing happened."""

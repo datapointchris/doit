@@ -32,7 +32,7 @@ INGESTION_REVIEW = 'ingestion-review'
 ADAPTERS = (FLEET_INBOX, INGESTION_REVIEW)
 
 # A pile declares these keys and no others. Anything else is refused, as a pursuit's typo is.
-FIELDS = {'description', 'adapter', 'limit', 'delay_cost', 'command'}
+FIELDS = {'description', 'adapter', 'limit', 'delay_cost', 'command', 'notes'}
 
 # Every pursuit verb but skip and resume refuses a pile with this reason.
 READ_LIVE = 'is a pile, and its depth is read live'

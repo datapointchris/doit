@@ -54,8 +54,10 @@ doit sources edit            # the sources in your editor, starting from that ex
 doit sources list            # every configured source, and whether the service's read of it answers
 doit dashboard               # every lane, each ordered by the app that owns it
 
-doit pursuits edit           # the pursuits in your editor, starting from an annotated template where none are written
-doit pursuits list           # proves the register parsed: each pursuit, its delay cost, its goal, when it is due
+doit pursuits create walk --cadence 1d   # add a pursuit; its --help says what each field means
+doit pursuits set walk --paused          # change one field of it, keeping the rest
+doit pursuits edit           # every pursuit, pile and cycle as one text in your editor
+doit pursuits list           # each pursuit, its delay cost, its goal, when it is due
 doit next                    # everything owed by score, then the rest of the screen by when each comes due
 doit pursuits log            # record one; whatever you leave out is asked for
 
@@ -68,7 +70,11 @@ doit today                   # every record at once: what the day still owes, an
 doit happened --since 7d     # what every record says happened over the week, and who did it
 ```
 
-Each `edit` opens the document the service holds, or its template where none is written yet. It
+Each pursuit, pile and cycle is a record of its own, and the review register and the sources are
+documents. `doit pursuits edit` opens every record as one text, and its save writes each record the
+text changed. A comment typed above an entry is kept as that entry's `notes`, and the next edit
+shows it there again. Each `edit` opens what the service holds, or an example where nothing is
+written yet. It
 sends a save only once the editor has written the file and exited 0. So quitting without writing,
 or backing out with vi's `:cq`, sends nothing. The
 service validates the whole text and stores nothing it refuses. A refusal names the first fault and
@@ -145,7 +151,8 @@ doit tracked-week set --hours 84 --taken job=10
 
 A pursuit is a strand of life you want to spend attention on. It declares two separate things:
 its pace, which is how much of it you want, and its delay cost, which is what falling behind on it
-costs against the others. The annotated template `doit pursuits edit` starts from explains every field.
+costs against the others. `doit pursuits create --help` says what every field means, and
+`schemas/pursuit-records.schema.json` holds the same help beside each field's type.
 
 `doit pursuits log` writes through to the app that owns the item. It offers to run the pursuit's
 `on_log` command on this machine, such as completing the task it resolved to. The template is split
@@ -797,7 +804,7 @@ it against the service and a stand-in provider, through `docker-compose.dev.yml`
 ## The service — one store, and every view computed behind it
 
 `api/` is doit as a service: a FastAPI app over one SQLite database. It holds the three
-documents a person edits — the pursuits, the review register and the sources — and the tracked
+pursuits, piles and cycles, the documents a person edits — the review register and the sources — and the tracked
 week, the journal, the review completions, the offered counts and the forecast readings. Every pursuit, review,
 lane, forecast and source view has a route, and the CLI's `--json` prints that route's answer.
 
@@ -807,16 +814,29 @@ logged in anywhere sees the same draw, the same journal and the same nudge sched
 is one copy of each.
 
 - **History is kept on every edit.** A document is stored as its text, comments included, and each
-  entry in it is also a row of its own table. An update keeps the row it replaced, with when it
+  entry in it is also a row of its own table. Each pursuit, pile and cycle is a row alone, with its
+  `notes` and the login that last wrote it. An update keeps the row it replaced, with when it
   held, in the table's `_history` twin: the SQL:2011 system-versioned temporal-table pattern, done
   with triggers. `GET /api/v1/history/pursuits?key=read` is every pace and delay cost the pursuit ever had.
+  `GET /api/v1/documents/pursuits/versions` keeps each text the pursuits were saved as before
+  they became records.
+- **Each pursuit, pile and cycle is written on its own version.** `GET /api/v1/pursuits` answers
+  each pursuit's record under `records`, and `GET /api/v1/piles` and `GET /api/v1/cycles` answer
+  theirs. Each record carries a `version`, a hash of its settings. `POST` to the same path adds
+  one. `PUT <path>/<name>` replaces its settings whole and sends that `version` back. `DELETE
+  <path>/<name>?version=` removes it. Each is refused with 409 and 428 as a document save is,
+  and checked against the whole register it would leave. `doit pursuits create`, `set` and
+  `delete` are those writes. `schemas/pursuit-records.schema.json`, `pile-records.schema.json` and
+  `cycle-records.schema.json` are the shapes of the reads.
 - **A document save names the version it loaded.** `GET /api/v1/documents/<name>` answers a
   `version`, a hash of the text, and a template answers the empty string. A `PUT` sends it back
   beside the text. The service refuses a version that another save moved past with 409, naming the
   version held, and a save naming none with 428. So two writers, such as a terminal and a page,
   never overwrite each other unseen. A save of the text already held succeeds whatever version it
   names. So a save sent again after a lost answer is answered 200, with the same `version` and
-  `changed: false`. `schemas/document.schema.json` is the shape of the read.
+  `changed: false`. `schemas/document.schema.json` is the shape of the read. The pursuits
+  document is every pursuit, pile and cycle rendered as one text. Its `version` covers all of
+  them and the tracked week, so its save is refused where any of them changed since the load.
 - **The tracked week is one record, set the same way.** `GET /api/v1/tracked-week` answers its
   hours, its `taken` rows, its `habits_inside`, its `budget_minutes` and a `version`, a hash of
   those values. `PUT` replaces it whole and sends that `version` back, refused with 409 and 428 as

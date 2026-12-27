@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:pile-records:v1",
+  "title": "GET /api/v1/piles",
+  "description": "Every pile as a record, in its written order. POST /api/v1/piles, PUT /api/v1/piles/{name} and DELETE /api/v1/piles/{name} write one, as the pursuits' routes do.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "records"
+  ],
+  "properties": {
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "settings",
+          "version",
+          "edited_by",
+          "valid_from"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The pile is kept by this name."
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The pile's fields.",
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "The row's text where the pile declares no command."
+              },
+              "adapter": {
+                "type": "string",
+                "description": "The read the service makes of the pile. A save refuses an adapter the service has no read for, and names those it has."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many rows may wait before the pile is owed, 0 or more."
+              },
+              "delay_cost": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "What falling behind on it costs, as a pursuit's does: a number above 0, and 1 where it is left out."
+              },
+              "command": {
+                "type": "string",
+                "description": "What to run to work the pile down, shown on its row. doit never runs it."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Your own words about it. A comment typed above its entry in `doit pursuits edit` lands here, and the edit shows it there again. Nothing reads it."
+              }
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "A hash of the settings, which a PUT or DELETE of the pile names."
+          },
+          "edited_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The login that last wrote the record."
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when the settings have stood."
+          }
+        }
+      }
+    }
+  }
+}

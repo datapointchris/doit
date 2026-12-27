@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:cycle-records:v1",
+  "title": "GET /api/v1/cycles",
+  "description": "Every cycle as a record, in its written order. POST /api/v1/cycles, PUT /api/v1/cycles/{name} and DELETE /api/v1/cycles/{name} write one, as the pursuits' routes do.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "records"
+  ],
+  "properties": {
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "settings",
+          "version",
+          "edited_by",
+          "valid_from"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The cycle is kept by this name."
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The cycle's fields.",
+            "properties": {
+              "until": {
+                "type": "string",
+                "format": "date",
+                "description": "The last day the cycle holds. It lapses by itself after it."
+              },
+              "cadence": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9]+d$"
+                },
+                "description": "Pursuit name to a tighter cadence for the stretch, such as {\"chores\": \"2d\"}. Where two running cycles hold one pursuit, the shorter cadence wins."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Your own words about it. A comment typed above its entry in `doit pursuits edit` lands here, and the edit shows it there again. Nothing reads it."
+              }
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "A hash of the settings, which a PUT or DELETE of the cycle names."
+          },
+          "edited_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The login that last wrote the record."
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when the settings have stood."
+          }
+        }
+      }
+    }
+  }
+}

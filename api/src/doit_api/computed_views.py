@@ -54,8 +54,11 @@ from .readers.declared_reads import Readers
 from .readers.declared_reads import source_failed
 from .settings import DEFAULT_DRAW_LIFETIME
 from .settings import MACHINE
+from .store import Record
 from .store import Store
+from .store import settings_text
 from .store import stamp
+from .store import stored_settings
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +69,10 @@ FUTURE_SKEW = dt.timedelta(minutes=1)
 # date there, because a desk in any zone may already be on it.
 FURTHEST_AHEAD_ZONE = dt.timezone(dt.timedelta(hours=14))
 
-NO_PURSUITS = 'no pursuits yet: `doit pursuits edit` writes them'
+NO_PURSUITS = 'no pursuits yet: `doit pursuits create` adds one, and `doit pursuits edit` writes them all'
+
+# What one record of each block is called in a sentence.
+KINDS = {'pursuits': 'pursuit', 'piles': 'pile', 'cycles': 'cycle'}
 NO_FOCUS_TO_END = 'No focus is in force, so there is nothing to end'
 NOTHING_TO_DRAW = 'nothing to draw: every pursuit is paused, past its term, or tracked'
 
@@ -300,7 +306,75 @@ class Views:
             'usual_minutes': pursuits.usual_minutes(config.pursuits, state['records']),
             'rows': pursuits.list_rows(pursuits.standing_from(payload, config.pursuits, now), config.pursuits),
             'pile_rows': pursuits.pile_rows(pursuits.standing_from(payload, config.pursuits, now)),
+            'records': [record_answer(record) for record in self.store.records()['pursuits']],
         }
+
+    def records(self, block: str) -> dict:
+        """`GET /piles` or `GET /cycles`: each record of the block in the register's order, with the version its write names."""
+        return {'records': [record_answer(record) for record in self.store.records()[block]]}
+
+    def create_record(self, block: str, name: str, settings: dict, edited_by: str) -> dict:
+        """Add one pursuit, pile or cycle at the end of its block, refused where the register it would leave fails its check.
+
+        A create naming a record that already holds these settings writes
+        nothing, so a create sent again after its answer was lost is stored once.
+        One naming a record that holds other settings is refused with 409.
+        """
+        now = self.now()
+        with self.store.write() as connection:
+            held = Store.records_in(connection)
+            found = record_named(held[block], name)
+            if found is not None and found.settings == settings_text(block, stored_settings(block, settings)):
+                return {'record': record_answer(found), 'changed': False}
+            if found is not None:
+                raise Conflict(f'{KINDS[block]} {name} already exists, so a create would replace it. A set of it changes its fields')
+            wanted = documents.wanted_records(documents.with_record(held, block, name, settings))
+            documents.write_register(connection, held, wanted, edited_by, stamp(now))
+            stored = next(record for record in Store.records_in(connection)[block] if record.name == name)
+        self.retire_draw(now)
+        return {'record': record_answer(stored), 'changed': True}
+
+    def set_record(self, block: str, name: str, settings: dict, loaded: str, edited_by: str) -> dict:
+        """Replace one record's settings whole, built on the version `loaded`, which a version another write moved past refuses with 409.
+
+        A set of the settings already held writes nothing whatever version it
+        names, as a document save is.
+        """
+        now = self.now()
+        with self.store.write() as connection:
+            held = Store.records_in(connection)
+            found = record_named(held[block], name)
+            if found is None:
+                raise NotFound(f'no {KINDS[block]} named {name}')
+            if found.settings == settings_text(block, stored_settings(block, settings)):
+                return {'record': record_answer(found), 'changed': False}
+            if loaded != documents.record_version(found):
+                raise stale_record(block, loaded, found)
+            wanted = documents.wanted_records(documents.with_record(held, block, name, settings))
+            documents.write_register(connection, held, wanted, edited_by, stamp(now))
+            stored = next(record for record in Store.records_in(connection)[block] if record.name == name)
+        self.retire_draw(now)
+        return {'record': record_answer(stored), 'changed': True}
+
+    def delete_record(self, block: str, name: str, loaded: str, deleted_by: str) -> dict:
+        """Delete one record, built on the version `loaded`. Its history keeps it, and a pursuit's journal stays.
+
+        A delete of a record already gone deletes nothing, so a delete sent
+        again is answered with `changed: false`. A delete the register refuses,
+        such as of a pursuit a cycle holds, is refused with the cycle named.
+        """
+        now = self.now()
+        with self.store.write() as connection:
+            held = Store.records_in(connection)
+            found = record_named(held[block], name)
+            if found is None:
+                return {'name': name, 'changed': False}
+            if loaded != documents.record_version(found):
+                raise stale_record(block, loaded, found)
+            wanted = documents.wanted_records(documents.without_record(held, block, name))
+            documents.write_register(connection, held, wanted, deleted_by, stamp(now))
+        self.retire_draw(now)
+        return {'name': name, 'changed': True}
 
     def matched(self, needle: str, register: dict) -> str:
         matches = pursuits.pursuit_matches(needle, register)
@@ -925,7 +999,7 @@ class Views:
                 raise BadRequest(str(error)) from error
             if week == asked:
                 return {'tracked_week': tracked_week_answer(held, declared), 'changed': False}
-            holds = documents.NOTHING_SAVED if week is None else week_version(week)
+            holds = documents.NOTHING_SAVED if week is None else documents.week_version(week)
             if loaded != holds:
                 raise stale_tracked_week(loaded, holds, held)
             Store.put_tracked_week(connection, {**dc.asdict(asked), 'edited_by': edited_by}, at)
@@ -933,9 +1007,28 @@ class Views:
         return {'tracked_week': tracked_week_answer(stored, declared), 'changed': True}
 
 
-def week_version(week: tracked_week.TrackedWeek) -> str:
-    """The version of a tracked week holding `week`: a hash of its values, as a document's version is of its text."""
-    return documents.version_of(json.dumps(dc.asdict(week), sort_keys=True))
+def record_named(records: list[Record], name: str) -> Record | None:
+    return next((record for record in records if record.name == name), None)
+
+
+def record_answer(record: Record) -> dict:
+    """One record as its kind's read answers it, as schemas/<kind>-records.schema.json describes."""
+    return {
+        'name': record.name,
+        'settings': json.loads(record.settings),
+        'version': documents.record_version(record),
+        'edited_by': record.edited_by,
+        'valid_from': record.valid_from,
+    }
+
+
+def stale_record(block: str, loaded: str, held: Record) -> Conflict:
+    named = f'version {loaded}' if loaded else 'no saved version'
+    return Conflict(
+        f'{KINDS[block]} {held.name} moved since this write loaded it: the write names {named}, and the service holds '
+        f'version {documents.record_version(held)}, set by {held.edited_by} at {held.valid_from}. '
+        'Read it again and make the change on what it holds.'
+    )
 
 
 def tracked_week_answer(row: dict | None, declared: Collection[str]) -> dict:
@@ -956,7 +1049,7 @@ def tracked_week_answer(row: dict | None, declared: Collection[str]) -> dict:
         'forecast_day_minutes': forecast.day_minutes(week),
         'edited_by': None if row is None else row['edited_by'],
         'valid_from': None if row is None else row['valid_from'],
-        'version': documents.NOTHING_SAVED if week is None else week_version(week),
+        'version': documents.NOTHING_SAVED if week is None else documents.week_version(week),
     }
 
 

@@ -59,7 +59,7 @@ export async function listDocuments(): Promise<DocumentSummary[]> {
     .map(({ summary }) => summary)
 }
 
-// The document as it stands, or its annotated template where nothing is saved yet.
+// The document as it stands, or its template where nothing is saved yet.
 export async function loadDocument(name: DocumentName): Promise<LoadedDocument> {
   try {
     return await read<LoadedDocument>(`${BASE}/${name}`)

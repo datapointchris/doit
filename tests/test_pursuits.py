@@ -11,6 +11,7 @@ are the ones the service calls, handed the journal as it hands them its store.
 
 import datetime as dt
 import itertools
+import json
 import math
 import re
 from pathlib import Path
@@ -108,27 +109,23 @@ def test_a_typo_in_the_register_is_refused_as_a_register_error(tmp_path):
             load(write_register(tmp_path, text))
 
 
-def test_every_field_the_register_accepts_is_named_in_the_template():
-    # The template is the whole schema documentation: it is what a fresh install
-    # writes and what the file being hand-edited carries at its head. A field the
-    # loader accepts and the header never names is a feature nobody can find.
-    # Matched as a whole word: `id` is two letters and a substring test would
-    # find it inside "consider" and call the field documented.
-    undocumented = sorted(field for field in pursuits.KNOWN_FIELDS if not re.search(rf'\b{re.escape(field)}\b', pursuits.TEMPLATE))
+def test_each_field_a_record_accepts_has_its_help_in_the_record_schema():
+    # The schema's description of each field is its help in `doit pursuits
+    # create --help`, so a field the rules accept and the schema never names is
+    # a feature nobody can find, and one the schema names and the rules refuse
+    # is help that leads to a refusal.
+    schemas = Path(__file__).parents[1] / 'schemas'
+    described = {
+        kind: json.loads((schemas / f'{kind}-records.schema.json').read_text())['properties']['records']['items']['properties']['settings']
+        for kind in ('pursuit', 'pile', 'cycle')
+    }
 
-    assert not undocumented, f'accepted but never named in the template: {", ".join(undocumented)}'
-
-
-def test_the_template_names_no_field_the_register_would_refuse():
-    # The inverse, and the reason a typo here is worse than a missing line: the
-    # header is copied when a pursuit is added, so a name that drifted out of
-    # KNOWN_FIELDS would be pasted into a register that then refuses to load. A
-    # pile's keys are documented in the same header.
-    accepted = pursuits.KNOWN_FIELDS | piles.FIELDS
-    documented = {line[4:].split(' ')[0].strip('#').strip() for line in pursuits.TEMPLATE.splitlines() if line.startswith('#   ')}
-    unknown = sorted(name for name in documented if name and name.islower() and name.isidentifier() and name not in accepted)
-
-    assert not unknown, f'named in the template but the loader would refuse it: {", ".join(unknown)}'
+    assert {kind: set(settings['properties']) for kind, settings in described.items()} == {
+        'pursuit': pursuits.KNOWN_FIELDS,
+        'pile': piles.FIELDS,
+        'cycle': pursuits.CYCLE_FIELDS - {'name'},
+    }
+    assert all(field['description'] for settings in described.values() for field in settings['properties'].values())
 
 
 @pytest.mark.parametrize('value', ['0', '-1', 'true', '"2"', '.nan'])

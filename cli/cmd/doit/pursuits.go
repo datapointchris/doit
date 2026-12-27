@@ -32,9 +32,11 @@ func newPursuitsCommand() *cobra.Command {
 			"A pursuit is something you mean to keep doing, at a pace you declare. Its delay cost is\n" +
 			"what falling behind on it costs, 1 where it declares none, and it orders the pursuit\n" +
 			"among those owed. A pile is rows waiting on you in another app, owed once more wait than\n" +
-			"its limit, and read live, so nothing logs it. The register is the document holding them,\n" +
-			"which `doit pursuits edit` opens.",
+			"its limit, and read live, so nothing logs it. Each pursuit, pile and cycle is a record.\n" +
+			"`doit pursuits create`, `set` and `delete` write one pursuit, and `doit pursuits edit`\n" +
+			"opens every record as one text.",
 		Example: "  doit pursuits list                   every pursuit and when it is next due\n" +
+			"  doit pursuits set walk --paused      take walk out of the order\n" +
 			"  doit pursuits log read --minutes 40  record a 40-minute sitting of a timed pursuit\n" +
 			"  doit pursuits drift                  what each goal asked for against what you did",
 		GroupID: whatYouDeclared,
@@ -49,7 +51,8 @@ func newPursuitsCommand() *cobra.Command {
 	cmd.AddCommand(
 		newPursuitsListCommand(), newPursuitsLogCommand(), newPursuitsSkipCommand(), newPursuitsResumeCommand(),
 		newPursuitsResetCommand(), newPursuitsDriftCommand(), newPursuitsDormantCommand(), newPursuitsEvidenceCommand(),
-		newPursuitsEditCommand(), newPursuitsNamesCommand(),
+		newPursuitsCreateCommand(), newPursuitsSetCommand(), newPursuitsDeleteCommand(), newPursuitsEditCommand(),
+		newPursuitsNamesCommand(),
 	)
 	return cmd
 }
@@ -697,9 +700,14 @@ func newPursuitsEvidenceCommand() *cobra.Command {
 
 func newPursuitsEditCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:     "edit",
-		Short:   "Edit the pursuits in your editor, starting from an annotated template where none are written",
-		Example: "  doit pursuits edit  change a pace or a delay cost, or add a pursuit",
+		Use:   "edit",
+		Short: "Edit every pursuit, pile and cycle as one text in your editor; a comment above an entry is its notes",
+		Long: "Edit every pursuit, pile and cycle as one text in your editor, starting from an example\n" +
+			"where none are written. The save writes each record the text changed, and is refused\n" +
+			"where any record or the tracked week changed since the edit loaded it.\n\n" +
+			"A comment typed above an entry is kept as that entry's notes, and the next edit shows it\n" +
+			"there again. `doit pursuits create --help` says what each field means.",
+		Example: "  doit pursuits edit  change several pursuits at once, or reorder them",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := editedOrExit(cmd, "pursuits"); err != nil {
