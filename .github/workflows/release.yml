@@ -231,7 +231,8 @@ jobs:
   #
   # - doit-api, the service, built from the repository root because it runs
   #   the root package's view code.
-  # - doit-web, the page, built from web/ alone.
+  # - doit-web, the page, built from the repository root because its build
+  #   reads the record schemas' field help from schemas/.
   #
   # After `release`, so the version the service bakes in is the tag this push
   # cut rather than the one before it.
@@ -277,7 +278,8 @@ jobs:
           RELEASED_TAG: ${{ needs.release.outputs.tag }}
         run: |
           echo "api_tag=sha-$(git log -1 --format=%H -- api/ src/ pyproject.toml uv.lock | cut -c1-12)" >> "$GITHUB_OUTPUT"
-          echo "web_tag=sha-$(git log -1 --format=%H -- web/ | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          # web/Dockerfile.dockerignore admits the same two paths, so a path added to one is added to the other.
+          echo "web_tag=sha-$(git log -1 --format=%H -- web/ schemas/ | cut -c1-12)" >> "$GITHUB_OUTPUT"
           if [ "$RELEASED" = true ]; then
             version=$RELEASED_TAG
           else
@@ -353,7 +355,7 @@ jobs:
       tags: |
         type=raw,value=${{ needs.image-plan.outputs.web_tag }}
         type=raw,value=latest,enable=${{ needs.image-plan.outputs.latest == 'true' }}
-      context: web
+      file: web/Dockerfile
       push: true
       runs-on: '"ubuntu-26.04"'
 
