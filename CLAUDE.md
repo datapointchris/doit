@@ -153,6 +153,16 @@ The Go binary starts these:
     and through `Notify` where `panel open` finds no watch to answer it.
   - `loginctl show-session auto -p IdleHint --value`, by `idleHintProgram`, before each timed read
     of the desk panel view. It never moves the clock.
+  - On macOS, the functions in `cli/internal/desknudge/macos_desk.go` build five argvs in place of
+    the `hyprctl`, `canberra-gtk-play`, `notify-send` and `loginctl` ones, at the same moments:
+    - `aerospace list-windows --focused --json --format <fields>`, by `macFocusedWindowProgram`.
+    - `osascript -l JavaScript -e <CGDisplayIsAsleep of the main display>`, by
+      `macDisplayAsleepProgram`.
+    - `afplay <macChimeSound>`, by `macChimeProgram`.
+    - `osascript` running `display notification`, by `macNotifyProgram`. The summary and the body
+      arrive as the script's arguments, so neither is read as AppleScript.
+    - `ioreg -c IOHIDSystem -d 4`, by `macIdleTimeProgram`. Its `HIDIdleTime` is the time since
+      the last input.
   - `life habits complete <id> --date <day>`, by `habitProgram`, at a pick on a habit, on the desk's
     day when it was picked. The argv is built from the habit's id in code, never read from the
     panel's cache.
@@ -164,7 +174,7 @@ The Go binary starts these:
     the pick is the asking. The template is split into words before the item's fields fill it, so
     no field can add an argument.
 
-  Each program's bound is declared beside its argv, in `programs.go` or, for `on_log`, in
+  Each program's bound is declared beside its argv, in `programs.go`, `macos_desk.go` or, for `on_log`, in
   `cli/internal/pursuits/on_log.go`. Each runs outside the state file's lock.
   `TestEachProgramTheWatchStartsHasItsArgvAndBound` is the table of every argv and bound.
 

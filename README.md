@@ -505,8 +505,8 @@ The watch ticks every `tickEvery`, in `cli/internal/desknudge/state.go`, and cou
 the last nudge ended. When that reaches the interval, it reads the service's desk panel view with a
 draw, as `doit next` draws. It turns the pill to `ready` with the first pursuit offered, and plays
 the sound theme's `message-new-instant` through `canberra-gtk-play`, raised by `chimeVolumeDB` in
-`cli/internal/desknudge/programs.go`. While every display is off, as an idle daemon leaves them
-overnight, it fires without the sound. A status bar flashes the pill while its class is `ready`.
+`cli/internal/desknudge/programs.go`. On macOS it plays the system's Glass sound through `afplay`.
+While every display is off, as an idle daemon leaves them overnight, it fires without the sound. A status bar flashes the pill while its class is `ready`.
 Nothing opens and nothing takes focus. The nudge stays ready for `readyFor`, in `state.go`. An
 answer, a completing panel pick, that window running out or `pause` ends it, and the clock restarts
 at zero. The panel offers four answers while a nudge is ready: good timing, too soon, too late and
@@ -531,8 +531,10 @@ answer at any time, and `--nudge <id>` changes any nudge's.
 The clock does not watch for input, so stepping away neither pauses nor resets it:
 
 - A tick adds at most `tickCap`, twice `tickEvery`, so a suspend or a stopped watch goes uncounted.
-- The clock counts only while a Hyprland socket exists under `$XDG_RUNTIME_DIR/hypr/`. Otherwise
-  the phase is `no_desk`, and the count holds until the desk returns.
+- The clock counts only while a desk session exists. On Linux that is a Hyprland socket under
+  `$XDG_RUNTIME_DIR/hypr/`. On macOS that is this user owning `/dev/console`. macOS gives that
+  file to whoever is logged in at the screen. Otherwise the phase is `no_desk`, and the count
+  holds until the desk returns.
 - Nothing but a nudge ending restarts it.
 
 `$XDG_STATE_HOME/doit/desk-nudge.json` holds the clock. A status bar reads only its `pill` object:
@@ -545,7 +547,8 @@ starts fresh.
 Each firing, early call, answer, pick, expiry, gap, pause and resume appends one JSON line to
 `$XDG_STATE_HOME/doit/desk-nudge-events.jsonl`, which `schemas/desk-nudge-record.schema.json`
 describes. A firing's line carries every row that `claude-sessions --json` prints and the focused
-window that `hyprctl` names, so a later rule can learn when a nudge lands well. The record, status
+window that `hyprctl` names, so a later rule can learn when a nudge lands well. On macOS,
+AeroSpace names the focused window. The record, status
 and panel schema files are the source of each shape. A Go test runs the watch and validates each
 file and line it writes against them.
 
@@ -594,7 +597,8 @@ so the panel opens with no request. It reads the view at each firing, after each
 panel page opens, and every `panelReadEvery` in `cli/internal/desknudge/watch.go`. All but the timed
 read draw, so the page opens on a suggestion even before a nudge fires. The timed read leaves the
 standing draw alone, and counts nothing as offered. That read waits while logind marks the session
-idle, as hypridle's 10-minute listener sets it, and the first tick back reads the view. The cache
+idle, as hypridle's 10-minute listener sets it, and the first tick back reads the view. On macOS
+it waits once `ioreg` shows ten minutes without input. The cache
 holds what each row completes, never a command. The draw after a pick leaves out what was just
 logged, so the suggestion moves on. A read that fails keeps the last rows, and the first row says
 why:

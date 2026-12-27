@@ -164,7 +164,7 @@ func (w *Watch) Start(ctx context.Context) {
 // Tick counts, expires, and starts whatever the tick calls for off the loop.
 func (w *Watch) Tick(ctx context.Context) {
 	moment := w.desk.Now()
-	live := hyprlandRunning()
+	live := deskLive()
 	var change Change
 	var firing *Nudge
 	queued := false

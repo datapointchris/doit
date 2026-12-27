@@ -152,7 +152,7 @@
       ]
     },
     "focused_window": {
-      "description": "The focused window, read through `hyprctl -i <instance> activewindow -j`, or why it could not be read.",
+      "description": "The focused window, or why it could not be read. Linux reads it through `hyprctl -i <instance> activewindow -j`. macOS reads it through `aerospace list-windows --focused --json`, and its class is the app's bundle id, or the app's name where the app has none.",
       "oneOf": [
         {
           "type": "object",

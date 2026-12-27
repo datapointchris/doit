@@ -6,11 +6,20 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+// noticeProgram is the program that shows a passing notice on this system.
+func noticeProgram() string {
+	if goruntime.GOOS == "darwin" {
+		return "osascript"
+	}
+	return "notify-send"
+}
 
 // recorder appends its name and each argument, tab-separated, as one line of $FAKE_ARGV.
 const recorder = "#!/bin/sh\n" +
@@ -37,7 +46,7 @@ func recorded(t *testing.T, argvFile string) [][]string {
 func TestPanelOpenNamesAMissingWatchWithExit4AndANoticeAndAMissingWebviewrsWithExit1(t *testing.T) {
 	withWebviewrs, without := t.TempDir(), t.TempDir()
 	for _, file := range []string{
-		filepath.Join(withWebviewrs, "webviewrs"), filepath.Join(withWebviewrs, "notify-send"), filepath.Join(without, "notify-send"),
+		filepath.Join(withWebviewrs, "webviewrs"), filepath.Join(withWebviewrs, noticeProgram()), filepath.Join(without, noticeProgram()),
 	} {
 		if err := os.WriteFile(file, []byte(recorder), 0o755); err != nil {
 			t.Fatal(err)
@@ -57,7 +66,7 @@ func TestPanelOpenNamesAMissingWatchWithExit4AndANoticeAndAMissingWebviewrsWithE
 
 	run := open(withWebviewrs)
 	runs := recorded(t, argvFile)
-	if run.exit != 4 || len(runs) != 1 || !slices.Equal(runs[0][:3], []string{"notify-send", "-a", "doit"}) {
+	if run.exit != 4 || len(runs) != 1 || runs[0][0] != noticeProgram() {
 		t.Errorf("with no watch: exit %d, stderr %q, ran %q; want exit 4 and a notice", run.exit, run.stderr, runs)
 	}
 

@@ -73,6 +73,10 @@ type fakeDesk struct {
 var deskClockStart = time.Date(2026, 11, 24, 18, 20, 0, 0, time.FixedZone("EST", -5*60*60))
 
 func newFakeDesk(t *testing.T) *fakeDesk {
+	// The fakes are the Linux desk's programs, whichever system runs the test.
+	wasOnMacOS := onMacOS
+	onMacOS = false
+	t.Cleanup(func() { onMacOS = wasOnMacOS })
 	root := t.TempDir()
 	// A unix socket's path holds at most 108 bytes, so the runtime directory is short.
 	runtime, err := os.MkdirTemp("", "desknudge")

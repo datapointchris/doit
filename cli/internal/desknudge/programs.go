@@ -16,7 +16,7 @@ import (
 // The bounds on what the desk nudge starts. Each runs outside the state lock,
 // because inside it one would hold every other writer as long.
 const (
-	// programBound is how long claude-sessions, hyprctl, loginctl, the chime and notify-send may each take.
+	// programBound is how long claude-sessions, each read of the desk, the chime and the notice may each take.
 	programBound = 5 * time.Second
 	// chimeSound is the XDG sound theme's event that a firing plays, named so the desk's own theme chooses the sound.
 	chimeSound = "message-new-instant"
@@ -44,10 +44,16 @@ func hyprctlProgram(instance, query string) programs.Program {
 }
 
 func chimeProgram() programs.Program {
+	if onMacOS {
+		return macChimeProgram()
+	}
 	return programs.Program{Argv: []string{"canberra-gtk-play", "--id", chimeSound, "--volume", chimeVolumeDB, "--description", "desk nudge"}, Bound: programBound}
 }
 
 func notifyProgram(summary, body string) programs.Program {
+	if onMacOS {
+		return macNotifyProgram(summary, body)
+	}
 	return programs.Program{Argv: []string{"notify-send", "-a", "doit", summary, body}, Bound: programBound}
 }
 
@@ -172,6 +178,9 @@ type window struct {
 // focusedWindow is the focused window's class and title, or why they could not
 // be read. With nothing focused, hyprctl prints {}.
 func focusedWindow(ctx context.Context) any {
+	if onMacOS {
+		return macFocusedWindow(ctx)
+	}
 	var found struct {
 		Class string `json:"class"`
 		Title string `json:"title"`
@@ -191,6 +200,9 @@ func nonEmpty(text string) *string {
 
 // screensOff is whether every display is off, as hypridle leaves them overnight. A failed read says on.
 func screensOff(ctx context.Context) bool {
+	if onMacOS {
+		return macDisplayAsleep(ctx)
+	}
 	var monitors []struct {
 		DPMSStatus *bool `json:"dpmsStatus"`
 	}
@@ -228,6 +240,15 @@ func notify(ctx context.Context, summary, body string) {
 	}
 }
 
+// deskLive is whether a desk session exists for the clock to count in: a
+// Hyprland instance on Linux, and this user at the console on macOS.
+func deskLive() bool {
+	if onMacOS {
+		return macConsoleIsOurs()
+	}
+	return hyprlandRunning()
+}
+
 // hyprlandRunning is whether a Hyprland instance's socket is under
 // $XDG_RUNTIME_DIR/hypr/, read with no program.
 func hyprlandRunning() bool {
@@ -240,9 +261,13 @@ func hyprlandRunning() bool {
 }
 
 // sessionIdle is whether logind marks the display session idle, which an idle
-// listener such as hypridle's sets. A failed read reads as active. It gates a
-// timed read of the panel's parts and never moves the clock.
+// listener such as hypridle's sets. On macOS it is macIdleAfter without input.
+// A failed read reads as active. It gates a timed read of the panel's parts and
+// never moves the clock.
 func sessionIdle(ctx context.Context) bool {
+	if onMacOS {
+		return macIdle(ctx)
+	}
 	out, err := idleHintProgram().Run(ctx)
 	if err != nil {
 		logger.Warn("could not read logind's idle hint, so the panel's parts are read as for a desk in use: " + err.Error())
