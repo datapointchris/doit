@@ -165,6 +165,16 @@ names the one period of a goal that waits, its newest pending one, and every rea
 asks it. An end freezes each pending period, and one whose measure fails to read freezes with a
 null `done` and the reason in `note`. A gone habit would otherwise leave a goal nobody can end.
 
+**Read a long-run row's done and total from the app's own count, and its years and pace from the
+measure's dates.** learning counts each track's done items itself, so a learning row can read 20
+done while its years, dated by the completions, sum to another figure. A books row counts the owned
+books, while a books goal's period counts every book finished. Each count is its app's, so
+`doit/long_run.py` derives neither from the other. A goal whose app keeps no whole set reads toward
+its own target, and one with neither reads as a rate, per the decision against an invented total.
+A row's ask divides that row's own rest over the goal's periods left. So the ask on a whole set's
+row never counts from the goal's first day, as the goal's own period does. A slate record starts
+where slate's burn-up first counts a completed issue in it, so doit keeps no rule of its own for it.
+
 **Refuse a delete or a rename of a pursuit that a goal still reads.**
 `documents.refuse_dropping_a_paced_pursuit` runs in `write_register`, which every record write and
 every text save passes. So a rename typed in `doit pursuits edit` meets it too. A goal reads its
@@ -335,7 +345,8 @@ Every external effect the service has goes through one wrapper:
 
 - **The store** is `doit_api.store.Store`, the only module that writes SQL.
 - **An app** is read through `doit_api.readers.apps.App.get`, GitHub through
-  `readers.github.GitHub.call`, ClickHouse through `readers.clickhouse.rows_of`.
+  `readers.github.GitHub.call`, ClickHouse through `readers.clickhouse.rows_of`. A list the app
+  answers in pages is read through `App.pages`, which follows each `Link` rel="next" to the last.
 - **An app's write** goes through `App.post`. The service names the person's login in its body, so
   the app records the decision as theirs and keeps the record.
 - **The warehouse** is reached through `doit_api.warehouse_relay.WarehouseRelay`. It ships each row

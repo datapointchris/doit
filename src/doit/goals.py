@@ -53,6 +53,8 @@ SCHEMA_VERSION = 1
 WEEKS_A_YEAR = 52
 MONTHS_A_YEAR = 12
 DAYS_A_WEEK = 7
+# The days a goal's last year counts back over, from today's.
+LAST_YEAR_DAYS = 365
 
 PENDING = 'pending'
 UNREVIEWED = 'renewed_unreviewed'
@@ -427,6 +429,16 @@ def still_counts_its_pursuit(goal: Goal, rows: Sequence[Mapping[str, Any]], toda
     return holds_its_pursuit(goal, today) or (goal.measure == measures.PURSUIT and bool(pending(rows)))
 
 
+def last_year_starts(today: dt.date) -> dt.date:
+    """The first day of the last year that `doit goals show` and each long-run row price a pace at."""
+    return today - dt.timedelta(days=LAST_YEAR_DAYS)
+
+
+def last_year(now: dt.datetime) -> Bounds:
+    """The last year up to ``now``, from the first instant of `last_year_starts`."""
+    return Bounds(window.first_instant(last_year_starts(now.date())), now)
+
+
 def periods_left(goal: Goal, today: dt.date) -> int | None:
     """How many periods from the one holding ``today`` through the goal's end, or None where it has no end."""
     if goal.ends_on is None:
@@ -683,7 +695,7 @@ def checked(
         raise ValueError(f'measure_of is required for {measure}: {found.of}')
     if found.subject == 'none' and measure_of is not None:
         raise ValueError(f'measure_of={measure_of!r}: {measure} counts every one, so it names nothing')
-    if measure == 'life.habit_completions' and not str(measure_of).isdigit():
+    if found.numbered and not str(measure_of).isdigit():
         raise ValueError(f'measure_of={measure_of!r}: {found.of}')
     if measure == measures.PURSUIT and measure_of not in register:
         raise ValueError(f'measure_of={measure_of!r}: not a pursuit in the register; `doit pursuits list` names them')

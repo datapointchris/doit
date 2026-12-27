@@ -272,6 +272,9 @@ what is left of the target, over the periods left. A measure is one of these:
 - `life.habit_completions`, the completions of the habit whose id `--measure-of` names
 - `life.books_finished`, every book life marks finished
 - `learning.items_done`, the items done in the track `--measure-of` names, or in every track
+- `producer.steps_done`, the steps checked in producer's plan
+- `slate.records_started`, the initiatives started in the slate pursuit whose number `--measure-of`
+  names, each once slate's burn-up of it counts a completed issue
 
 ```sh
 doit goals set paint-weekly --statement 'Paint once a week' --measure pursuit \
@@ -296,6 +299,33 @@ as the last year went            16      1.3    0.31          2043
 258 by 2031-12-31                52      4.3    0.99          2031  ← in force
 at an assumed 8h a book, 4.3 a month asks 7h 56m a week
 ```
+
+`doit goals list` ends on each running goal's long run. Where the measure's app keeps a whole set,
+such as the owned books, the plan's steps, the tracks' items or a pursuit's records, the row reads
+the app's own done against the app's own total. Where it keeps none, a goal's target is the total,
+counted from the goal's first day. A goal with neither shows a rate, one cell for each of the last
+13 Monday weeks, because a total nobody set or counted would be made up. Beside the count, a goal
+on an app's measure shows every hour logged on the timed pursuit it paces. A pursuit's records show
+how many started ones stand in each of slate's states. The block below is the screen replay in
+`cli/internal/screens/testdata/goals-long-run.goals.100.txt`, where learning failed to answer:
+
+```text
+Long run ───────────────────────────────────────────────────────────────────────────────────────────
+  read-the-shelf   ██████░░░░░░░░░░░░░░░░░░░░░░  65 of 330 owned books read · 1h 30m on read
+                   read by year  2023 ▂ 4 · 2024 █ 34 · 2025 ▃ 11 · 2026 ▄ 16
+                   at 16 a year all 330 are read in 2043; the 265 left by 2031-12-31 ask 53 a year
+  album-and-piano  █░░░░░░░░░░░░░░░░░░░░░░░░░░░  6 of 157 plan steps done · 0h on music
+                   at 6 a year all 157 are done in 2052; the 151 left by 2031-12-31 ask 30 a year
+  learning         failed to read: learning answered 503 to GET /overview: learning is down
+  audio-visual     █████████████████░░░░░░░░░░░  3 of 5 records started · 2 active · 1 completed
+                   at 3 a year all 5 are started in 2027; the 2 left by 2027-12-31 ask 1.8 a year
+  exercise         ·█·█···█····█  4 sittings in 13 weeks · no total exists, so this is a rate
+```
+
+The pace is the count of the last 365 days, the same window that `doit goals show` reads, rolled
+forward to the year it reaches the total. Where the goal names an end, the line adds what the rest
+of the row's total asks a year, over the goal's periods left. A row whose app failed to read says
+why and shows no figure, and the rest of the list reads as usual.
 
 `--pursuit` names the pursuit that a goal on an app's measure paces, and `--minutes-per-unit`
 prices one unit in its minutes. `--minutes-per-unit measured` takes the rate instead: the minutes

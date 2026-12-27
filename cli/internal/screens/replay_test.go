@@ -109,6 +109,10 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				var answer service.Week
 				readAnswer(t, answerName, &answer)
 				err = Week(&out, answer, widths, palette)
+			case "goals":
+				var answer service.Goals
+				readAnswer(t, answerName, &answer)
+				err = GoalList(&out, answer, widths, palette)
 			default:
 				t.Fatalf("%s names no screen this package draws", path)
 			}

@@ -1,11 +1,15 @@
 """A goal's periods close as they end, read their done live until the review freezes it, and carry nothing on."""
 
 import datetime as dt
+import json
+import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import httpx2
 import pytest
+from jsonschema import Draft7Validator
 from stand_ins import client_for
 from stand_ins import stand_in
 
@@ -160,7 +164,8 @@ def test_a_pursuit_takes_one_goal_and_stays_while_the_goal_paces_it(store):
     )
     reserved = client.put('/api/v1/goals/history', json={'settings': {**READ_EIGHT_HOURS, 'measure_of': 'paint'}, 'version': ''})
     unread = client.put(
-        '/api/v1/goals/steps', json={'settings': {**READ_EIGHT_HOURS, 'measure': 'producer.steps_done', 'measure_of': None}, 'version': ''}
+        '/api/v1/goals/design-hours',
+        json={'settings': {**READ_EIGHT_HOURS, 'measure': 'warehouse.hours_with_claude_in_repos', 'measure_of': None}, 'version': ''},
     )
 
     assert (second.status_code, 'read-weekly' in second.json()['message']) == (409, True)
@@ -168,7 +173,7 @@ def test_a_pursuit_takes_one_goal_and_stays_while_the_goal_paces_it(store):
     assert (untimed.status_code, 'counted in minutes by goal read-weekly' in untimed.json()['message']) == (422, True)
     assert (renamed.status_code, 'read by goal read-weekly' in renamed.json()['message']) == (422, True)
     assert reserved.status_code == 422
-    assert (unread.status_code, 'producer.steps_done' in unread.json()['message']) == (422, True)
+    assert (unread.status_code, 'warehouse.hours_with_claude_in_repos' in unread.json()['message']) == (422, True)
 
 
 def test_a_set_sent_again_answers_while_a_failed_evidence_read_leaves_the_count_unread(store):
@@ -332,3 +337,168 @@ def test_a_goal_moved_to_another_pursuit_leaves_each_stretch_with_the_pursuit_it
     assert state['covered']['write']['amount'] == pytest.approx(180 * rest_of_the_week, abs=0.01)
     assert [(period['starts_on'], period['done']) for period in drift['read']['periods']] == [('2026-12-14', 180.0), ('2026-12-21', 0.0)]
     assert [period['starts_on'] for period in drift['write']['periods']] == ['2026-12-21']
+
+
+def book(number: int, finished: str | None) -> dict:
+    return {
+        'id': number,
+        'title': f'Book {number}',
+        'ownership': 'owned',
+        'progress': 'read' if finished else 'unread',
+        'read_finish_date': finished,
+    }
+
+
+# 65 of 330 owned books finished, by year 4, 34, 11 and 16, as life held them on 2026-12-26.
+FINISHED = [f'2023-0{1 + n % 9}-10' for n in range(4)] + [f'2024-{1 + n % 12:02d}-12' for n in range(34)]
+FINISHED += [f'2025-0{1 + n % 9}-14' for n in range(11)] + [f'2026-{1 + n % 11:02d}-16' for n in range(16)]
+OWNED_BOOKS = [book(n, FINISHED[n] if n < len(FINISHED) else None) for n in range(330)]
+# 6 of 157 plan steps checked, under horizon sentences that have no box.
+PLAN = {
+    'version': 41,
+    'lines': [{'id': 900 + n, 'horizon': n % 7, 'heading': 'Horizon', 'text': 'A sentence', 'is_step': False} for n in range(7)]
+    + [
+        {'id': n, 'horizon': n % 7, 'heading': 'Horizon', 'text': f'Step {n}', 'is_step': True, 'created_at': '2026-09-01T12:00:00Z'}
+        | ({'done_at': f'2026-{9 + n % 3:02d}-0{1 + n}T20:00:00Z'} if n < 6 else {})
+        for n in range(157)
+    ],
+}
+TRACKS = [('CS Fundamentals', 7, 60), ('Data Engineering', 4, 76), ('Job Readiness', 7, 102), ('Craft and Systems', 2, 13)]
+LEARNING_TRACKS: list[dict] = [
+    {'id': n, 'name': name.lower().replace(' ', '_'), 'display_name': name, 'progress': {'total_items': total, 'completed_items': done}}
+    for n, (name, done, total) in enumerate(TRACKS)
+]
+LEARNING_OVERVIEW = {'schema_version': 2, 'plan_head': [], 'tracks': LEARNING_TRACKS, 'warnings': []}
+LEARNING_DONE = [
+    {'id': n, 'title': f'Item {n}', 'source': 'track', 'completed_at': f'2026-{1 + n % 11:02d}-20T21:00:00Z', 'track_name': name}
+    for n, name in enumerate(name for name, done, _ in TRACKS for _ in range(done))
+]
+
+
+def initiative(number: int, state: str) -> dict:
+    return {
+        'kind': 'initiative',
+        'metadata': {'identifiers': {'slate-record': number}},
+        'spec': {'title': f'Initiative {number}'},
+        'status': {'state': state},
+    }
+
+
+# Pursuit 2995 holds four initiatives and one open idea. slate's burn-up first counts a completed issue in three.
+INITIATIVES = [initiative(1724, 'active'), initiative(1488, 'active'), initiative(1740, 'someday'), initiative(1486, 'completed')]
+FIRST_COMPLETED = {1724: '2026-10-30T12:00:00Z', 1488: '2026-12-02T12:00:00Z', 1486: '2026-08-10T12:00:00Z'}
+
+
+def initiatives_page(request: httpx2.Request) -> httpx2.Response:
+    """The pursuit's initiatives over two pages, the first naming the second in its `Link`, as slate pages a list."""
+    if request.url.params.get('page_token') == '2':
+        return httpx2.Response(200, json={'items': INITIATIVES[2:]})
+    following = request.url.copy_merge_params({'page_token': '2'})
+    return httpx2.Response(200, json={'items': INITIATIVES[:2]}, headers={'Link': f'<{following.raw_path.decode()}>; rel="next"'})
+
+
+def burnups(request: httpx2.Request) -> dict:
+    """Each asked initiative's burn-up, its first completed issue counted from the step at FIRST_COMPLETED."""
+    asked = [int(number) for number in request.url.params.get_list('initiative')]
+    steps = {
+        number: [{'ts': '2026-07-01T12:00:00Z', 'scope': 3, 'completed': 0}]
+        + ([{'ts': FIRST_COMPLETED[number], 'scope': 3, 'completed': 1}] if number in FIRST_COMPLETED else [])
+        for number in asked
+    }
+    return {'items': [{'initiative': initiative(number, 'active'), 'burnup': steps[number]} for number in asked]}
+
+
+SLATE_ROUTES = {
+    '/initiatives': initiatives_page,
+    '/ideas': lambda request: {'items': [{'kind': 'idea', 'metadata': {'identifiers': {'slate-record': 4569}}}]},
+    '/initiatives/progress': burnups,
+}
+
+
+GOAL_RECORDS = json.loads((Path(__file__).resolve().parents[2] / 'schemas' / 'goal-records.schema.json').read_text())
+LONG_RUN_ROWS = Draft7Validator({'definitions': GOAL_RECORDS['definitions'], 'type': 'array', 'items': {'$ref': '#/definitions/long_run'}})
+
+
+def test_long_run_rows_read_each_app_and_one_failing_app_shows_no_figure(store, caplog):
+    """On answers shaped like 2026-12-26's, each goal reads its app's own count, and learning down costs only its row.
+
+    The shelf reads 65 of 330 owned books, and the plan 6 of 157 steps. Audio-visual counts a record once slate's
+    burn-up counts a completed issue in it, and exercise, which has no total, reads as a rate over 13 weeks.
+    """
+    down: set[str] = set()
+    overview = {'answer': LEARNING_OVERVIEW}
+
+    def unless_down(app: str, answer: object):
+        return lambda request: httpx2.Response(503, json={'message': f'{app} is down'}) if app in down else answer
+
+    def learning_overview(request: httpx2.Request) -> object:
+        return httpx2.Response(503, json={'message': 'learning is down'}) if 'learning' in down else overview['answer']
+
+    apps = {
+        'life': stand_in('life', {'/books': unless_down('life', OWNED_BOOKS)}),
+        'producer': stand_in('producer', {'/plan': unless_down('producer', PLAN)}),
+        'learning': stand_in('learning', {'/overview': learning_overview, '/completed': unless_down('learning', LEARNING_DONE)}),
+        'slate': stand_in('slate', SLATE_ROUTES),
+    }
+    client = client_for(store, apps, clock=Clock(local('2026-12-26', 20)))
+    for name, settings in (
+        ('read', READ),
+        ('music', {'description': 'Music', 'weekly_minutes': 120}),
+        ('exercise', {'description': 'Exercise', 'cadence': '3d'}),
+    ):
+        client.post('/api/v1/pursuits', json={'name': name, 'settings': settings})
+    logged(client, 90, local('2026-12-20', 19))
+    for day in ('2026-10-06', '2026-10-21', '2026-11-18', '2026-12-23'):
+        client.post('/api/v1/journal/done', json={'pursuit': 'exercise', 'occurred_at': local(day, 7).isoformat()}).raise_for_status()
+    shelf = {'measure': 'life.books_finished', 'pursuit': 'read', 'starts_on': '2027-01-01', 'target': 258, 'ends_on': '2031-12-31'}
+    for name, settings in (
+        ('read-the-shelf', {**shelf, 'period': '1mo', 'minutes_per_unit': 480}),
+        (
+            'album-and-piano',
+            {'measure': 'producer.steps_done', 'pursuit': 'music', 'period': '1mo', 'target': 157, 'ends_on': '2031-12-31'},
+        ),
+        ('learning', {'measure': 'learning.items_done', 'period': '1mo', 'amount': 2}),
+        ('audio-visual', {'measure': 'slate.records_started', 'measure_of': '2995', 'period': '1mo', 'target': 5, 'ends_on': '2027-12-31'}),
+        ('exercise', {'measure': 'pursuit', 'measure_of': 'exercise', 'period': '1w', 'amount': 2}),
+    ):
+        answer = client.put(f'/api/v1/goals/{name}', json={'settings': {'statement': name, **settings}, 'version': ''})
+        assert answer.status_code == 200, answer.text
+
+    listed = client.get('/api/v1/goals').json()
+    down.add('learning')
+    with caplog.at_level(logging.ERROR, logger='doit_api'):
+        failing = {row['goal']: row for row in client.get('/api/v1/goals').json()['long_run']}
+    # learning answers 200 where it failed to count one track, and leaves out that track's progress.
+    down.clear()
+    partial = [{key: value for key, value in track.items() if key != 'progress' or track['id']} for track in LEARNING_TRACKS]
+    overview['answer'] = {**LEARNING_OVERVIEW, 'tracks': partial, 'warnings': [{'section': 'tracks', 'message': 'progress timed out'}]}
+    uncounted = next(row for row in client.get('/api/v1/goals').json()['long_run'] if row['goal'] == 'learning')
+
+    rows = {row['goal']: row for row in listed['long_run']}
+    for answered in (listed['long_run'], list(failing.values())):
+        LONG_RUN_ROWS.validate(answered)
+    assert list(rows) == ['read-the-shelf', 'album-and-piano', 'learning', 'audio-visual', 'exercise']
+    assert rows['read-the-shelf']['text'] == '65 of 330 owned books read · 1h 30m on read'
+    assert rows['read-the-shelf']['by_year'] == [
+        {'year': 2023, 'done': 4},
+        {'year': 2024, 'done': 34},
+        {'year': 2025, 'done': 11},
+        {'year': 2026, 'done': 16},
+    ]
+    assert rows['read-the-shelf']['pace_text'] == 'at 16 a year all 330 are read in 2043; the 265 left by 2031-12-31 ask 53 a year'
+    assert rows['album-and-piano']['text'] == '6 of 157 plan steps done · 0h on music'
+    assert rows['learning']['text'] == '20 of 251 track items done'
+    assert rows['audio-visual']['text'] == '3 of 5 records started · 2 active · 1 completed'
+    assert rows['audio-visual']['pace_text'] == 'at 3 a year all 5 are started in 2027; the 2 left by 2027-12-31 ask 1.8 a year'
+    assert (rows['exercise']['basis'], rows['exercise']['total']) == ('rate', None)
+    assert rows['exercise']['text'] == '4 sittings in 13 weeks · no total exists, so this is a rate'
+    assert [week for week in rows['exercise']['weeks'] if week] == [1, 1, 1, 1]
+    assert {name: row['error'] is None for name, row in failing.items()} == {name: name != 'learning' for name in failing}
+    assert (failing['learning']['total'], failing['learning']['done'], failing['learning']['text']) == (None, None, None)
+    assert failing['learning']['error'] == 'learning answered 503 to GET /overview: learning is down'
+    assert ('source_failed', 'goal:learning:long-run') in [(record.message, record.source) for record in caplog.records]
+    assert failing['read-the-shelf'] == rows['read-the-shelf']
+    assert (uncounted['total'], uncounted['error']) == (
+        None,
+        'learning answered no progress for CS Fundamentals, so its items cannot be counted: progress timed out',
+    )

@@ -1,7 +1,8 @@
 """One app the service reads, reached with a client-credentials token of the service's own.
 
-Every read goes through `App.get`, so a refusal reads the same whichever app
-gave it: one sentence naming the app, what it was asked, and what it answered.
+Every read goes through `App.get`, or `App.pages` for a list the app answers in
+pages. So a refusal reads the same whichever app gave it: one sentence naming
+the app, what it was asked, and what it answered.
 That sentence becomes the reason on the lane the read was for, and the service
 logs it at error as `source_failed` with the source's name, so an alert can be
 filed on the line.
@@ -100,8 +101,27 @@ class App:
         self, path: str, query: dict[str, object] | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS, accept: str = JSON_MEDIA_TYPE
     ) -> object:
         """The JSON body of `GET <app>/api/v1<path>` in the media type `accept` names, or a `ReadFailed` saying why there is none."""
-        params = {key: value_text(value) for key, value in (query or {}).items() if value is not None}
-        return self.exchange('GET', path, f'GET {path}', ReadFailed, timeout, accept=accept, params=params)
+        return self.exchange('GET', path, f'GET {path}', ReadFailed, timeout, accept=accept, params=params_of(query))
+
+    def pages(
+        self, path: str, query: dict[str, object] | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS, accept: str = JSON_MEDIA_TYPE
+    ) -> list[object]:
+        """The JSON body of each page of `GET <app>/api/v1<path>`, following each answer's `Link` rel="next" to the last.
+
+        A next page on another origin is refused, because the request carries the service's token.
+        """
+        asked = f'GET {path}'
+        url = httpx2.URL(f'{self.settings.url}{API_PREFIX}{path}', params=params_of(query))
+        bodies: list[object] = []
+        while True:
+            response = self.response_of('GET', url, asked, ReadFailed, timeout, accept=accept)
+            bodies.append(json_of(response, self.name, asked, ReadFailed))
+            following = response.links.get('next', {}).get('url')
+            if not following:
+                return bodies
+            url = response.url.join(following)
+            if url.scheme != response.url.scheme or url.netloc != response.url.netloc:
+                raise ReadFailed(f'{self.name} answered {asked} with a next page on another origin, {url.scheme}://{url.host}')
 
     def post(self, path: str, body: dict[str, object], asked: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> object:
         """The JSON body of `POST <app>/api/v1<path>` sending `body`, or a `WriteFailed` saying why there is none.
@@ -115,6 +135,20 @@ class App:
         self, method: str, path: str, asked: str, failed: type[AppFailed], timeout: float, accept: str = JSON_MEDIA_TYPE, **request: Any
     ) -> object:
         """One request with the service's token, its JSON answer, or `failed` saying why there is none."""
+        response = self.response_of(method, f'{self.settings.url}{API_PREFIX}{path}', asked, failed, timeout, accept, **request)
+        return json_of(response, self.name, asked, failed)
+
+    def response_of(
+        self,
+        method: str,
+        url: httpx2.URL | str,
+        asked: str,
+        failed: type[AppFailed],
+        timeout: float,
+        accept: str = JSON_MEDIA_TYPE,
+        **request: Any,
+    ) -> httpx2.Response:
+        """One request to ``url`` with the service's token, answered below 400, or `failed` saying why it was not."""
         if self.settings.missing:
             raise failed(f'{self.name} is not configured on the service: {self.settings.missing} unset')
         try:
@@ -124,7 +158,7 @@ class App:
         try:
             response = self.client.request(
                 method,
-                f'{self.settings.url}{API_PREFIX}{path}',
+                url,
                 headers={'Authorization': f'Bearer {token.access_token}', 'Accept': accept},
                 timeout=timeout,
                 **request,
@@ -143,10 +177,24 @@ class App:
                 status=response.status_code,
                 transient=response.status_code >= 500,
             )
-        try:
-            return response.json()
-        except ValueError as error:
-            raise failed(f'{self.name} answered {asked} with something other than JSON', outcome_unknown=True) from error
+        return response
+
+
+def json_of(response: httpx2.Response, name: str, asked: str, failed: type[AppFailed]) -> object:
+    """The JSON body of an app's answer, or `failed` saying it was something else."""
+    try:
+        return response.json()
+    except ValueError as error:
+        raise failed(f'{name} answered {asked} with something other than JSON', outcome_unknown=True) from error
+
+
+def params_of(query: dict[str, object] | None) -> dict[str, str | list[str]]:
+    """A query as the apps read it, leaving out a None, and repeating a parameter once for each item of a list."""
+    return {
+        key: [value_text(item) for item in value] if isinstance(value, list) else value_text(value)
+        for key, value in (query or {}).items()
+        if value is not None
+    }
 
 
 def value_text(value: object) -> str:

@@ -1,0 +1,18 @@
+Goals ──────────────────────────────────────────────────────────────────────────────────────────────
+  goal             asks                  now
+  read-the-shelf   4.3 books a month     starts 2027-01-01
+  album-and-piano  2.57 steps a month    month of Dec 2026 · 0 of 2.57 · 2.57 left
+  learning         2 items a month       month of Dec 2026 · unread: learning answered 503 to GET /…
+  audio-visual     0.31 records a month  month of Dec 2026 · 1 of 0.31 · met, 0.69 over
+  exercise         2 sittings a week     week of Mon 21 Dec · 1 of 2 · 1 left
+
+Long run ───────────────────────────────────────────────────────────────────────────────────────────
+  read-the-shelf   ██████░░░░░░░░░░░░░░░░░░░░░░  65 of 330 owned books read · 1h 30m on read
+                   read by year  2023 ▂ 4 · 2024 █ 34 · 2025 ▃ 11 · 2026 ▄ 16
+                   at 16 a year all 330 are read in 2043; the 265 left by 2031-12-31 ask 53 a year
+  album-and-piano  █░░░░░░░░░░░░░░░░░░░░░░░░░░░  6 of 157 plan steps done · 0h on music
+                   at 6 a year all 157 are done in 2052; the 151 left by 2031-12-31 ask 30 a year
+  learning         failed to read: learning answered 503 to GET /overview: learning is down
+  audio-visual     █████████████████░░░░░░░░░░░  3 of 5 records started · 2 active · 1 completed
+                   at 3 a year all 5 are started in 2027; the 2 left by 2027-12-31 ask 1.8 a year
+  exercise         ·█·█···█····█  4 sittings in 13 weeks · no total exists, so this is a rate

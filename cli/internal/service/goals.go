@@ -117,6 +117,40 @@ type Goals struct {
 	Goals []Goal `json:"goals"`
 	// Waiting is how many goals have a closed period that waits for review.
 	Waiting int `json:"waiting"`
+	// LongRun is each goal not ended, in the order of Goals.
+	LongRun []GoalLongRun `json:"long_run"`
+}
+
+// GoalLongRun is one goal's long-run row: how far it stands toward its far
+// end, and when its pace gets there. Every figure is nil where the row's read
+// failed, and Error says why.
+type GoalLongRun struct {
+	Goal string `json:"goal"`
+	// Basis is app_total, read against the app's whole set, target, or rate,
+	// where neither a whole set nor a target gives a total.
+	Basis string   `json:"basis"`
+	Unit  string   `json:"unit"`
+	Total *float64 `json:"total"`
+	Done  *float64 `json:"done"`
+	Text  *string  `json:"text"`
+	// DoneWords is what a done one is, such as "read", which names ByYear.
+	DoneWords *string    `json:"done_words"`
+	ByYear    []YearDone `json:"by_year"`
+	LastYear  *float64   `json:"last_year"`
+	FinishOn  *string    `json:"finish_on"`
+	AsksYear  *float64   `json:"asks_per_year"`
+	PaceText  *string    `json:"pace_text"`
+	Weeks     []float64  `json:"weeks"`
+	// StartedByState counts the started records in each of slate's states.
+	StartedByState map[string]int `json:"started_by_state"`
+	Minutes        *float64       `json:"pursuit_minutes"`
+	Error          *string        `json:"error"`
+}
+
+// YearDone is how many were done in one year.
+type YearDone struct {
+	Year int `json:"year"`
+	Done int `json:"done"`
 }
 
 // GoalReading is one row of `doit goals show`: an amount a period, read a
