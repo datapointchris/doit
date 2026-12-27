@@ -35,6 +35,7 @@
         "settings",
         "unit",
         "measure_words",
+        "asks_text",
         "in_force",
         "ended_at",
         "end_reason",
@@ -60,6 +61,10 @@
         "measure_words": {
           "type": "string",
           "description": "The measure as a person says it, such as `books finished, from life`."
+        },
+        "asks_text": {
+          "type": "string",
+          "description": "What each period asks, as a person says it, such as `8h a week` or `4.3 books a month`."
         },
         "in_force": {
           "type": "boolean",

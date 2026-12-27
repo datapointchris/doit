@@ -1142,6 +1142,10 @@ class Views:
             waiting = period_answer(goal, waiting_row, live, error, self.review_prices(reads, goal, closed, now) if priced else {})
         return {**goal_record(row, today), 'current': current, 'waiting': waiting}
 
+    def written_goal(self, row: dict, now: dt.datetime) -> dict:
+        """A goal as a write answers it, standing as the list shows it, so the writer sees where it stands."""
+        return self.goal_answer(row, self.store.goal_periods(row['name']), self.measure_reads(self.config(), now), now)
+
     def review_prices(self, reads: MeasureReads, goal: goals.Goal, closed: list[dict], now: dt.datetime) -> dict:
         """What a waiting period's review weighs: the amount `recalculate` sets, the measured rate, and the finish date at this pace."""
         prices: dict[str, Any] = {'proposed_amount': None, 'measured_minutes_per_unit': None, 'finish_on': None}
@@ -1275,7 +1279,7 @@ class Views:
                     f'goal {name} ended at {row["ended_at"]}: {row["end_reason"]}. Its history keeps it, so set a new goal by another name'
                 )
             if row is not None and row['settings'] == settings:
-                return {'goal': goal_record(row, today), 'changed': False}
+                return {'goal': self.written_goal(row, now), 'changed': False}
             if loaded != goal_version(row):
                 raise stale_goal(name, loaded, row)
             pursuit = settings.get('pursuit')
@@ -1304,7 +1308,7 @@ class Views:
             )
             stored = next(found for found in Store.goals_in(connection) if found['name'] == name)
         self.retire_draw(now)
-        return {'goal': goal_record(stored, today), 'changed': True}
+        return {'goal': self.written_goal(stored, now), 'changed': True}
 
     def end_goal(self, name: str, reason: str, loaded: str, ended_by: str) -> dict:
         """End a goal now, built on the version `loaded`. A period that waits for review freezes, answered `ended`.
@@ -1322,7 +1326,7 @@ class Views:
         if row is None:
             raise NotFound(f'no goal named {name}; `doit goals list` names each one')
         if row['ended_at'] is not None:
-            return {'goal': goal_record(row, now.date()), 'changed': False}
+            return {'goal': self.written_goal(row, now), 'changed': False}
         goal = goal_of_row(row)
         waiting = next((period for period in reversed(periods.get(name, [])) if period['review'] == goals.PENDING), None)
         done = None
@@ -1337,7 +1341,7 @@ class Views:
             if current is None:
                 raise NotFound(f'no goal named {name}')
             if current['ended_at'] is not None:
-                return {'goal': goal_record(current, now.date()), 'changed': False}
+                return {'goal': self.written_goal(current, now), 'changed': False}
             if loaded != goal_version(current):
                 raise stale_goal(name, loaded, current)
             Store.put_goal(connection, {**current, 'ended_at': at, 'end_reason': why, 'set_by': ended_by, 'set_at': at}, at)
@@ -1345,7 +1349,7 @@ class Views:
                 Store.freeze_period(connection, name, waiting['starts_on'], done, goals.ANSWERS['end'], None, at)
             stored = next(found for found in Store.goals_in(connection) if found['name'] == name)
         self.retire_draw(now)
-        return {'goal': goal_record(stored, now.date()), 'changed': True}
+        return {'goal': self.written_goal(stored, now), 'changed': True}
 
     def answer_period(self, name: str, starts_on: str, body: dict, answered_by: str) -> dict:
         """Answer the review of a closed period: renew, recalculate, change or end, its done frozen and the goal set in one write.
@@ -1373,7 +1377,7 @@ class Views:
         goal = goal_of_row(row)
         if period['review'] != goals.PENDING:
             if period['review'] == review and (verb != 'change' or (amount is not None and goal.amount == float(amount))):
-                return {'goal': goal_record(row, today), 'period': period_answer(goal, period, None, None, {}), 'changed': False}
+                return {'goal': self.written_goal(row, now), 'period': period_answer(goal, period, None, None, {}), 'changed': False}
             raise Conflict(no_longer_waits(name, period))
         reads = self.measure_reads(self.config(), now)
         try:
@@ -1421,7 +1425,11 @@ class Views:
             stored = next(found for found in Store.goals_in(connection) if found['name'] == name)
             answered = next(found for found in Store.goal_periods_in(connection, name) if found['starts_on'] == starts_on)
         self.retire_draw(now)
-        return {'goal': goal_record(stored, today), 'period': period_answer(goal_of_row(stored), answered, None, None, {}), 'changed': True}
+        return {
+            'goal': self.written_goal(stored, now),
+            'period': period_answer(goal_of_row(stored), answered, None, None, {}),
+            'changed': True,
+        }
 
 
 def record_named(records: list[Record], name: str) -> Record | None:

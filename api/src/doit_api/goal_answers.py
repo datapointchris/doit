@@ -49,6 +49,15 @@ def span_of(row: Mapping[str, Any]) -> goals.Span:
     return goals.Span(dt.date.fromisoformat(row['starts_on']), dt.date.fromisoformat(row['ends_on']))
 
 
+def asks_text(goal: goals.Goal, amount: float) -> str:
+    """What each period asks, as a person says it: `8h a week`, `4.3 books a month`, `1 sitting every 2 weeks`."""
+    said = goals.amount_text(amount, goal.unit)
+    if goal.unit != 'minutes':
+        said += ' ' + (measures.one_of(goal.measure, goal.unit) if said == '1' else goal.unit)
+    period = goal.period
+    return f'{said} a {period.unit}' if period.length == 1 else f'{said} every {period.words()}'
+
+
 def goal_record(row: Mapping[str, Any], today: dt.date) -> dict:
     """A goal's record as every read answers it, as schemas/goal-records.schema.json describes it."""
     goal = goal_of_row(row)
@@ -57,6 +66,7 @@ def goal_record(row: Mapping[str, Any], today: dt.date) -> dict:
         'settings': row['settings'],
         'unit': goal.unit,
         'measure_words': measures.words(goal.measure, goal.measure_of),
+        'asks_text': asks_text(goal, goal.amount),
         'in_force': goals.current_span(goal, today) is not None,
         'ended_at': row['ended_at'],
         'end_reason': row['end_reason'],
@@ -301,8 +311,7 @@ def history_changes(goal_versions: list[dict], period_versions: list[dict], unit
         settings = json.loads(version['settings'])
         before = last.get(version['name'])
         if before is None:
-            period = goals.window.period(settings['period']).words()
-            change = f'set: {goals.amount_text(settings["amount"], settings["unit"])} a {period}'
+            change = f'set: {asks_text(goals.goal_of(version["name"], settings), settings["amount"])}'
         elif version['ended_at'] is not None and before['ended_at'] is None:
             change = f'ended: {version["end_reason"]}'
         else:
