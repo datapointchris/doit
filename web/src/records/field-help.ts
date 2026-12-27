@@ -1,5 +1,5 @@
-// Each record field's help, read at build from the schemas the service's
-// records follow. `doit pursuits create --help` prints the same descriptions.
+// Each record field's help, read at build from schemas/<kind>-records.schema.json.
+// A pursuit's fields carry the same help in `doit pursuits create --help`.
 import cycleRecords from '../../../schemas/cycle-records.schema.json'
 import pileRecords from '../../../schemas/pile-records.schema.json'
 import pursuitRecords from '../../../schemas/pursuit-records.schema.json'

@@ -814,11 +814,11 @@ The documents tab shows the review, sources and pursuits documents as their text
   or a reload drops one.
 - **Any two versions diff**, from the list beside the editor.
 
-The pursuits tab edits each pursuit, pile and cycle in a form, as `doit pursuits create` and
-`doit pursuits set` do:
+The pursuits tab edits each pursuit, pile and cycle in a form:
 
 - **Each field's help shows beside it.** It is the field's description in
-  `schemas/<kind>-records.schema.json`, which `doit pursuits create --help` prints too.
+  `schemas/<kind>-records.schema.json`. A pursuit's field carries the same help in
+  `doit pursuits create --help`.
 - **A pursuit's pace is minutes a week, a cadence in days, or neither.** Neither tracks it
   without asking for it.
 - **A pursuit's reads are one YAML block**: `resolve`, `evidence`, `view`, `on_log` and every
