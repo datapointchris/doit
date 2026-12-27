@@ -2,6 +2,7 @@ package desknudge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -156,7 +157,9 @@ func (d *Desk) Answer(ctx context.Context, answer, nudgeID string) (Answered, er
 // resendQueued sends each queued answer again, in order, until a send fails in
 // a way that a later send could outlast. The send that stores one writes
 // answered with saved true. One that the service refuses is dropped and
-// written with saved false, so it holds up none of the answers behind it.
+// written with saved false, so it holds up none of the answers behind it. One
+// that the service's release does not take yet stays queued, and the answers
+// behind it are still sent.
 func (d *Desk) resendQueued(ctx context.Context) {
 	var queued []QueuedAnswer
 	_ = d.Paths.change(func(state *State) error {
@@ -165,6 +168,11 @@ func (d *Desk) resendQueued(ctx context.Context) {
 	})
 	for _, entry := range queued {
 		answered, err := d.sendAnswer(ctx, entry.Row)
+		var unserved *service.NotServed
+		if errors.As(err, &unserved) {
+			logger.Warn(fmt.Sprintf("a kept %s answer waits for a service that takes it: %v", entry.Row.Answer, err))
+			continue
+		}
 		if err != nil && service.LaterSendCanStore(err) {
 			logger.Warn(fmt.Sprintf("%d desk nudge answer(s) still not saved: %v", len(queued), err))
 			return

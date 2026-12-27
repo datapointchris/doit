@@ -41,9 +41,9 @@ func (e *HeldError) Unwrap() error { return e.Err }
 // path is where the entry keyed id is held.
 func (h HeldLogs) path(id string) string { return filepath.Join(h.Dir, id+".json") }
 
-// Post holds body while it posts it. An entry the service stores, or refuses,
-// is let go, because a later send changes neither. Any other failure keeps
-// it, and answers a *HeldError.
+// Post holds body while it posts it. An entry the service stores, or refuses
+// for good, is let go, because a later send changes neither. Any other
+// failure keeps it, and answers a *HeldError.
 func (h HeldLogs) Post(ctx context.Context, client *service.Client, body map[string]any) (service.Logged, error) {
 	path, holdErr := h.Hold(body)
 	logged, err := client.Log(ctx, body)
@@ -66,16 +66,22 @@ func (h HeldLogs) Hold(body map[string]any) (string, error) {
 	return path, deskfiles.Replace(path, encoded)
 }
 
-// Sent is a held log that the service has now answered: stored, or refused.
+// Sent is a held log that the service has now answered: stored, refused, or
+// held for a release of the service that takes it.
 type Sent struct {
 	Body    map[string]any
 	Logged  service.Logged
 	Refused error
+	// Held is a log the service's release does not take yet. It stays on this
+	// desk, and a later send stores it once that release rolls out.
+	Held *HeldError
 }
 
 // SendHeld sends each held log again, oldest first, because an id begins with
 // its time. It stops at the first one that gets no answer, and answers that
-// error beside what it sent.
+// error beside what it sent. A log the service's release does not take stays
+// held, and the logs behind it are still sent, because another log's body can
+// be one that the release takes.
 func (h HeldLogs) SendHeld(ctx context.Context, client *service.Client) ([]Sent, error) {
 	entries, err := os.ReadDir(h.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -103,10 +109,15 @@ func (h HeldLogs) SendHeld(ctx context.Context, client *service.Client) ([]Sent,
 		}
 		logged, err := h.Post(ctx, client, body)
 		var stillHeld *HeldError
-		if errors.As(err, &stillHeld) {
+		var unserved *service.NotServed
+		switch {
+		case errors.As(err, &stillHeld) && errors.As(err, &unserved):
+			sent = append(sent, Sent{Body: body, Held: stillHeld})
+		case errors.As(err, &stillHeld):
 			return sent, err
+		default:
+			sent = append(sent, Sent{Body: body, Logged: logged, Refused: err})
 		}
-		sent = append(sent, Sent{Body: body, Logged: logged, Refused: err})
 	}
 	return sent, nil
 }

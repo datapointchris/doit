@@ -347,17 +347,20 @@ func (c *Client) decoded(ctx context.Context, method, route string, response *ht
 }
 
 // LaterSendCanStore is whether the same write sent later could be stored: no
-// answer came, the login was refused, or the service broke. A refusal of the
-// write itself is refused again however often it is sent, and an answer
-// lacking a field came after the write was stored.
+// answer came, the login was refused, the service broke, or the service's
+// release does not take the write yet. A Go release can reach a desk before
+// the cluster rolls the service that takes its writes, so a NotServed clears
+// with no change to the write. Any other refusal of the write itself is
+// refused again however often it is sent, and an answer lacking a field came
+// after the write was stored.
 func LaterSendCanStore(err error) bool {
 	var none *NoAnswer
-	if errors.As(err, &none) || errors.Is(err, login.ErrNeedsLogin) || errors.Is(err, goclilogin.ErrNotConfigured) {
+	var unserved *NotServed
+	if errors.As(err, &none) || errors.As(err, &unserved) || errors.Is(err, login.ErrNeedsLogin) || errors.Is(err, goclilogin.ErrNotConfigured) {
 		return true
 	}
 	var missing *MissingField
-	var unserved *NotServed
-	if errors.As(err, &missing) || errors.As(err, &unserved) {
+	if errors.As(err, &missing) {
 		return false
 	}
 	var refused *Refused

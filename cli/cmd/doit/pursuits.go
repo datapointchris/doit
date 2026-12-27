@@ -205,7 +205,7 @@ func logPursuit(cmd *cobra.Command, wanted logWanted) error {
 		return err
 	}
 	held := pursuits.DeskHeldLogs()
-	sent, err := sentHeld(cmd, client, held)
+	sent, waiting, err := sentHeld(cmd, client, held)
 	if err != nil {
 		return err
 	}
@@ -221,6 +221,11 @@ func logPursuit(cmd *cobra.Command, wanted logWanted) error {
 		name := terminalcontrol.Strip(check.Pursuit)
 		_, _ = fmt.Fprintf(errOut, "  That held log was %s's, so nothing more is logged. Run it again to log %s once more.\n", name, name)
 		return nil
+	}
+	// A second log here would be stored beside the held one once the service takes both.
+	if slices.Contains(waiting, check.Pursuit) {
+		_, _ = fmt.Fprintf(errOut, "  A log of %s is already held for a service that takes it, so nothing more is logged.\n", terminalcontrol.Strip(check.Pursuit))
+		return exitCode(1)
 	}
 	note := strings.Join(wanted.words, " ")
 	if len(wanted.words) == 0 && canAsk() {
@@ -279,14 +284,20 @@ func logPursuit(cmd *cobra.Command, wanted logWanted) error {
 }
 
 // sentHeld sends every log held on this desk again, and says how each ended.
-// It answers the pursuits whose held log is now stored.
-func sentHeld(cmd *cobra.Command, client *service.Client, held pursuits.HeldLogs) ([]string, error) {
+// It answers the pursuits whose held log is now stored, and those whose held
+// log waits for a release of the service that takes it.
+func sentHeld(cmd *cobra.Command, client *service.Client, held pursuits.HeldLogs) (stored, waiting []string, err error) {
 	out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
 	sent, err := held.SendHeld(cmd.Context(), client)
 	palette := gotermstyle.PaletteFor(os.Stdout)
-	var stored []string
 	for _, each := range sent {
 		name := terminalcontrol.Strip(fmt.Sprint(each.Body["pursuit"]))
+		if each.Held != nil {
+			waiting = append(waiting, fmt.Sprint(each.Body["pursuit"]))
+			_, _ = fmt.Fprintln(errOut, yellow(errOut, "  The held log of "+name+" stays held at "+each.Held.Path+
+				" for a service that takes it: "+terminalcontrol.Strip(each.Held.Error())))
+			continue
+		}
 		if each.Refused != nil {
 			_, _ = fmt.Fprintln(errOut, yellow(errOut, "  The held log of "+name+" was refused: "+terminalcontrol.Strip(each.Refused.Error())))
 			if downstream, _ := each.Body["downstream"].(map[string]any); pursuits.Acted(downstream) {
@@ -300,7 +311,7 @@ func sentHeld(cmd *cobra.Command, client *service.Client, held pursuits.HeldLogs
 	if err != nil {
 		_, _ = fmt.Fprintln(errOut, yellow(errOut, "  Logs held at "+held.Dir+" wait for the service, so nothing more is logged."))
 	}
-	return stored, err
+	return stored, waiting, err
 }
 
 // checkedPursuit is the service's check of the pursuit wanted, asking which

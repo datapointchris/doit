@@ -455,9 +455,15 @@ func (d *Desk) loggedPursuit(ctx context.Context, target Completes, minutes *int
 		return pursuitNotLogged(name, err)
 	}
 	for _, each := range sent {
-		if each.Refused != nil {
+		switch {
+		case each.Held != nil && each.Body["pursuit"] == check.Pursuit:
+			// A second log here would be stored beside the held one once the service takes both.
+			return loggedOutcome(name, each.Body, service.Logged{}, each.Held)
+		case each.Held != nil:
+			logger.Warn("the held log of " + fmt.Sprint(each.Body["pursuit"]) + " stays held at " + each.Held.Path + ": " + each.Held.Error())
+		case each.Refused != nil:
 			logger.Warn("the held log of " + fmt.Sprint(each.Body["pursuit"]) + " was refused: " + each.Refused.Error())
-		} else if each.Body["pursuit"] == check.Pursuit {
+		case each.Body["pursuit"] == check.Pursuit:
 			return completion{ok: true, summary: "doit: logged", body: "Sent the held log of " + pursuits.Line(each.Body, each.Logged)}
 		}
 	}
