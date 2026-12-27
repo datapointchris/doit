@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-import type { DiffLine } from '../documents/line-diff'
+import type { DiffLine } from './line-diff'
 
 defineProps<{ lines: DiffLine[]; label: string }>()
 
