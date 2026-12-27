@@ -95,14 +95,6 @@ CREATE TABLE forecast_readings (
     stored_at TEXT NOT NULL,
     PRIMARY KEY (machine, generated)
 );
-CREATE TABLE forecast_settings (
-        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
-     valid_from TEXT NOT NULL);
-CREATE TABLE forecast_settings_history (
-        singleton INTEGER NOT NULL CHECK (singleton = 1),
-        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
-     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (singleton, valid_from, valid_to));
 CREATE TABLE imports (
     id INTEGER PRIMARY KEY,
     imported_at TEXT NOT NULL,
@@ -235,6 +227,34 @@ CREATE TABLE sources_history (
         timeout REAL,
         lanes TEXT CHECK (lanes IS NULL OR json_valid(lanes)),
      valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (id, valid_from, valid_to));
+CREATE TABLE tracked_week (
+        -- The store holds one tracked week.
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        -- Every hour a week the person tracks. Null where none is stated.
+        hours REAL CHECK (hours IS NULL OR hours > 0),
+        -- The hours a week that carry no goal, by name, as a JSON object such as {"job": 10}.
+        taken TEXT NOT NULL CHECK (json_valid(taken)),
+        -- Each life habit counted inside a pursuit, by the habit's id, as a JSON object such as {"7": "exercise"}.
+        habits_inside TEXT NOT NULL CHECK (json_valid(habits_inside)),
+        -- The minutes a day the forecast takes as free. Null reads doit.forecast.DEFAULT_BUDGET_MINUTES.
+        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
+        -- The login that set it.
+        edited_by TEXT NOT NULL,
+     valid_from TEXT NOT NULL);
+CREATE TABLE tracked_week_history (
+        -- The store holds one tracked week.
+        singleton INTEGER NOT NULL CHECK (singleton = 1),
+        -- Every hour a week the person tracks. Null where none is stated.
+        hours REAL CHECK (hours IS NULL OR hours > 0),
+        -- The hours a week that carry no goal, by name, as a JSON object such as {"job": 10}.
+        taken TEXT NOT NULL CHECK (json_valid(taken)),
+        -- Each life habit counted inside a pursuit, by the habit's id, as a JSON object such as {"7": "exercise"}.
+        habits_inside TEXT NOT NULL CHECK (json_valid(habits_inside)),
+        -- The minutes a day the forecast takes as free. Null reads doit.forecast.DEFAULT_BUDGET_MINUTES.
+        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
+        -- The login that set it.
+        edited_by TEXT NOT NULL,
+     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (singleton, valid_from, valid_to));
 CREATE TABLE warehouse_outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     event_id TEXT NOT NULL UNIQUE,
@@ -339,31 +359,6 @@ CREATE TRIGGER forecast_readings_ships_each_update AFTER UPDATE ON forecast_read
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
         VALUES (lower(hex(randomblob(16))), 'forecast_readings', json_array(NEW.machine, NEW.generated), 'update', json_object('machine', NEW.machine, 'generated', NEW.generated, 'generated_utc', NEW.generated_utc, 'reading', NEW.reading, 'stored_at', NEW.stored_at), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
-    END;
-CREATE INDEX forecast_settings_history_by_key ON forecast_settings_history (singleton, valid_from);
-CREATE TRIGGER forecast_settings_keeps_what_a_delete_removed AFTER DELETE ON forecast_settings
-    BEGIN
-        INSERT INTO forecast_settings_history (singleton, budget_minutes, valid_from, valid_to)
-        VALUES (OLD.singleton, OLD.budget_minutes, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
-    END;
-CREATE TRIGGER forecast_settings_keeps_what_an_update_replaced AFTER UPDATE ON forecast_settings
-    BEGIN
-        INSERT INTO forecast_settings_history (singleton, budget_minutes, valid_from, valid_to) VALUES (OLD.singleton, OLD.budget_minutes, OLD.valid_from, NEW.valid_from);
-    END;
-CREATE TRIGGER forecast_settings_ships_each_delete AFTER DELETE ON forecast_settings
-    BEGIN
-        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'forecast_settings', json_array(OLD.singleton), 'delete', json_object('singleton', OLD.singleton, 'budget_minutes', OLD.budget_minutes, 'valid_from', OLD.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
-    END;
-CREATE TRIGGER forecast_settings_ships_each_insert AFTER INSERT ON forecast_settings
-    BEGIN
-        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'forecast_settings', json_array(NEW.singleton), 'insert', json_object('singleton', NEW.singleton, 'budget_minutes', NEW.budget_minutes, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
-    END;
-CREATE TRIGGER forecast_settings_ships_each_update AFTER UPDATE ON forecast_settings
-    BEGIN
-        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
-        VALUES (lower(hex(randomblob(16))), 'forecast_settings', json_array(NEW.singleton), 'update', json_object('singleton', NEW.singleton, 'budget_minutes', NEW.budget_minutes, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE INDEX journal_events_by_pursuit ON journal_events (pursuit, occurred_at);
 CREATE INDEX journal_events_by_time ON journal_events (occurred_at);
@@ -546,4 +541,29 @@ CREATE TRIGGER sources_ships_each_update AFTER UPDATE ON sources
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
         VALUES (lower(hex(randomblob(16))), 'sources', json_array(NEW.id), 'update', json_object('id', NEW.id, 'block', NEW.block, 'adapter', NEW.adapter, 'command', NEW.command, 'timeout', NEW.timeout, 'lanes', NEW.lanes, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE INDEX tracked_week_history_by_key ON tracked_week_history (singleton, valid_from);
+CREATE TRIGGER tracked_week_keeps_what_a_delete_removed AFTER DELETE ON tracked_week
+    BEGIN
+        INSERT INTO tracked_week_history (singleton, hours, taken, habits_inside, budget_minutes, edited_by, valid_from, valid_to)
+        VALUES (OLD.singleton, OLD.hours, OLD.taken, OLD.habits_inside, OLD.budget_minutes, OLD.edited_by, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER tracked_week_keeps_what_an_update_replaced AFTER UPDATE ON tracked_week
+    BEGIN
+        INSERT INTO tracked_week_history (singleton, hours, taken, habits_inside, budget_minutes, edited_by, valid_from, valid_to) VALUES (OLD.singleton, OLD.hours, OLD.taken, OLD.habits_inside, OLD.budget_minutes, OLD.edited_by, OLD.valid_from, NEW.valid_from);
+    END;
+CREATE TRIGGER tracked_week_ships_each_delete AFTER DELETE ON tracked_week
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'tracked_week', json_array(OLD.singleton), 'delete', json_object('singleton', OLD.singleton, 'hours', OLD.hours, 'taken', OLD.taken, 'habits_inside', OLD.habits_inside, 'budget_minutes', OLD.budget_minutes, 'edited_by', OLD.edited_by, 'valid_from', OLD.valid_from), OLD.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER tracked_week_ships_each_insert AFTER INSERT ON tracked_week
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'tracked_week', json_array(NEW.singleton), 'insert', json_object('singleton', NEW.singleton, 'hours', NEW.hours, 'taken', NEW.taken, 'habits_inside', NEW.habits_inside, 'budget_minutes', NEW.budget_minutes, 'edited_by', NEW.edited_by, 'valid_from', NEW.valid_from), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER tracked_week_ships_each_update AFTER UPDATE ON tracked_week
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'tracked_week', json_array(NEW.singleton), 'update', json_object('singleton', NEW.singleton, 'hours', NEW.hours, 'taken', NEW.taken, 'habits_inside', NEW.habits_inside, 'budget_minutes', NEW.budget_minutes, 'edited_by', NEW.edited_by, 'valid_from', NEW.valid_from), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;

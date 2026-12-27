@@ -460,6 +460,28 @@ def test_forecasts_are_listed_whole_unless_summaries_are_asked_for(store):
     assert client.get('/api/v1/forecasts', params={'summaries': True}).json() == [summary]
 
 
+def test_a_forecast_takes_its_day_from_the_tracked_week_and_a_set_names_the_version_it_loaded(store):
+    """A set sent again after its answer was lost names the version before it, and is answered 200 with `changed: false`."""
+    client = client_for(store)
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
+    unset = client.get('/api/v1/tracked-week').json()
+    week = {'hours': 84, 'taken': {'job': 10}, 'habits_inside': {}, 'budget_minutes': 90}
+
+    first = client.put('/api/v1/tracked-week', json={**week, 'version': unset['version']})
+    sent_again = client.put('/api/v1/tracked-week', json={**week, 'version': unset['version']})
+    unnamed = client.put('/api/v1/tracked-week', json={**week, 'hours': 80})
+    unknown_pursuit = client.put('/api/v1/tracked-week', json={**week, 'habits_inside': {'7': 'nothing'}, 'version': 'x'})
+    taken = client.post('/api/v1/forecasts', json={}).json()
+
+    assert (unset['version'], unset['budget_minutes'], unset['forecast_day_minutes']) == ('', None, 120)
+    assert (first.status_code, first.json()['changed'], first.json()['tracked_week']['taken']) == (200, True, {'job': 10.0})
+    assert (sent_again.status_code, sent_again.json()['changed']) == (200, False)
+    assert unnamed.status_code == 428
+    assert unknown_pursuit.status_code == 422
+    assert 'not a pursuit in the register' in unknown_pursuit.json()['message']
+    assert taken['budget_minutes'] == 90
+
+
 HOURS_SCHEMA = json.loads((Path(__file__).resolve().parents[2] / 'schemas' / 'hours-with-claude.schema.json').read_text())
 
 

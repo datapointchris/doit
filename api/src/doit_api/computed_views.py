@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses as dc
 import datetime as dt
+import json
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +35,7 @@ from doit import quota
 from doit import review
 from doit import sources
 from doit import today
+from doit import tracked_week
 from doit import window
 from doit.window import Bounds
 
@@ -851,9 +853,9 @@ class Views:
             raise refusal_of(error) from error
 
     def take_forecast(self, budget: int | None = None) -> dict:
-        """Take a forecast from the register and the focus as they stand, and store it."""
+        """Take a forecast from the register, the focus and the tracked week as they stand, and store it."""
         config, now = self.registered(), self.now()
-        minutes = budget or config.forecast.get('budget_minutes') or forecast.DEFAULT_BUDGET_MINUTES
+        minutes = budget or forecast.day_minutes(tracked_week.week_of(self.store.tracked_week()))
         live = self.state(config, now)
         reading = forecast.forecast_from(
             config.pursuits,
@@ -894,3 +896,66 @@ class Views:
             'verdicts': [dc.asdict(verdict) for verdict in verdicts],
             'rows': forecast.trend_rows(verdicts),
         }
+
+    def tracked_week(self) -> dict:
+        """`doit tracked-week show --json`: the tracked week, and the version a set of it names.
+
+        schemas/tracked-week.schema.json describes it. With none set, each field
+        states nothing, and the version is the one a first set names.
+        """
+        return tracked_week_answer(self.store.tracked_week())
+
+    def set_tracked_week(self, body: dict, loaded: str, edited_by: str) -> dict:
+        """Replace the tracked week, built on the version `loaded`, which a version another set moved past refuses with 409.
+
+        A set naming what the week already holds writes nothing whatever version
+        it names. So a set sent again after its answer was lost is answered with
+        `changed: false`, as a document save is.
+        """
+        try:
+            asked = tracked_week.checked(body, self.config().pursuits)
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        at = stamp(self.now())
+        with self.store.write() as connection:
+            held = Store.tracked_week_in(connection)
+            week = tracked_week.week_of(held)
+            if week == asked:
+                return {'tracked_week': tracked_week_answer(held), 'changed': False}
+            holds = documents.NOTHING_SAVED if week is None else week_version(week)
+            if loaded != holds:
+                raise stale_tracked_week(loaded, holds, held)
+            Store.put_tracked_week(connection, {**dc.asdict(asked), 'edited_by': edited_by}, at)
+            stored = Store.tracked_week_in(connection)
+        return {'tracked_week': tracked_week_answer(stored), 'changed': True}
+
+
+def week_version(week: tracked_week.TrackedWeek) -> str:
+    """The version of a tracked week holding `week`: a hash of its values, as a document's version is of its text."""
+    return documents.version_of(json.dumps(dc.asdict(week), sort_keys=True))
+
+
+def tracked_week_answer(row: dict | None) -> dict:
+    """The tracked week as the service answers it, from the row the store holds, or None where none was ever set."""
+    week = tracked_week.week_of(row)
+    shown = week or tracked_week.TrackedWeek()
+    return {
+        'schema_version': tracked_week.SCHEMA_VERSION,
+        'hours': shown.hours,
+        'taken': shown.taken,
+        'habits_inside': shown.habits_inside,
+        'budget_minutes': shown.budget_minutes,
+        'forecast_day_minutes': forecast.day_minutes(week),
+        'edited_by': None if row is None else row['edited_by'],
+        'valid_from': None if row is None else row['valid_from'],
+        'version': documents.NOTHING_SAVED if week is None else week_version(week),
+    }
+
+
+def stale_tracked_week(loaded: str, holds: str, held: dict | None) -> Conflict:
+    named = f'version {loaded}' if loaded else 'no saved version'
+    holding = f'version {holds}, set by {held["edited_by"]} at {held["valid_from"]}' if held else 'no saved version'
+    return Conflict(
+        f'the tracked week moved since this set loaded it: the set names {named}, and the service holds {holding}. '
+        'Read it again and make the set on what it holds.'
+    )

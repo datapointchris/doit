@@ -30,8 +30,10 @@ pursuit and printed, because a forecast resting on eight defaults is a different
 claim from one resting on eight measurements, and nothing else on screen would
 say which you are reading.
 
-**What a day holds.** ``forecast.budget_minutes`` in the register: the discretionary
-minutes the forecast assumes a day holds, not the length of a day.
+**What a day holds.** The tracked week's ``budget_minutes``, set with
+``doit tracked-week set --budget-minutes``: the discretionary minutes the
+forecast assumes a day holds, not the length of a day. :func:`day_minutes`
+reads it, and :data:`DEFAULT_BUDGET_MINUTES` where the week states none.
 
 The behavioral model is one rule: walk the offered list from the top, do what
 fits in what is left, stop when nothing left fits. What that order is belongs to
@@ -61,6 +63,7 @@ from doit import journal
 from doit import pursuits
 from doit.actor import machine_name
 from doit.allocate import balance
+from doit.tracked_week import TrackedWeek
 
 # Horizons a reading reports. A week is the shortest span over which a weekly
 # goal can express itself at all, and a month is long enough for every cadence a
@@ -68,6 +71,12 @@ from doit.allocate import balance
 HORIZONS = (7, 14, 30)
 
 DEFAULT_BUDGET_MINUTES = 120
+
+
+def day_minutes(week: TrackedWeek | None) -> int:
+    """The minutes a day the forecast takes as free: the tracked week's budget, or the default where it states none."""
+    return week.budget_minutes if week is not None and week.budget_minutes is not None else DEFAULT_BUDGET_MINUTES
+
 
 # Walks per reading. Nothing is sampled, so one walk is the whole reading.
 # `replicates` stays on a reading because stored readings hold other counts.

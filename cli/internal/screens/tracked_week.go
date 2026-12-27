@@ -1,0 +1,77 @@
+package screens
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strconv"
+
+	"github.com/datapointchris/gotermboard/printedtable"
+	"github.com/datapointchris/gotermstyle"
+
+	"github.com/datapointchris/doit/cli/internal/service"
+)
+
+// TrackedWeekSetUsage is how the tracked week is set, which the screen names where none is set.
+const TrackedWeekSetUsage = "doit tracked-week set [--hours <hours>] [--taken <name>=<hours>]... " +
+	"[--habit-inside <habit id>=<pursuit>]... [--budget-minutes <minutes>]"
+
+// TrackedWeek prints the tracked week: its hours, each row of hours that no
+// goal carries, each habit counted inside a pursuit, and the minutes a day a
+// forecast takes as free.
+func TrackedWeek(w io.Writer, week service.TrackedWeek, widths Widths, p gotermstyle.Palette) error {
+	pr := &printer{w: w, p: p, widths: widths}
+	title := line{}.add("Tracked week", gotermstyle.CodeCyan)
+	if week.Version == "" {
+		pr.rule(title)
+		pr.wrap(line{}.add("  No tracked week is set. Set one with `", "").add(TrackedWeekSetUsage, gotermstyle.CodeCyan).add("`.", ""))
+	} else {
+		pr.rule(title.add(fmt.Sprintf(" · set %s by %s", instantDay(week.ValidFrom), week.EditedBy), ""))
+		if week.Hours != nil {
+			pr.wrap(line{}.add("  "+hoursText(*week.Hours)+" hours a week tracked", ""))
+		} else {
+			pr.wrap(line{}.add("  It states no hours a week.", codeDim))
+		}
+		if len(week.Taken) > 0 {
+			pr.blank()
+			table := indentedTable(widths, []printedtable.Column{{Title: "taken, with no goal"}, {Title: "hours", Right: true, Whole: true}})
+			for _, name := range slices.Sorted(maps.Keys(week.Taken)) {
+				table.Rows = append(table.Rows, []printedtable.Cell{
+					printedtable.C(name, gotermstyle.CodeWhite), printedtable.C(hoursText(week.Taken[name]), ""),
+				})
+			}
+			printIndented(pr, table)
+		}
+		if len(week.HabitsInside) > 0 {
+			pr.blank()
+			table := indentedTable(widths, []printedtable.Column{{Title: "habit", Right: true, Whole: true}, {Title: "counted inside"}})
+			for _, habit := range slices.SortedFunc(maps.Keys(week.HabitsInside), byHabitID) {
+				table.Rows = append(table.Rows, []printedtable.Cell{
+					printedtable.C(habit, ""), printedtable.C(week.HabitsInside[habit], gotermstyle.CodeWhite),
+				})
+			}
+			printIndented(pr, table)
+		}
+	}
+	pr.blank()
+	where := "the budget this week states"
+	if week.BudgetMinutes == nil {
+		where = "the default, as no budget is stated"
+	}
+	pr.wrap(line{}.add(fmt.Sprintf("  A forecast takes %d minutes a day as free: %s.", week.ForecastDayMinutes, where), codeDim))
+	return pr.written
+}
+
+func hoursText(hours float64) string { return strconv.FormatFloat(hours, 'g', -1, 64) }
+
+// byHabitID orders habit ids as numbers, so habit 10 follows habit 7.
+func byHabitID(a, b string) int {
+	x, errA := strconv.Atoi(a)
+	y, errB := strconv.Atoi(b)
+	if errA != nil || errB != nil {
+		return cmp.Compare(a, b)
+	}
+	return cmp.Compare(x, y)
+}

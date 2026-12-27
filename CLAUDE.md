@@ -70,7 +70,15 @@ reads as owing it forever.
 retries a `PUT` whose answer was lost, and the retry names the version from before its own save. A
 409 there would refuse a save that landed. Two writers who saved the same text lost nothing. A
 document's version is a hash of its text rather than its `valid_from`, because two saves in one
-millisecond, or on a test's fixed clock, share a `valid_from`.
+millisecond, or on a test's fixed clock, share a `valid_from`. The tracked week's version is a hash
+of its values for the same reason, and a set of the values already held answers 200 the same way.
+
+**Read past a `forecast:` block in the pursuits text, and refuse a save that carries one.** The
+tracked week holds the forecast's day, and every view parses the stored text, which a register
+saved before the tracked week still holds the block in. A parser that refused the block would fail
+every view until the person edited the text, and PyYAML keeps no comments to rewrite it with. So
+`documents.parse_pursuits` reads past it, and `pursuits.refuse_forecast_block` refuses it at the
+person's next save, naming its lines and `doit tracked-week set --budget-minutes`.
 
 **Keep the desk nudge's clock blind to input.** A short absence comes every few minutes at a desk,
 so a clock that pauses or resets on one rarely reaches its interval, and the nudge never fires.
@@ -188,6 +196,9 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
   round-trips it through the editor. Never in the repo: it is personal, and the repo is public.
   A save names the version it loaded, and an edit kept on a desk keeps that version beside it in
   `$XDG_STATE_HOME/doit/<name>-unsaved.version`.
+- **The tracked week** — one versioned row in `tracked_week`, which `doit tracked-week set` and
+  `PUT /api/v1/tracked-week` replace whole. The forecast takes its day from its `budget_minutes`,
+  through `forecast.day_minutes`, and `doit/tracked_week.py` holds the rules for its values.
 - **Records** — the journal, review completions, offered counts, forecast readings and the desk
   nudge's answers, in the service's store. A Go verb reaches them only through `cli/internal/service`.
   Each change to them ships to the warehouse as it commits, except in the tables
@@ -292,6 +303,10 @@ Shapes that look wrong and are not:
   reverting the change that added them.
 - **The store keeps an `imports` table nothing writes.** It is the only record of what each desk's
   files added when they moved onto the service.
+- **The first migration still creates `forecast_settings`, and `TRACKED_WEEK_SCHEMA` drops it.**
+  A new store runs every migration, and the thirteenth copies the table's budget into
+  `tracked_week`. So `store.FORECAST_SETTINGS_SCHEMA` keeps the table as text, outside
+  `VERSIONED`, where the `/history` route never names it.
 - **`readers/projects.py` picks the focus project itself.** projects serves its items and which
   are blocked, and its CLI picks the focus in `projects next`. The module copies that rule, so a
   change to it in projects is made here too.

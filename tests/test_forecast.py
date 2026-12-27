@@ -294,15 +294,3 @@ def test_the_worst_prediction_is_reported_first():
 def test_a_retired_pursuit_is_not_graded():
     stored = [reading(NOW - dt.timedelta(days=8), {'7': {'chores': {'occasions': 2.0}, 'retired': {'occasions': 9.0}}})]
     assert [v.pursuit for v in forecast.grade(stored, [], NOW, 7, {'chores'})] == ['chores']
-
-
-def test_the_forecast_reads_the_budget_from_the_register():
-    document = parsed('forecast:\n  budget_minutes: 90\npursuits:\n  a:\n    cadence: 3d\n')
-    assert pursuits.settings_from_document(document, 'pursuits.yml') == {'budget_minutes': 90}
-
-
-@pytest.mark.parametrize('bad', ['0', '-1', 'true', 'lots'])
-def test_a_budget_that_is_not_a_positive_whole_number_is_refused(bad):
-    document = parsed(f'forecast:\n  budget_minutes: {bad}\npursuits:\n  a:\n    cadence: 3d\n')
-    with pytest.raises(pursuits.RegisterError, match='budget_minutes'):
-        pursuits.settings_from_document(document, 'pursuits.yml')
