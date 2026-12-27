@@ -3,6 +3,11 @@
     <TabLinks
       :links="documentLinks"
       label="documents" />
+    <NoticeLine
+      v-if="listRefusal"
+      kind="refusal">
+      {{ listRefusal }}
+    </NoticeLine>
 
     <div class="documents__body">
       <div class="documents__editor">
@@ -80,8 +85,18 @@
         class="documents__versions"
         aria-label="versions">
         <h2>versions</h2>
+        <NoticeLine
+          v-if="versionsRefusal"
+          kind="refusal">
+          The versions could not be read: {{ versionsRefusal }}
+        </NoticeLine>
         <p
-          v-if="versions.length === 0"
+          v-else-if="versions === null"
+          class="documents__hint">
+          Reading the versions…
+        </p>
+        <p
+          v-else-if="versions.length === 0"
           class="documents__hint">
           Nothing is saved yet.
         </p>
@@ -108,7 +123,7 @@
           </li>
         </ol>
         <p
-          v-if="versions.length > 1 && compared.length < 2"
+          v-if="versions && versions.length > 1 && compared.length < 2"
           class="documents__hint">
           Pick two versions to see what changed between them.
         </p>
@@ -125,10 +140,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { DOCUMENT_NAMES, documentVersions, loadDocument, saveDocument } from '../api/documents'
-import type { DocumentName, DocumentVersion, LoadedDocument } from '../api/documents'
+import { documentVersions, listDocuments, loadDocument, saveDocument } from '../api/documents'
+import type { DocumentName, DocumentSummary, DocumentVersion, LoadedDocument } from '../api/documents'
 import { Refused } from '../api/request'
 import ActionButton from '../components/ActionButton.vue'
 import NoticeLine from '../components/NoticeLine.vue'
@@ -138,12 +153,16 @@ import { drafts, isUnsaved } from '../documents/drafts'
 import { lineDiff } from '../documents/line-diff'
 
 const route = useRoute()
-const name = computed(() => String(route.params.name) as DocumentName)
+const name = computed<DocumentName>(() => String(route.params.name))
 const draft = computed(() => drafts[name.value])
 const unsaved = computed(() => isUnsaved(name.value))
 
+// The documents the service lists, which the links follow.
+const listed = ref<DocumentSummary[]>([])
+const listRefusal = ref('')
+
 const documentLinks = computed(() =>
-  DOCUMENT_NAMES.map((document) => ({
+  listed.value.map(({ name: document }) => ({
     to: `/documents/${document}`,
     label: isUnsaved(document) ? `${document} •` : document,
     current: document === name.value,
@@ -151,7 +170,9 @@ const documentLinks = computed(() =>
   })),
 )
 
-const versions = ref<DocumentVersion[]>([])
+// Null until a read of the current document's versions answers.
+const versions = ref<DocumentVersion[] | null>(null)
+const versionsRefusal = ref('')
 const compared = ref<number[]>([])
 const saving = ref(false)
 const loadRefusal = ref('')
@@ -172,11 +193,11 @@ const loadedLine = computed(() => {
   return `Loaded the version saved by ${loaded.edited_by} at ${when(loaded.valid_from)}.`
 })
 
-const newestFirst = computed(() => versions.value.map((version, index) => ({ version, number: index + 1 })).reverse())
+const newestFirst = computed(() => (versions.value ?? []).map((version, index) => ({ version, number: index + 1 })).reverse())
 
 const comparison = computed(() => {
   const [from, to] = [...compared.value].sort((a, b) => a - b)
-  if (from === undefined || to === undefined) return null
+  if (from === undefined || to === undefined || !versions.value) return null
   const before = versions.value[from - 1]
   const after = versions.value[to - 1]
   if (!before || !after) return null
@@ -195,9 +216,17 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+// A failed read keeps `versions` null and says why, so no failure reads as a document with no history.
 async function readVersions(document: DocumentName) {
-  const read = await documentVersions(document, isUnsaved(document))
-  if (document === name.value) versions.value = read
+  try {
+    const read = await documentVersions(document)
+    if (document === name.value) {
+      versions.value = read
+      versionsRefusal.value = ''
+    }
+  } catch (error) {
+    if (document === name.value) versionsRefusal.value = messageOf(error)
+  }
 }
 
 async function open(document: DocumentName) {
@@ -205,19 +234,29 @@ async function open(document: DocumentName) {
   loadRefusal.value = ''
   stored.value = null
   compared.value = []
-  versions.value = []
+  versions.value = null
+  versionsRefusal.value = ''
   try {
     if (!drafts[document]) {
       const loaded = await loadDocument(document)
       drafts[document] = { loaded, text: loaded.text }
     }
-    await readVersions(document)
   } catch (error) {
     if (document === name.value) loadRefusal.value = messageOf(error)
+    return
   }
+  await readVersions(document)
 }
 
 watch(name, open, { immediate: true })
+
+onMounted(async () => {
+  try {
+    listed.value = await listDocuments()
+  } catch (error) {
+    listRefusal.value = messageOf(error)
+  }
+})
 
 async function save() {
   const document = name.value
@@ -245,7 +284,7 @@ async function save() {
 
 async function showStored(document: DocumentName) {
   try {
-    const held = await loadDocument(document, true)
+    const held = await loadDocument(document)
     if (document === name.value) stored.value = held
     await readVersions(document)
   } catch (error) {

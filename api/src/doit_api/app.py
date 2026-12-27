@@ -275,9 +275,12 @@ def create_app(
 
     @api.get('/documents')
     def document_list(caller: Person) -> list[dict]:
-        """Each document's name, who last edited it and since when."""
-        held = [store.document(name) for name in documents.NAMES]
-        return [{'name': found.name, 'edited_by': found.edited_by, 'valid_from': found.valid_from} for found in held if found]
+        """Every document a person can edit, with who last edited it and since when, both null where nobody has."""
+        held = {name: store.document(name) for name in documents.NAMES}
+        return [
+            {'name': name, 'edited_by': found.edited_by if found else None, 'valid_from': found.valid_from if found else None}
+            for name, found in held.items()
+        ]
 
     @api.get('/documents/{name}')
     def document_read(name: str, caller: Person) -> dict:

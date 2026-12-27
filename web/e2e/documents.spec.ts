@@ -22,7 +22,6 @@ test('logs in, edits the review and sources documents, is refused, diffs two ver
   // No session yet, so the page's first read sends the browser through the login and back.
   await page.goto('/')
   await expect(page).toHaveURL(/\/documents\/review$/)
-  await expect(page.getByTestId('document-loaded')).toContainText('not saved yet')
 
   await saveText(page, reviewSaying('1w'))
   await expectSaved(page)

@@ -36,7 +36,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Refused, logOut } from './api/request'
+import { logOut } from './api/request'
 import ActionButton from './components/ActionButton.vue'
 import TabLinks from './components/TabLinks.vue'
 import { anyUnsaved, forgetDrafts } from './documents/drafts'
@@ -49,6 +49,8 @@ const tabs = computed(() =>
   TABS.map((tab) => ({ to: tab.to, label: tab.label, current: route.meta.tab === tab.name, testid: `tab-${tab.name}` })),
 )
 
+const LOGOUT_INCOMPLETE = 'Logging out did not complete, so this browser may still hold its session. Reload the page, then log out again.'
+
 const loggingOut = ref(false)
 const logoutRefusal = ref('')
 
@@ -56,16 +58,15 @@ async function logOutHere() {
   if (anyUnsaved.value && !window.confirm('An edit here is not saved, and logging out drops it. Log out anyway?')) return
   loggingOut.value = true
   logoutRefusal.value = ''
+  // Only the service's 204 says the session is gone. A 401 or a 503 may come
+  // from a portal or a proxy in front of it, which cleared nothing. The
+  // service's own 503 clears the cookie, so the next try answers 204.
   try {
     await logOut()
-  } catch (error) {
-    // An ended login and a store that could not delete the row both leave the
-    // cookie cleared, so this browser is logged out either way.
-    if (!(error instanceof Refused) || ![401, 503].includes(error.status)) {
-      logoutRefusal.value = error instanceof Error ? error.message : String(error)
-      loggingOut.value = false
-      return
-    }
+  } catch {
+    logoutRefusal.value = LOGOUT_INCOMPLETE
+    loggingOut.value = false
+    return
   }
   forgetDrafts()
   loggingOut.value = false

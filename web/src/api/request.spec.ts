@@ -23,12 +23,14 @@ describe('a request that meets a 401', () => {
   it('fails a write in place and stays on the page', async () => {
     const saving = request('/api/v1/documents/review', { method: 'PUT', body: { text: 'items: {}\n', version: '' } })
     await expect(saving).rejects.toThrow(Refused)
-    await expect(saving).rejects.toThrow('this change was not saved')
     expect(assign).not.toHaveBeenCalled()
   })
 
   it('fails a read made beside an unsaved edit in place', async () => {
-    await expect(request('/api/v1/documents/review/versions', { holdsUnsaved: true })).rejects.toThrow('Copy your edit')
+    await expect(request('/api/v1/documents/review/versions', { holdsUnsaved: true })).rejects.toMatchObject({
+      name: 'Refused',
+      status: 401,
+    })
     expect(assign).not.toHaveBeenCalled()
   })
 

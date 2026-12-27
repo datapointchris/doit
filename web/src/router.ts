@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { isDocumentName } from './api/documents'
 import DocumentsTab from './views/DocumentsTab.vue'
 import LoggedOutPage from './views/LoggedOutPage.vue'
 
@@ -19,12 +18,8 @@ export const TABS = [{ name: 'documents', label: 'documents', to: '/documents/re
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/documents/review' },
   { path: '/documents', redirect: '/documents/review' },
-  {
-    path: '/documents/:name',
-    component: DocumentsTab,
-    meta: { tab: 'documents' },
-    beforeEnter: (to) => (isDocumentName(String(to.params.name)) ? true : '/documents/review'),
-  },
+  // Any name reaches the tab, and the service refuses one it does not hold.
+  { path: '/documents/:name', component: DocumentsTab, meta: { tab: 'documents' } },
   { path: '/logged-out', component: LoggedOutPage, meta: { public: true } },
   { path: '/:unknown(.*)*', redirect: '/documents/review' },
 ]

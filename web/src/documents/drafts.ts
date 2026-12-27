@@ -9,15 +9,15 @@ export interface Draft {
   text: string
 }
 
-export const drafts = reactive<Partial<Record<DocumentName, Draft>>>({})
+export const drafts = reactive<Record<DocumentName, Draft | undefined>>({})
 
 export function isUnsaved(name: DocumentName): boolean {
   const draft = drafts[name]
   return draft !== undefined && draft.text !== draft.loaded.text
 }
 
-export const anyUnsaved = computed(() => (Object.keys(drafts) as DocumentName[]).some(isUnsaved))
+export const anyUnsaved = computed(() => Object.keys(drafts).some(isUnsaved))
 
 export function forgetDrafts(): void {
-  for (const name of Object.keys(drafts) as DocumentName[]) delete drafts[name]
+  for (const name of Object.keys(drafts)) delete drafts[name]
 }
