@@ -72,6 +72,10 @@ func Dashboard(w io.Writer, answer service.Dashboard, widths Widths, p gotermsty
 		pr.whole(line{}.add(groupIndent+standing.Text, code))
 		pr.blank()
 	}
+	if waiting := answer.GoalPeriodsWaiting; waiting != nil {
+		pr.whole(line{}.add(groupIndent+*waiting, gotermstyle.CodeYellow))
+		pr.blank()
+	}
 	return pr.written
 }
 

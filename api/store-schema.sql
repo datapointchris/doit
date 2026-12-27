@@ -95,6 +95,117 @@ CREATE TABLE forecast_readings (
     stored_at TEXT NOT NULL,
     PRIMARY KEY (machine, generated)
 );
+CREATE TABLE goal_periods (
+    -- The goal the period belongs to.
+    goal TEXT NOT NULL,
+    -- The period's first day, YYYY-MM-DD.
+    starts_on TEXT NOT NULL CHECK (starts_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    -- The period's last day, YYYY-MM-DD.
+    ends_on TEXT NOT NULL CHECK (ends_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    -- What the period asked, in the goal's unit: the amount in force when it closed.
+    amount REAL NOT NULL,
+    -- What was done in it, frozen by its review. Null while a late mark still counts,
+    -- and null once frozen where an end found its measure unreadable, which note says.
+    done REAL,
+    -- When the close after its end wrote it, UTC.
+    closed_at TEXT NOT NULL,
+    -- When its done froze, UTC. Null while it is read live.
+    frozen_at TEXT,
+    -- pending until answered, then the answer; renewed_unreviewed where the next period closed first.
+    review TEXT NOT NULL CHECK (review IN ('pending', 'renewed', 'recalculated', 'changed', 'ended', 'renewed_unreviewed')),
+    -- When it was answered or turned unreviewed, UTC.
+    reviewed_at TEXT,
+    -- Words given with the answer, and why done stayed unread at an end. Null where neither was.
+    note TEXT,
+ valid_from TEXT NOT NULL, PRIMARY KEY (goal, starts_on));
+CREATE TABLE goal_periods_history (
+    -- The goal the period belongs to.
+    goal TEXT NOT NULL,
+    -- The period's first day, YYYY-MM-DD.
+    starts_on TEXT NOT NULL CHECK (starts_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    -- The period's last day, YYYY-MM-DD.
+    ends_on TEXT NOT NULL CHECK (ends_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    -- What the period asked, in the goal's unit: the amount in force when it closed.
+    amount REAL NOT NULL,
+    -- What was done in it, frozen by its review. Null while a late mark still counts,
+    -- and null once frozen where an end found its measure unreadable, which note says.
+    done REAL,
+    -- When the close after its end wrote it, UTC.
+    closed_at TEXT NOT NULL,
+    -- When its done froze, UTC. Null while it is read live.
+    frozen_at TEXT,
+    -- pending until answered, then the answer; renewed_unreviewed where the next period closed first.
+    review TEXT NOT NULL CHECK (review IN ('pending', 'renewed', 'recalculated', 'changed', 'ended', 'renewed_unreviewed')),
+    -- When it was answered or turned unreviewed, UTC.
+    reviewed_at TEXT,
+    -- Words given with the answer, and why done stayed unread at an end. Null where neither was.
+    note TEXT,
+ valid_from TEXT NOT NULL, valid_to TEXT NOT NULL,
+    CHECK (valid_from <= valid_to), UNIQUE (goal, starts_on, valid_from, valid_to));
+CREATE TABLE goals (
+        -- The goal's name, such as read-the-shelf, which every verb and route names it by.
+        name TEXT PRIMARY KEY,
+        -- The goal's settings as doit.goals.checked writes them, as JSON.
+        settings TEXT NOT NULL CHECK (json_valid(settings)),
+        -- What the goal counts, one of doit.measures.MEASURES.
+        measure TEXT GENERATED ALWAYS AS (json_extract(settings, '$.measure')) VIRTUAL,
+        -- What the measure counts of: a pursuit's name, a habit's id or a track. Null where it counts every one.
+        measure_of TEXT GENERATED ALWAYS AS (json_extract(settings, '$.measure_of')) VIRTUAL,
+        -- The pursuit the goal paces. Null where it paces none.
+        pursuit TEXT GENERATED ALWAYS AS (json_extract(settings, '$.pursuit')) VIRTUAL,
+        -- The unit the amount counts in: minutes, sittings, books, completions or items.
+        unit TEXT GENERATED ALWAYS AS (json_extract(settings, '$.unit')) VIRTUAL,
+        -- How much each period asks, in the unit.
+        amount REAL GENERATED ALWAYS AS (json_extract(settings, '$.amount')) VIRTUAL,
+        -- The period, such as 1w, 2w or 1mo.
+        period TEXT GENERATED ALWAYS AS (json_extract(settings, '$.period')) VIRTUAL,
+        -- The first day of the first period, YYYY-MM-DD.
+        starts_on TEXT GENERATED ALWAYS AS (json_extract(settings, '$.starts_on')) VIRTUAL,
+        -- The last day of the last period, YYYY-MM-DD. Null where the goal runs on.
+        ends_on TEXT GENERATED ALWAYS AS (json_extract(settings, '$.ends_on')) VIRTUAL,
+        -- The count the goal means to reach by ends_on. Null where it states none.
+        target REAL GENERATED ALWAYS AS (json_extract(settings, '$.target')) VIRTUAL,
+        -- When `doit goals end` or a period's end answer ended it, UTC. Null while it holds.
+        ended_at TEXT,
+        -- Why it ended. Null while ended_at is.
+        end_reason TEXT,
+        -- The login that last set or ended it.
+        set_by TEXT NOT NULL,
+        -- When it was last set or ended, UTC.
+        set_at TEXT NOT NULL,
+     valid_from TEXT NOT NULL);
+CREATE TABLE goals_history (
+        -- The goal's name, such as read-the-shelf, which every verb and route names it by.
+        name TEXT NOT NULL,
+        -- The goal's settings as doit.goals.checked writes them, as JSON.
+        settings TEXT NOT NULL CHECK (json_valid(settings)),
+        -- What the goal counts, one of doit.measures.MEASURES.
+        measure TEXT GENERATED ALWAYS AS (json_extract(settings, '$.measure')) VIRTUAL,
+        -- What the measure counts of: a pursuit's name, a habit's id or a track. Null where it counts every one.
+        measure_of TEXT GENERATED ALWAYS AS (json_extract(settings, '$.measure_of')) VIRTUAL,
+        -- The pursuit the goal paces. Null where it paces none.
+        pursuit TEXT GENERATED ALWAYS AS (json_extract(settings, '$.pursuit')) VIRTUAL,
+        -- The unit the amount counts in: minutes, sittings, books, completions or items.
+        unit TEXT GENERATED ALWAYS AS (json_extract(settings, '$.unit')) VIRTUAL,
+        -- How much each period asks, in the unit.
+        amount REAL GENERATED ALWAYS AS (json_extract(settings, '$.amount')) VIRTUAL,
+        -- The period, such as 1w, 2w or 1mo.
+        period TEXT GENERATED ALWAYS AS (json_extract(settings, '$.period')) VIRTUAL,
+        -- The first day of the first period, YYYY-MM-DD.
+        starts_on TEXT GENERATED ALWAYS AS (json_extract(settings, '$.starts_on')) VIRTUAL,
+        -- The last day of the last period, YYYY-MM-DD. Null where the goal runs on.
+        ends_on TEXT GENERATED ALWAYS AS (json_extract(settings, '$.ends_on')) VIRTUAL,
+        -- The count the goal means to reach by ends_on. Null where it states none.
+        target REAL GENERATED ALWAYS AS (json_extract(settings, '$.target')) VIRTUAL,
+        -- When `doit goals end` or a period's end answer ended it, UTC. Null while it holds.
+        ended_at TEXT,
+        -- Why it ended. Null while ended_at is.
+        end_reason TEXT,
+        -- The login that last set or ended it.
+        set_by TEXT NOT NULL,
+        -- When it was last set or ended, UTC.
+        set_at TEXT NOT NULL,
+     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
 CREATE TABLE imports (
     id INTEGER PRIMARY KEY,
     imported_at TEXT NOT NULL,
@@ -365,6 +476,57 @@ CREATE TRIGGER forecast_readings_ships_each_update AFTER UPDATE ON forecast_read
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
         VALUES (lower(hex(randomblob(16))), 'forecast_readings', json_array(NEW.machine, NEW.generated), 'update', json_object('machine', NEW.machine, 'generated', NEW.generated, 'generated_utc', NEW.generated_utc, 'reading', NEW.reading, 'stored_at', NEW.stored_at), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE INDEX goal_periods_history_by_key ON goal_periods_history (goal, starts_on, valid_from);
+CREATE TRIGGER goal_periods_keeps_what_a_delete_removed AFTER DELETE ON goal_periods
+BEGIN
+    INSERT INTO goal_periods_history (goal, starts_on, ends_on, amount, done, closed_at, frozen_at, review, reviewed_at, note, valid_from, valid_to)
+    VALUES (OLD.goal, OLD.starts_on, OLD.ends_on, OLD.amount, OLD.done, OLD.closed_at, OLD.frozen_at, OLD.review, OLD.reviewed_at, OLD.note, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+END;
+CREATE TRIGGER goal_periods_keeps_what_an_update_replaced AFTER UPDATE ON goal_periods
+BEGIN
+    INSERT INTO goal_periods_history (goal, starts_on, ends_on, amount, done, closed_at, frozen_at, review, reviewed_at, note, valid_from, valid_to)
+    VALUES (OLD.goal, OLD.starts_on, OLD.ends_on, OLD.amount, OLD.done, OLD.closed_at, OLD.frozen_at, OLD.review, OLD.reviewed_at, OLD.note, OLD.valid_from, NEW.valid_from);
+END;
+CREATE TRIGGER goal_periods_ships_each_delete AFTER DELETE ON goal_periods
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'goal_periods', json_array(OLD.goal, OLD.starts_on), 'delete', json_object('goal', OLD.goal, 'starts_on', OLD.starts_on, 'ends_on', OLD.ends_on, 'amount', OLD.amount, 'done', OLD.done, 'closed_at', OLD.closed_at, 'frozen_at', OLD.frozen_at, 'review', OLD.review, 'reviewed_at', OLD.reviewed_at, 'note', OLD.note, 'valid_from', OLD.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER goal_periods_ships_each_insert AFTER INSERT ON goal_periods
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'goal_periods', json_array(NEW.goal, NEW.starts_on), 'insert', json_object('goal', NEW.goal, 'starts_on', NEW.starts_on, 'ends_on', NEW.ends_on, 'amount', NEW.amount, 'done', NEW.done, 'closed_at', NEW.closed_at, 'frozen_at', NEW.frozen_at, 'review', NEW.review, 'reviewed_at', NEW.reviewed_at, 'note', NEW.note, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER goal_periods_ships_each_update AFTER UPDATE ON goal_periods
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'goal_periods', json_array(NEW.goal, NEW.starts_on), 'update', json_object('goal', NEW.goal, 'starts_on', NEW.starts_on, 'ends_on', NEW.ends_on, 'amount', NEW.amount, 'done', NEW.done, 'closed_at', NEW.closed_at, 'frozen_at', NEW.frozen_at, 'review', NEW.review, 'reviewed_at', NEW.reviewed_at, 'note', NEW.note, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE INDEX goals_history_by_key ON goals_history (name, valid_from);
+CREATE TRIGGER goals_keeps_what_a_delete_removed AFTER DELETE ON goals
+    BEGIN
+        INSERT INTO goals_history (name, settings, ended_at, end_reason, set_by, set_at, valid_from, valid_to)
+        VALUES (OLD.name, OLD.settings, OLD.ended_at, OLD.end_reason, OLD.set_by, OLD.set_at, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER goals_keeps_what_an_update_replaced AFTER UPDATE ON goals
+    BEGIN
+        INSERT INTO goals_history (name, settings, ended_at, end_reason, set_by, set_at, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.ended_at, OLD.end_reason, OLD.set_by, OLD.set_at, OLD.valid_from, NEW.valid_from);
+    END;
+CREATE TRIGGER goals_ships_each_delete AFTER DELETE ON goals
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'goals', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'settings', OLD.settings, 'ended_at', OLD.ended_at, 'end_reason', OLD.end_reason, 'set_by', OLD.set_by, 'set_at', OLD.set_at, 'valid_from', OLD.valid_from), OLD.set_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER goals_ships_each_insert AFTER INSERT ON goals
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'goals', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'settings', NEW.settings, 'ended_at', NEW.ended_at, 'end_reason', NEW.end_reason, 'set_by', NEW.set_by, 'set_at', NEW.set_at, 'valid_from', NEW.valid_from), NEW.set_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER goals_ships_each_update AFTER UPDATE ON goals
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'goals', json_array(NEW.name), 'update', json_object('name', NEW.name, 'settings', NEW.settings, 'ended_at', NEW.ended_at, 'end_reason', NEW.end_reason, 'set_by', NEW.set_by, 'set_at', NEW.set_at, 'valid_from', NEW.valid_from), NEW.set_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE INDEX journal_events_by_pursuit ON journal_events (pursuit, occurred_at);
 CREATE INDEX journal_events_by_time ON journal_events (occurred_at);

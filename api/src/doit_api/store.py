@@ -94,6 +94,7 @@ VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     'focuses': ('focus_id', ('statement', 'until', 'emphasis', 'set_by', 'set_at', 'ended_at', 'end_reason')),
     'piles': ('name', ('settings', 'edited_by')),
     'tracked_week': ('singleton', ('hours', 'taken', 'habits_inside', 'budget_minutes', 'edited_by')),
+    'goals': ('name', ('settings', 'ended_at', 'end_reason', 'set_by', 'set_at')),
 }
 
 FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'review_entries', 'sources')
@@ -238,6 +239,38 @@ TABLE_COLUMNS = {
         budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
         -- The login that set it.
         edited_by TEXT NOT NULL,
+    """,
+    'goals': """
+        -- The goal's name, such as read-the-shelf, which every verb and route names it by.
+        name TEXT PRIMARY KEY,
+        -- The goal's settings as doit.goals.checked writes them, as JSON.
+        settings TEXT NOT NULL CHECK (json_valid(settings)),
+        -- What the goal counts, one of doit.measures.MEASURES.
+        measure TEXT GENERATED ALWAYS AS (json_extract(settings, '$.measure')) VIRTUAL,
+        -- What the measure counts of: a pursuit's name, a habit's id or a track. Null where it counts every one.
+        measure_of TEXT GENERATED ALWAYS AS (json_extract(settings, '$.measure_of')) VIRTUAL,
+        -- The pursuit the goal paces. Null where it paces none.
+        pursuit TEXT GENERATED ALWAYS AS (json_extract(settings, '$.pursuit')) VIRTUAL,
+        -- The unit the amount counts in: minutes, sittings, books, completions or items.
+        unit TEXT GENERATED ALWAYS AS (json_extract(settings, '$.unit')) VIRTUAL,
+        -- How much each period asks, in the unit.
+        amount REAL GENERATED ALWAYS AS (json_extract(settings, '$.amount')) VIRTUAL,
+        -- The period, such as 1w, 2w or 1mo.
+        period TEXT GENERATED ALWAYS AS (json_extract(settings, '$.period')) VIRTUAL,
+        -- The first day of the first period, YYYY-MM-DD.
+        starts_on TEXT GENERATED ALWAYS AS (json_extract(settings, '$.starts_on')) VIRTUAL,
+        -- The last day of the last period, YYYY-MM-DD. Null where the goal runs on.
+        ends_on TEXT GENERATED ALWAYS AS (json_extract(settings, '$.ends_on')) VIRTUAL,
+        -- The count the goal means to reach by ends_on. Null where it states none.
+        target REAL GENERATED ALWAYS AS (json_extract(settings, '$.target')) VIRTUAL,
+        -- When `doit goals end` or a period's end answer ended it, UTC. Null while it holds.
+        ended_at TEXT,
+        -- Why it ended. Null while ended_at is.
+        end_reason TEXT,
+        -- The login that last set or ended it.
+        set_by TEXT NOT NULL,
+        -- When it was last set or ended, UTC.
+        set_at TEXT NOT NULL,
     """,
 }
 
@@ -635,6 +668,60 @@ def rewrite_in_order(connection: sqlite3.Connection, table: str, wanted: list[tu
         )
 
 
+GOAL_PERIOD_COLUMNS = """
+    -- The goal the period belongs to.
+    goal TEXT NOT NULL,
+    -- The period's first day, YYYY-MM-DD.
+    starts_on TEXT NOT NULL CHECK (starts_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    -- The period's last day, YYYY-MM-DD.
+    ends_on TEXT NOT NULL CHECK (ends_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    -- What the period asked, in the goal's unit: the amount in force when it closed.
+    amount REAL NOT NULL,
+    -- What was done in it, frozen by its review. Null while a late mark still counts,
+    -- and null once frozen where an end found its measure unreadable, which note says.
+    done REAL,
+    -- When the close after its end wrote it, UTC.
+    closed_at TEXT NOT NULL,
+    -- When its done froze, UTC. Null while it is read live.
+    frozen_at TEXT,
+    -- pending until answered, then the answer; renewed_unreviewed where the next period closed first.
+    review TEXT NOT NULL CHECK (review IN ('pending', 'renewed', 'recalculated', 'changed', 'ended', 'renewed_unreviewed')),
+    -- When it was answered or turned unreviewed, UTC.
+    reviewed_at TEXT,
+    -- Words given with the answer, and why done stayed unread at an end. Null where neither was.
+    note TEXT,
+"""
+
+# A period's columns beside its goal. Its key is its goal and its first day,
+# so it stays out of VERSIONED, whose readers key on one column, and
+# `goal_period_history` reads its history.
+GOAL_PERIOD_VALUES = ('starts_on', 'ends_on', 'amount', 'done', 'closed_at', 'frozen_at', 'review', 'reviewed_at', 'note')
+
+# Each goal and each closed period, kept in history once a write replaces it. A
+# goal's version moves only with its settings, its end and who set it. A
+# period's key is its goal and its first day, so its history is written here
+# rather than by `history_schema`, which keys on one column.
+GOALS_SCHEMA = (
+    versioned_schema('goals')
+    + f"""
+CREATE TABLE goal_periods ({GOAL_PERIOD_COLUMNS} valid_from TEXT NOT NULL, PRIMARY KEY (goal, starts_on));
+CREATE TABLE goal_periods_history ({GOAL_PERIOD_COLUMNS} valid_from TEXT NOT NULL, valid_to TEXT NOT NULL,
+    CHECK (valid_from <= valid_to), UNIQUE (goal, starts_on, valid_from, valid_to));
+CREATE INDEX goal_periods_history_by_key ON goal_periods_history (goal, starts_on, valid_from);
+CREATE TRIGGER goal_periods_keeps_what_an_update_replaced AFTER UPDATE ON goal_periods
+BEGIN
+    INSERT INTO goal_periods_history (goal, {', '.join(GOAL_PERIOD_VALUES)}, valid_from, valid_to)
+    VALUES (OLD.goal, {', '.join(f'OLD.{column}' for column in GOAL_PERIOD_VALUES)}, OLD.valid_from, NEW.valid_from);
+END;
+CREATE TRIGGER goal_periods_keeps_what_a_delete_removed AFTER DELETE ON goal_periods
+BEGIN
+    INSERT INTO goal_periods_history (goal, {', '.join(GOAL_PERIOD_VALUES)}, valid_from, valid_to)
+    VALUES (OLD.goal, {', '.join(f'OLD.{column}' for column in GOAL_PERIOD_VALUES)}, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+END;
+"""
+)
+
+
 def journal_answers(record: dict, now: dt.datetime) -> tuple[str | None, float | None]:
     """An entry's day in the zone of `now` and its minutes, each as `doit.journal` reads them."""
     day = journal.local_day(record, now)
@@ -677,6 +764,7 @@ MIGRATIONS = (
     BROWSER_LOGIN_SCHEMA,
     TRACKED_WEEK_SCHEMA,
     move_register_into_records,
+    GOALS_SCHEMA,
 )
 
 
@@ -1406,3 +1494,75 @@ class Store:
         """Write the tracked week, keeping what it replaced in `tracked_week_history`."""
         stored = {name: json.dumps(row[name], sort_keys=True) for name in ('taken', 'habits_inside')}
         return Store.put(connection, 'tracked_week', 1, {**row, **stored}, at)
+
+    def goals(self) -> list[dict]:
+        """Every goal, the first set first, its settings read back as a mapping."""
+        with self.connect() as connection:
+            return Store.goals_in(connection)
+
+    @staticmethod
+    def goals_in(connection: sqlite3.Connection) -> list[dict]:
+        """Every goal as ``connection`` sees it, so a write checks what it replaces inside its own transaction."""
+        columns = ', '.join(('name', *VERSIONED['goals'][1], 'valid_from'))
+        rows = connection.execute(f'SELECT {columns} FROM goals ORDER BY rowid').fetchall()
+        return [{**dict(row), 'settings': json.loads(row['settings'])} for row in rows]
+
+    @staticmethod
+    def put_goal(connection: sqlite3.Connection, row: dict, at: str) -> str:
+        """Write one goal, as set or as ended, keeping what it replaced in `goals_history`."""
+        return Store.put(connection, 'goals', row['name'], {**row, 'settings': json.dumps(row['settings'])}, at)
+
+    def goal_periods(self, goal: str | None = None) -> list[dict]:
+        """Every closed period, or one goal's, by goal and then first day."""
+        with self.connect() as connection:
+            return Store.goal_periods_in(connection, goal)
+
+    @staticmethod
+    def goal_periods_in(connection: sqlite3.Connection, goal: str | None = None) -> list[dict]:
+        columns = ', '.join(('goal', *GOAL_PERIOD_VALUES, 'valid_from'))
+        where, named = ('WHERE goal = ?', (goal,)) if goal is not None else ('', ())
+        rows = connection.execute(f'SELECT {columns} FROM goal_periods {where} ORDER BY goal, starts_on', named).fetchall()
+        return [dict(row) for row in rows]
+
+    @staticmethod
+    def insert_period(connection: sqlite3.Connection, row: dict, at: str) -> bool:
+        """Write a closed period unless its goal already holds one from its first day, and say whether this wrote it.
+
+        Two closes of one period, as from two reads at once, so write one row.
+        """
+        columns = ('goal', *GOAL_PERIOD_VALUES)
+        cursor = connection.execute(
+            f'INSERT OR IGNORE INTO goal_periods ({", ".join(columns)}, valid_from) VALUES ({", ".join("?" * (len(columns) + 1))})',
+            (*(row.get(column) for column in columns), at),
+        )
+        return cursor.rowcount == 1
+
+    @staticmethod
+    def freeze_period(
+        connection: sqlite3.Connection, goal: str, starts_on: str, done: float | None, review: str, note: str | None, at: str
+    ) -> bool:
+        """Freeze a waiting period's done under ``review``, where it still waits, and say whether this froze it."""
+        cursor = connection.execute(
+            """
+            UPDATE goal_periods SET done = ?, frozen_at = ?, review = ?, reviewed_at = ?, note = ?, valid_from = ?
+            WHERE goal = ? AND starts_on = ? AND review = 'pending'
+            """,
+            (done, at, review, at, note, at, goal, starts_on),
+        )
+        return cursor.rowcount == 1
+
+    def goal_period_history(self, goal: str | None = None) -> list[dict]:
+        """Every version of each goal's periods, or one goal's, oldest first, the current ones with no `valid_to`."""
+        columns = ', '.join(('goal', *GOAL_PERIOD_VALUES, 'valid_from'))
+        where = 'WHERE goal = :goal' if goal is not None else ''
+        with self.connect() as connection:
+            found = connection.execute(
+                f"""
+                SELECT {columns}, valid_to FROM goal_periods_history {where}
+                UNION ALL
+                SELECT {columns}, NULL AS valid_to FROM goal_periods {where}
+                ORDER BY valid_from, goal, starts_on
+                """,
+                {'goal': goal},
+            ).fetchall()
+        return [dict(row) for row in found]

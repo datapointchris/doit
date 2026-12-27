@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:goal-history:v1",
+  "title": "GET /api/v1/goals/history",
+  "description": "Every change to each goal and its periods, oldest first, each named as a person knows it. The `goal` query keeps one goal's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "changes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "goal",
+          "what",
+          "change",
+          "by"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "what": {
+            "enum": [
+              "goal",
+              "period"
+            ]
+          },
+          "change": {
+            "type": "string",
+            "description": "Such as `set: 8h a week`, `amount 8h → 6h` or `period from 2026-12-07 renewed`."
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The login that set or ended the goal. A period keeps no login, so its change names none, and an answer that moved the goal is named on the goal change beside it."
+          }
+        }
+      }
+    }
+  }
+}

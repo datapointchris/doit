@@ -29,12 +29,14 @@ from contextlib import asynccontextmanager
 from importlib.metadata import version
 from typing import Annotated
 from typing import Any
+from typing import Literal
 
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import FastAPI
 from fastapi import Query
 from fastapi import Response
+from fastapi.routing import APIRoute
 from pyapiauth import PERSON
 from pyapiauth import Caller
 from pyapiauth.fastapi_dependencies import person_dependency
@@ -245,6 +247,43 @@ class TrackedWeekBody(Strict):
             'set has moved past is refused with 409, and one naming none with 428.'
         ),
     )
+
+
+class GoalSet(Strict):
+    """A goal's settings, replaced whole, or set for the first time."""
+
+    settings: dict[str, Any] = Field(
+        description=(
+            "The goal's settings, each as schemas/goal-records.schema.json describes it. "
+            'The goal holds exactly these, so a setting left out is cleared, and an amount left out is derived.'
+        )
+    )
+    version: str | None = Field(
+        None,
+        description=(
+            "The version the set loaded: the goal's `version` in its read, or an empty string for a goal not yet set. "
+            'A set on a version another write moved past is refused with 409, and one naming none with 428.'
+        ),
+    )
+
+
+class GoalEnd(Strict):
+    reason: str = Field(min_length=1, description='Why the goal ends.')
+    version: str | None = Field(None, description="The version the end loaded: the goal's `version` in its read.")
+
+
+class PeriodAnswer(Strict):
+    """The answer to a closed period's review, which freezes what it did."""
+
+    answer: Literal['renew', 'recalculate', 'change', 'end'] = Field(
+        description=(
+            'renew keeps the amount, recalculate sets the amount the target and the end derive, change sets `amount`, '
+            'and end ends the goal.'
+        )
+    )
+    amount: float | None = Field(None, gt=0, description="The amount change sets, in the goal's unit. Refused beside any other answer.")
+    note: str | None = Field(None, description='Words kept with the answer.')
+    version: str | None = Field(None, description="The version the answer loaded: the goal's `version` in its read.")
 
 
 def create_app(
@@ -747,6 +786,73 @@ def create_app(
                 'Run `doit update` for a doit that sends it.'
             )
         return views.set_tracked_week(body.model_dump(exclude={'version'}), body.version, caller.who)
+
+    def fixed_goal_routes() -> tuple[str, ...]:
+        """Each word a fixed route under /goals takes, such as `history`, which `/goals/{name}` would never reach as a goal."""
+        prefix = f'{api.prefix}/goals/'
+        words = {route.path.removeprefix(prefix) for route in api.routes if isinstance(route, APIRoute) and route.path.startswith(prefix)}
+        return tuple(sorted(word for word in words if '/' not in word and '{' not in word))
+
+    @api.get('/goals')
+    def goal_list(caller: Person) -> dict:
+        """Every goal, the period each stands in now, and the period of each that waits for review.
+
+        This read first closes each period that has ended. schemas/goal-records.schema.json describes it.
+        """
+        return views.goals_list()
+
+    @api.get('/goals/history')
+    def goal_history(
+        caller: Person, goal: Annotated[str | None, Query(description='One goal by its name. Every goal when omitted.')] = None
+    ) -> dict:
+        """Every change to each goal and its periods, oldest first, each named as a person knows it."""
+        return views.goal_history(goal)
+
+    @api.get('/goals/periods')
+    def goal_periods(caller: Person) -> dict:
+        """Each closed period that waits for review, with its done read live, and what recalculate would set."""
+        return views.goal_periods_waiting()
+
+    @api.get('/goals/{name}')
+    def goal_show(
+        name: str,
+        caller: Person,
+        amount: Annotated[list[float] | None, Query(description='An amount a period to price beside the rows. Repeats.')] = None,
+    ) -> dict:
+        """One goal both ways: its target divided down into an amount a period, and each amount rolled up to a date."""
+        return views.goal_show(name, amount or [])
+
+    @api.put('/goals/{name}')
+    def goal_set(name: str, body: GoalSet, caller: Person) -> dict:
+        """Set a goal from its whole settings, or replace them, built on the version it loaded.
+
+        A version another write moved past is refused with 409, and none with 428. A set of what the goal already holds
+        answers `changed: false`. A second goal on a pursuit one already paces is refused with 409, naming the first.
+        """
+        if body.version is None:
+            raise PreconditionRequired(
+                f'a set of goal {name} names the version of it the set loaded, and this one names none. '
+                'Run `doit update` for a doit that sends it.'
+            )
+        return views.set_goal(name, body.settings, body.version, caller.who, fixed_goal_routes())
+
+    @api.post('/goals/{name}/end')
+    def goal_end(name: str, body: GoalEnd, caller: Person) -> dict:
+        """End a goal now, built on the version it loaded. Its period that waits for review freezes, answered ended."""
+        if body.version is None:
+            raise PreconditionRequired(f'an end of goal {name} names the version of it the end loaded, and this one names none.')
+        return views.end_goal(name, body.reason, body.version, caller.who)
+
+    @api.post('/goals/{name}/periods/{starts_on}')
+    def goal_period_answer(name: str, starts_on: str, body: PeriodAnswer, caller: Person) -> dict:
+        """Answer a closed period's review, freezing what it did and setting the goal, in one write.
+
+        An answer to a period that no longer waits is refused with 409, naming its state. The same answer sent again
+        after it landed answers `changed: false`.
+        """
+        if body.version is None:
+            raise PreconditionRequired(f'an answer for goal {name} names the version of it the answer loaded, and this one names none.')
+        return views.answer_period(name, starts_on, body.model_dump(), caller.who)
 
     @api.get('/forecasts')
     def forecast_list(

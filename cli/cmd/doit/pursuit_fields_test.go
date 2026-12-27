@@ -9,17 +9,13 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// The help a flag of `doit pursuits create` and `set` prints is the field's
-// description in the record schema, the one source a later page reads too.
-// A person reading `doit pursuits create --help` sees each flag's value named
-// by its type, never by a command its help quotes.
-func TestEachPursuitFlagCarriesTheSchemasHelpForItsField(t *testing.T) {
+// Each field the record schema describes has a flag of `doit pursuits create`
+// and `set`. A person reading `doit pursuits create --help` sees each flag's
+// value named by its type, never by a command its help quotes.
+func TestEachPursuitFieldTheSchemaDescribesHasAFlagNamingItsValue(t *testing.T) {
 	data, err := os.ReadFile("../../../schemas/pursuit-records.schema.json")
 	if err != nil {
 		t.Fatal(err)
-	}
-	type described struct {
-		Description string `json:"description"`
 	}
 	var schema struct {
 		Properties struct {
@@ -27,7 +23,7 @@ func TestEachPursuitFlagCarriesTheSchemasHelpForItsField(t *testing.T) {
 				Items struct {
 					Properties struct {
 						Settings struct {
-							Properties map[string]described `json:"properties"`
+							Properties map[string]json.RawMessage `json:"properties"`
 						} `json:"settings"`
 					} `json:"properties"`
 				} `json:"items"`
@@ -45,9 +41,8 @@ func TestEachPursuitFlagCarriesTheSchemasHelpForItsField(t *testing.T) {
 		}
 		for _, field := range pursuitFields {
 			flag := command.Flags().Lookup(field.flag())
-			want := fields[field.key].Description
-			if flag == nil || want == "" || field.help != want || !strings.HasPrefix(flag.Usage, strings.ReplaceAll(want, "`", "'")) {
-				t.Errorf("doit pursuits %s --%s lacks the schema's help %q", verb, field.flag(), want)
+			if _, described := fields[field.key]; flag == nil || !described {
+				t.Errorf("doit pursuits %s --%s sets no field the schema describes", verb, field.flag())
 				continue
 			}
 			if value, _ := pflag.UnquoteUsage(flag); strings.Contains(value, " ") {

@@ -19,6 +19,9 @@ type Dashboard struct {
 	Configured int `json:"configured"`
 	// PursuitStanding is the line naming the pursuits behind, or null where none is.
 	PursuitStanding *PursuitStanding `json:"pursuit_standing"`
+	// GoalPeriodsWaiting is the line naming the goal periods that wait for
+	// review, or nil where none waits or the service names none.
+	GoalPeriodsWaiting *string `json:"goal_periods_waiting,omitempty"`
 }
 
 // DashboardLane is a lane with how many of its rows the screen lists, and

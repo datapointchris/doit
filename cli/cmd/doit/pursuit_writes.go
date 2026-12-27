@@ -41,7 +41,7 @@ func newPursuitsCreateCommand() *cobra.Command {
 			"  doit pursuits create chores --cadence 3d --resolve '{\"app\": \"life\", \"path\": \"/tasks\"}' --label name --id id",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			changed, err := changedFields(cmd.Flags())
+			changed, err := changedFields(cmd.Flags(), pursuitFields)
 			if err != nil {
 				return err
 			}
@@ -68,7 +68,7 @@ func newPursuitsCreateCommand() *cobra.Command {
 			return printPursuitRecord(cmd.OutOrStdout(), said, created.Record)
 		},
 	}
-	addPursuitFieldFlags(cmd.Flags())
+	addFieldFlags(cmd.Flags(), pursuitFields)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }
@@ -88,12 +88,12 @@ func newPursuitsSetCommand() *cobra.Command {
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completePursuitNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			changed, err := changedFields(cmd.Flags())
+			changed, err := changedFields(cmd.Flags(), pursuitFields)
 			if err != nil {
 				return err
 			}
 			if len(changed) == 0 {
-				return goclikit.UsageError(errors.New("name what to change, with any of " + fieldFlagNames()))
+				return goclikit.UsageError(errors.New("name what to change, with any of " + fieldFlagNames(pursuitFields)))
 			}
 			client, err := service.Open(cmd.Context())
 			if err != nil {
@@ -121,7 +121,7 @@ func newPursuitsSetCommand() *cobra.Command {
 			return printPursuitRecord(cmd.OutOrStdout(), said, set.Record)
 		},
 	}
-	addPursuitFieldFlags(cmd.Flags())
+	addFieldFlags(cmd.Flags(), pursuitFields)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }

@@ -36,3 +36,8 @@ COMPLETIONS: dict[str, Callable[[App, Bounds], object]] = {
     'life-tasks': lambda life, bounds: life.get('/tasks', {'status': 'completed', **window(bounds)}),
     'life-books': lambda life, bounds: life.get('/books', window(bounds, zoned=True)),
 }
+
+
+def habit(life: App, habit_id: str) -> object:
+    """One habit as life holds it. A goal counting its completions asks first, because a deleted habit's completions read as none."""
+    return life.get(f'/habits/{habit_id}')
