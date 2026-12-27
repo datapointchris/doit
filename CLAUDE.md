@@ -283,8 +283,9 @@ Shapes that look wrong and are not:
 
 - **The image's build context is the repository root**, with `api/Dockerfile.dockerignore`
   admitting only the root package and `api/`. A context of `api/` cannot reach the view code.
-- **`deploy/` names the image `doit-api` with a digest of zeros.** `release/pin-manifests` sets the
-  real image and digest in the copy the release pushes, and builds that copy. `validate.yml`'s
+- **`deploy/` names the images `doit-api` and `doit-web` with a digest of zeros.**
+  `release/pin-manifests` sets each real image and digest in the copy the release pushes, and
+  builds that copy. It refuses a copy that still holds a zero digest. `validate.yml`'s
   `kubernetes-manifests` hook builds and lints the committed `deploy/`. The zero digest is what
   lets kube-linter accept that base.
 - **`store.BROWSER_LOGIN_SCHEMA` copies pybrowserlogin's `sqlitestore.SCHEMA` rather than

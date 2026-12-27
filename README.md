@@ -900,8 +900,12 @@ The cluster supplies what the base leaves out:
 The API's pod runs as uid 10024, and the page's as uid 10050. Each runs under the restricted Pod
 Security profile, on a read-only root filesystem.
 
-The release signs the image and the manifests with Sigstore, as this repository's release workflow
-on `main`. Check a version before applying it:
+Each image is tagged `sha-<commit>`, by the first 12 characters of the last commit touching what
+it holds, and `latest`. A release that changed nothing an image holds builds nothing for it, and
+pins the one already published.
+
+The release signs both images and the manifests with Sigstore, as this repository's release
+workflow on `main`. Check a version before applying it:
 
 ```bash
 cosign verify \
