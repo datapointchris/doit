@@ -106,11 +106,6 @@ CREATE TABLE journal_events (
     recorded_by TEXT NOT NULL,
     stored_at TEXT NOT NULL
 , occurred_on TEXT, minutes REAL);
-CREATE TABLE nudge (
-    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-    interval_minutes INTEGER CHECK (interval_minutes IS NULL OR interval_minutes > 0),
-    last_nudged_at TEXT
-);
 CREATE TABLE offer_counts (
     machine TEXT NOT NULL,
     pursuit TEXT NOT NULL,

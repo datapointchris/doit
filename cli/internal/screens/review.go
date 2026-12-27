@@ -11,11 +11,9 @@ import (
 )
 
 const (
-	// statusWidth fits a status up to `overdue 999d` and a space. A longer one runs into the handle.
-	statusWidth = 13
 	// reviewIDWidth is the column a review entry's id fills on a browse view.
 	reviewIDWidth = 20
-	// maintenanceBlock is the register's block that the nudge and the empty views speak for.
+	// maintenanceBlock is the register's block that the empty views speak for.
 	maintenanceBlock = "items"
 )
 
@@ -76,39 +74,6 @@ func ReviewDue(w io.Writer, review service.Review, widths Widths, p gotermstyle.
 	pr.wrap(line{}.add("✓", gotermstyle.CodeGreen).add(" All caught up.", ""))
 	soonest := review.Entries[0]
 	pr.wrap(line{}.add("  Next up: ", "").add(soonest.ID, gotermstyle.CodeYellow).add(" "+soonest.Status+".", ""))
-	return pr.written
-}
-
-// ReviewNudge prints the roster a new shell shows: each due maintenance entry
-// on one line, with the command that settles it where the line holds it.
-func ReviewNudge(w io.Writer, nudge service.Nudge, widths Widths, p gotermstyle.Palette) error {
-	pr := &printer{w: w, p: p, widths: widths}
-	pr.whole(line{}.add(fmt.Sprintf("Review · %d due", nudge.DueTotal), gotermstyle.CodeCyan))
-	width := 0
-	for _, entry := range nudge.Due {
-		width = max(width, runes(entry.ID))
-	}
-	width += 2
-	for _, entry := range nudge.Due {
-		l := line{}.add("  ", "").add(padded(entry.ID, width), gotermstyle.CodeYellow)
-		handle := ""
-		if entry.Command != "" {
-			handle = "↳ " + entry.Command
-		}
-		switch {
-		case handle != "" && 2+width+statusWidth+runes(handle) <= widths.Console:
-			l = l.add(padded(entry.Status, statusWidth), "").add(handle, gotermstyle.CodeCyan)
-		case handle != "" && 2+width+runes(handle) <= widths.Console:
-			l = l.add(handle, gotermstyle.CodeCyan)
-		default:
-			l = l.add(entry.Status, "")
-		}
-		pr.cut(l)
-	}
-	if more := nudge.DueTotal - len(nudge.Due); more > 0 {
-		pr.wrap(line{}.add(fmt.Sprintf("  +%d more  ·  ", more), "").add("doit review due", gotermstyle.CodeCyan))
-	}
-	pr.blank()
 	return pr.written
 }
 

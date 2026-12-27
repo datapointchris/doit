@@ -93,10 +93,6 @@ func TestEachScreenPrintsWhatItsRecordingHolds(t *testing.T) {
 				} else {
 					err = ReviewDue(&out, answer, widths, palette)
 				}
-			case "nudge":
-				var answer service.Nudge
-				readAnswer(t, answerName, &answer)
-				err = ReviewNudge(&out, answer, widths, palette)
 			case "focus":
 				var answer service.FocusStanding
 				readAnswer(t, answerName, &answer)

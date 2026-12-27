@@ -640,32 +640,6 @@ class Views:
         rows = review.statuses_of(config.review, self.store.review_stamps(), now.date(), None)
         return next((review.with_status(row) for row in rows if row['id'] == entry), None)
 
-    def nudge(self) -> dict:
-        """Whether the shell nudge shows now, the interval it waits between showings, and the entries it would show."""
-        held = self.store.nudge()
-        due = [row for row in self.review('items')['entries'] if review.is_due(row['overdue'])]
-        return {
-            'interval_minutes': held.get('interval_minutes') or review.DEFAULT_NUDGE_MINUTES,
-            'last_nudged_at': held.get('last_nudged_at'),
-            'show': review.nudge_due(held, self.now()),
-            'due': due[: review.NUDGE_MAX_ITEMS],
-            'due_total': len(due),
-        }
-
-    def set_nudge(self, interval_minutes: int | None, nudged_at: str | None, every: str | None = None) -> dict:
-        if every is not None:
-            try:
-                length = window.span_or_refuse(every, 'How often the nudge may show', 'mh')
-            except window.Refused as error:
-                raise BadRequest(str(error)) from error
-            interval_minutes = length // dt.timedelta(minutes=1)
-        if interval_minutes is not None and interval_minutes <= 0:
-            raise BadRequest('interval_minutes must be a positive whole number')
-        stamped = instant(nudged_at, 'last_nudged_at')
-        with self.store.write() as connection:
-            self.store.set_nudge(connection, interval_minutes=interval_minutes, last_nudged_at=stamp(stamped) if stamped else None)
-        return self.store.nudge()
-
     def desk_nudge_interval(self) -> dict:
         """The interval the desk nudge waits, computed from every answer, and how many of each answer were given."""
         given = self.store.desk_nudge_answers()

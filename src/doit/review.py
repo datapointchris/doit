@@ -36,8 +36,8 @@ TEMPLATE = """\
 #   description  what to revisit or run
 #   cadence      how often: <n>d / <n>w / <n>mo / <n>y  (e.g. 2w, 1mo)
 #   command      optional; shown so you know what to run (not auto-run)
-#   show         optional command the nudge runs to print a card inline, where
-#                the item's name alone does not say enough to act on
+#   show         optional command that prints a card about the item; carried
+#                in `doit review list --json` for a reader of it, and never run
 #
 # `practice:` holds what you work through on a schedule, with the same fields.
 # A howto Lab with no schedule of its own goes under a heading in the pursuits
@@ -52,16 +52,6 @@ items:
 
 practice: {}
 """
-
-# A nudge you have to scroll is a nudge you learn to ignore, so the roster is
-# bounded and the overflow points at the browse view instead of printing itself.
-NUDGE_MAX_ITEMS = 8
-
-# How long the nudge waits between showings where nobody set an interval: at
-# most twice a working day. The shell gate waits this long too, until a nudge
-# has answered.
-DEFAULT_NUDGE_MINUTES = 240
-
 
 # Fields a register item may declare: the ones the TEMPLATE header documents.
 # Any other field is refused at load, because a misspelled `cadence:` would
@@ -155,12 +145,3 @@ def with_status(row: dict) -> dict:
 def block_titles() -> list[dict]:
     """Each block with its heading, maintenance first, as the browse views print them."""
     return [{'name': register.block, 'title': register.kind.capitalize()} for register in lanes.REVIEW_REGISTERS]
-
-
-def nudge_due(held: dict, now: dt.datetime) -> bool:
-    """Whether the interval has passed since the nudge last showed on any machine."""
-    last = held.get('last_nudged_at')
-    if not last:
-        return True
-    interval = dt.timedelta(minutes=held.get('interval_minutes') or DEFAULT_NUDGE_MINUTES)
-    return now - dt.datetime.fromisoformat(last.replace('Z', '+00:00')) >= interval
