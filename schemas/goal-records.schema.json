@@ -297,7 +297,15 @@
         },
         "measure": {
           "type": "string",
-          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done or slate.records_started."
+          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done or slate.records_started.",
+          "examples": [
+            "pursuit",
+            "life.habit_completions",
+            "life.books_finished",
+            "learning.items_done",
+            "producer.steps_done",
+            "slate.records_started"
+          ]
         },
         "measure_of": {
           "type": "string",

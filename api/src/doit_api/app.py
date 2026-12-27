@@ -474,6 +474,14 @@ def create_app(
             raise NotFound(f'no versioned table named {table}; they are {", ".join(VERSIONED)}')
         return store.history(table, key)
 
+    @api.get('/history')
+    def change_history(caller: Person) -> dict:
+        """How the goals and their periods, the pursuits and the tracked week moved, oldest first, each named as a person knows it.
+
+        schemas/change-history.schema.json describes it.
+        """
+        return views.change_history()
+
     @api.get('/pursuits')
     def pursuit_list(caller: Person) -> dict:
         """Every pursuit and the state behind it, each row `doit pursuits list` prints, and each pursuit's record.
@@ -844,6 +852,14 @@ def create_app(
     ) -> dict:
         """One goal both ways: its target divided down into an amount a period, and each amount rolled up to a date."""
         return views.goal_show(name, amount or [])
+
+    @api.get('/goals/{name}/versions')
+    def goal_versions(name: str, caller: Person) -> list[dict]:
+        """Every saved version of one goal, oldest first, each with its settings, the login that set or ended it, and when.
+
+        The current one has no `valid_to`. A goal never set answers none.
+        """
+        return views.goal_versions(name)
 
     @api.put('/goals/{name}')
     def goal_set(name: str, body: GoalSet, caller: Person) -> dict:

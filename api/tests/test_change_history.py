@@ -1,0 +1,75 @@
+"""The page's history tab reads how the goals, the pursuits and the tracked week moved, each by name."""
+
+import datetime as dt
+import json
+from pathlib import Path
+
+from jsonschema import Draft7Validator
+from stand_ins import client_for
+
+from doit import measures
+
+SCHEMAS = Path(__file__).resolve().parents[2] / 'schemas'
+EST = dt.timezone(dt.timedelta(hours=-5))
+
+
+class Clock:
+    def __init__(self, at: dt.datetime) -> None:
+        self.at = at
+
+    def __call__(self) -> dt.datetime:
+        self.at += dt.timedelta(milliseconds=1)
+        return self.at
+
+
+def on(day: str, hour: int = 10) -> dt.datetime:
+    return dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hour), EST)
+
+
+def test_the_history_names_each_goal_pursuit_and_tracked_week_change(store):
+    """On invented records of the week of 2026-11-30, a goal's set and review read beside its pursuit's pacing and the week's hours."""
+    clock = Clock(on('2026-11-30'))
+    client = client_for(store, clock=clock)
+    client.post('/api/v1/pursuits', json={'name': 'read', 'settings': {'description': 'Read', 'weekly_minutes': 300}}).raise_for_status()
+    held = client.get('/api/v1/pursuits').json()['records'][0]
+    client.put('/api/v1/pursuits/read', json={'settings': {'description': 'Read', 'weekly_minutes': 480}, 'version': held['version']})
+    week = {'hours': 84, 'taken': {'job': 10}, 'habits_inside': {}, 'budget_minutes': None}
+    client.put('/api/v1/tracked-week', json={**week, 'version': ''}).raise_for_status()
+    loaded = client.get('/api/v1/tracked-week').json()['version']
+    client.put('/api/v1/tracked-week', json={**week, 'hours': 80, 'version': loaded}).raise_for_status()
+    goal = {
+        'statement': 'Read eight hours a week',
+        'measure': 'pursuit',
+        'measure_of': 'read',
+        'pursuit': 'read',
+        'period': '1w',
+        'amount': 480,
+    }
+    client.put('/api/v1/goals/read-weekly', json={'settings': goal, 'version': ''}).raise_for_status()
+
+    clock.at = on('2026-12-08')
+    version = client.get('/api/v1/goals/read-weekly').json()['goal']['version']
+    answered = client.post('/api/v1/goals/read-weekly/periods/2026-11-30', json={'answer': 'change', 'amount': 420, 'version': version})
+    history = client.get('/api/v1/history').json()
+    versions = client.get('/api/v1/goals/read-weekly/versions').json()
+
+    assert answered.status_code == 200, answered.text
+    Draft7Validator(json.loads((SCHEMAS / 'change-history.schema.json').read_text())).validate(history)
+    assert [(change['kind'], change['name'], change['change']) for change in history['changes']] == [
+        ('pursuit', 'read', 'added: 5h a week'),
+        ('pursuit', 'read', 'weekly_minutes 5h → 8h'),
+        ('tracked week', None, 'hours 84, taken job 10'),
+        ('tracked week', None, 'hours 84 → 80'),
+        ('goal', 'read-weekly', 'set: 8h a week'),
+        ('pursuit', 'read', 'paced by goal read-weekly'),
+        ('goal', 'read-weekly', 'period from 2026-11-30 closed, asking 8h'),
+        ('goal', 'read-weekly', 'amount 8h → 7h'),
+        ('goal', 'read-weekly', 'period from 2026-11-30 changed, 0h 00m of 8h'),
+    ]
+    assert [version['settings']['amount'] for version in versions] == [480, 420]
+
+
+def test_the_goal_form_offers_every_measure_the_service_reads():
+    """The page offers a goal's measures from the schema's examples, so they stay the measures that have a reader."""
+    schema = json.loads((SCHEMAS / 'goal-records.schema.json').read_text())
+    assert schema['definitions']['settings']['properties']['measure']['examples'] == list(measures.MEASURES)
