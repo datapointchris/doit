@@ -39,7 +39,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { logOut } from './api/request'
 import ActionButton from './components/ActionButton.vue'
 import TabLinks from './components/TabLinks.vue'
-import { anyUnsaved, forgetDrafts } from './documents/drafts'
+import { anyUnsaved, forgetUnsaved } from './unsaved'
 import { TABS } from './router'
 
 const route = useRoute()
@@ -68,7 +68,7 @@ async function logOutHere() {
     loggingOut.value = false
     return
   }
-  forgetDrafts()
+  forgetUnsaved()
   loggingOut.value = false
   await router.push('/logged-out')
 }

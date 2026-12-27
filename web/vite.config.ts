@@ -12,6 +12,8 @@ export default defineConfig({
     // Fixed, because `task web:dev` names this address as where a login returns.
     port: 5173,
     strictPort: true,
+    // The record schemas sit beside web/, and the field help is read from them.
+    fs: { allow: ['.', '../schemas'] },
     proxy: {
       '/api': { target: stack, changeOrigin: false },
       '/.well-known': { target: stack, changeOrigin: false },

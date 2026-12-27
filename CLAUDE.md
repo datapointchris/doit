@@ -311,6 +311,11 @@ Shapes that look wrong and are not:
 
 - **The image's build context is the repository root**, with `api/Dockerfile.dockerignore`
   admitting only the root package and `api/`. A context of `api/` cannot reach the view code.
+- **The page's image builds from the repository root too**, with `web/Dockerfile.dockerignore`
+  admitting only `web/` and `schemas/*.schema.json`. `web/src/records/field-help.ts` imports the
+  record schemas at build, so each field's help on the page is the description that
+  `doit pursuits create --help` prints, with no copy to keep equal. A context of `web/` cannot
+  reach `schemas/`. So the release names the page's image by the last commit touching either.
 - **`deploy/` names the images `doit-api` and `doit-web` with a digest of zeros.**
   `release/pin-manifests` sets each real image and digest in the copy the release pushes, and
   builds that copy. It refuses a copy that still holds a zero digest. `validate.yml`'s
