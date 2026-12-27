@@ -3,7 +3,15 @@
 The service reads the store and the apps and hands this module what it read.
 The root package's own functions decide every rule of the panel here, so a
 reader of the view needs no copy of any of them.
-`schemas/desk-panel-view.schema.json` describes the document.
+
+The view comes in two versions, and the watch names the one it reads.
+Version 2, which `schemas/desk-panel-view.schema.json` describes, holds only
+what enters a mark, condensed: the suggestion, a chip for each pursuit, the
+task rows of each pursuit that writes through, a chip for each habit, each
+checklist habit's sets, the lanes and the nudge's answers. It holds no figure,
+because the panel shows no goal, bar or notice. Version 1, which
+`schemas/desk-panel-view-v1.schema.json` describes, is what a watch released
+before version 2 reads, so it is kept whole for a desk that has not updated.
 
 Every entry that a pick completes carries its `key` and what it completes, as
 `{kind, ref, item_id}`. An entry that completes nothing carries null in both.
@@ -41,7 +49,12 @@ from doit.pursuits import settled_choice
 from doit.pursuits import writes_through
 from doit.today import due_row_cap
 
-SCHEMA_VERSION = 1
+WHOLE_VERSION = 1
+CONDENSED_VERSION = 2
+VERSIONS = (WHOLE_VERSION, CONDENSED_VERSION)
+
+# What today asks of a pursuit, which only version 1 carries.
+FIGURES = ('need', 'done', 'behind')
 
 KEY_SEPARATOR = ':'
 
@@ -323,8 +336,59 @@ def lanes_part(day: today.Day) -> list[dict]:
     return found
 
 
+def condensed_pursuits(day: today.Day, register: dict, usual: dict, items: dict[str, dict]) -> dict:
+    """Each listed pursuit, owed ones first, as a chip that logs it or as the task rows of one that writes through.
+
+    A chip's choices are the ones the panel lists behind its ▾, such as a
+    course's next chapters, and carry no key. A task row is a choice that a
+    write-through pursuit's log completes, and carries its key.
+    """
+    lane = due_lane(day, lanes.PURSUITS)
+    if lane is not None and not lane.available:
+        return {'status': 'unavailable', 'reason': lane.reason or None, 'chips': [], 'tasks': []}
+    owed = {row.completes.ref for row in lane.rows if row.completes} if lane is not None else set()
+    chips, tasks = [], []
+    for name in listed_pursuits(day):
+        config = register.get(name) or {}
+        choices, choices_error = choices_of(name, config, items.get(name)) if lists_choices(config) else ([], None)
+        shared = {
+            'description': config.get('description') or '',
+            'unit': unit_of(config),
+            'owed': name in owed,
+            'usual_minutes': usual.get(name),
+        }
+        if writes_through(config):
+            tasks.append({'pursuit': name, **shared, 'choices': choices, 'choices_error': choices_error})
+        else:
+            chips.append({'name': name, **shared, **pursuit_completion(name, config), 'choices': choices, 'choices_error': choices_error})
+    return {'status': 'ok', 'reason': None, 'chips': chips, 'tasks': tasks}
+
+
+def condensed_habits(day: today.Day, result: sources.Result | None) -> dict:
+    """Every habit in habit-id order: a chip for each one with no checklist, and each checklist habit with its items' sets."""
+    whole = habits_part(day, result)
+    chips = [
+        {field: row[field] for field in ('id', 'name', 'category', 'done', 'key', 'completes')} for row in whole['rows'] if not row['items']
+    ]
+    checklists = [row for row in whole['rows'] if row['items']]
+    return {'status': whole['status'], 'reason': whole['reason'], 'chips': chips, 'checklists': checklists}
+
+
+def checked_version(version: int) -> int:
+    """`version`, where the view comes in it."""
+    if version not in VERSIONS:
+        raise ValueError(f'the desk panel view comes in versions {", ".join(map(str, VERSIONS))}, and {version} is none of them')
+    return version
+
+
+def without_figures(suggested: dict | None) -> dict | None:
+    """The suggestion without what today asks of it, which version 2 leaves out."""
+    return None if suggested is None else {field: value for field, value in suggested.items() if field not in FIGURES}
+
+
 def view(
     *,
+    version: int = WHOLE_VERSION,
     now: dt.datetime,
     register: dict,
     piles: dict,
@@ -336,7 +400,7 @@ def view(
     life: sources.Result | None,
     problems: list[str],
 ) -> dict:
-    """The desk panel view, from the service's reads.
+    """The desk panel view at `version`, from the service's reads.
 
     `piles` is each pile as the state holds it, read where the draw's first row is one.
     `selection` is the draw the suggestion comes from, or None with
@@ -344,6 +408,7 @@ def view(
     each write-through pursuit and of the suggested one. `life` is the life
     source's answer, or None where no source reads life.
     """
+    checked_version(version)
     totals = quota.to_dict(day.figures or quota.Quota())
     days = {entry['name']: entry for entry in totals['pursuits']}
     # A pursuit a goal paces counts its period's amount and what it did there, and no day's behind.
@@ -356,12 +421,24 @@ def view(
         suggested = pile_suggestion(selection, first, piles[first], now)
     else:
         suggested = suggestion(selection, register, usual, days, items)
-    return {
-        'schema_version': SCHEMA_VERSION,
+    shared = {
+        'schema_version': version,
         'generated_at': lanes.timestamp(now),
-        'suggestion': suggested,
         'suggestion_reason': None if selection is not None else suggestion_reason,
         'answers': answers(),
+    }
+    if version == CONDENSED_VERSION:
+        return {
+            **shared,
+            'suggestion': without_figures(suggested),
+            'pursuits': condensed_pursuits(day, register, usual, items),
+            'habits': condensed_habits(day, life),
+            'lanes': lanes_part(day),
+            'problems': problems,
+        }
+    return {
+        **shared,
+        'suggestion': suggested,
         'totals': totals,
         'pursuits': pursuits_part(day, register, usual, days, items),
         'habits': habits_part(day, life),

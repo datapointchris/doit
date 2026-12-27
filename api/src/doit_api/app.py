@@ -47,6 +47,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from doit import desk_panel
 from doit import forecast
 from doit import journal
 from doit import sources
@@ -703,9 +704,19 @@ def create_app(
                 )
             ),
         ] = False,
+        schema_version: Annotated[
+            int,
+            Query(
+                description=(
+                    'The version of the view to answer. 2 is the condensed parts, as schemas/desk-panel-view.schema.json describes. '
+                    'Without it the view is version 1, as schemas/desk-panel-view-v1.schema.json describes, '
+                    'which a watch released before version 2 reads.'
+                )
+            ),
+        ] = desk_panel.WHOLE_VERSION,
     ) -> dict:
-        """The desk nudge panel's parts, each computed by doit's rules, as `schemas/desk-panel-view.schema.json` describes."""
-        return views.desk_panel_view(machine, draw, piles)
+        """The desk nudge panel's parts, each computed by doit's rules, at the version the watch reads."""
+        return views.desk_panel_view(machine, draw, piles, schema_version)
 
     @api.get('/dashboard')
     def dashboard(caller: Person, lane: Annotated[list[str] | None, Query(description='Only these lanes.')] = None) -> dict:

@@ -877,14 +877,20 @@ class Views:
             'problems': config.registry.problems,
         }
 
-    def desk_panel_view(self, machine: str | None, draw: bool, shows_piles: bool = False) -> dict:
-        """The desk panel view, which `schemas/desk-panel-view.schema.json` describes.
+    def desk_panel_view(self, machine: str | None, draw: bool, shows_piles: bool = False, version: int = desk_panel.WHOLE_VERSION) -> dict:
+        """The desk panel view at `version`, which `schemas/desk-panel-view.schema.json` describes for 2.
 
-        With `draw` it draws as `/next` does, so a draw that aged out is replaced,
+        A watch released before version 2 asks for none, and reads 1. With
+        `draw` it draws as `/next` does, so a draw that aged out is replaced,
         saved and counted as offered to `machine`. Without it, it reads the
         standing draw, and saves no draw and counts no offer. A pile is
-        suggested only where `shows_piles` asks for one.
+        suggested only where `shows_piles` asks for one. A version the view
+        does not come in is refused before anything is read or drawn.
         """
+        try:
+            desk_panel.checked_version(version)
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
         config, now = self.config(), self.now()
         day, results, kept = self.day(config, now)
         piles = (kept.state or {}).get('piles') or {}
@@ -894,6 +900,7 @@ class Views:
         items = self.choices(list(dict.fromkeys([*desk_panel.item_pursuits(day, config.pursuits), *suggested])), config, selection)
         life_source = next((source.id for source in config.registry.sources.values() if source.adapter == 'life'), None)
         return desk_panel.view(
+            version=version,
             now=now,
             register=config.pursuits,
             piles=piles,
