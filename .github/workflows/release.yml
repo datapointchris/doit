@@ -259,6 +259,7 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
       api_exists: ${{ steps.published.outputs.api_exists }}
       web_exists: ${{ steps.published.outputs.web_exists }}
+      latest: ${{ steps.tag.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -266,6 +267,9 @@ jobs:
           # one-commit clone does not hold.
           fetch-depth: 0
 
+      # :latest moves only forward, so only a run whose commit is still the
+      # branch's tip moves it. A re-run of an older push builds its tags and
+      # leaves :latest on the newer push's image.
       - name: Name each image by the last commit touching what it holds
         id: tag
         env:
@@ -280,6 +284,14 @@ jobs:
             version=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)
           fi
           echo "version=${version#v}" >> "$GITHUB_OUTPUT"
+          tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+          [ -n "$tip" ] || { echo "origin names no commit for $GITHUB_REF" >&2; exit 1; }
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$GITHUB_REF is at ${tip}, past ${GITHUB_SHA}, so :latest stays on the newer push's image"
+          fi
 
       # The token reaches docker on stdin, never on its command line.
       - name: Log in to ghcr.io
@@ -287,6 +299,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
+      # Only "not found" builds. Any other error fails the step, so a registry
+      # error never pushes a published tag anew under another digest.
       - name: Check whether each image is already published
         id: published
         env:
@@ -294,11 +308,15 @@ jobs:
           WEB_TAG: ${{ steps.tag.outputs.web_tag }}
         run: |
           published() {
-            if docker manifest inspect "$2" >/dev/null 2>&1; then
+            local answer
+            if answer=$(docker buildx imagetools inspect "$2" 2>&1 >/dev/null); then
               echo "${1}_exists=true" >> "$GITHUB_OUTPUT"
               echo "::notice::$2 is already published; nothing it holds changed"
-            else
+            elif grep -q ': not found$' <<<"$answer"; then
               echo "${1}_exists=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "$answer" >&2
+              exit 1
             fi
           }
           published api "$IMAGE:$API_TAG"
@@ -316,7 +334,7 @@ jobs:
       image: ghcr.io/${{ github.repository_owner }}/doit-api
       tags: |
         type=raw,value=${{ needs.image-plan.outputs.api_tag }}
-        type=raw,value=latest
+        type=raw,value=latest,enable=${{ needs.image-plan.outputs.latest == 'true' }}
       file: api/Dockerfile
       build-args: DOIT_VERSION=${{ needs.image-plan.outputs.version }}
       push: true
@@ -334,7 +352,7 @@ jobs:
       image: ghcr.io/${{ github.repository_owner }}/doit-web
       tags: |
         type=raw,value=${{ needs.image-plan.outputs.web_tag }}
-        type=raw,value=latest
+        type=raw,value=latest,enable=${{ needs.image-plan.outputs.latest == 'true' }}
       context: web
       push: true
       runs-on: '"ubuntu-26.04"'
