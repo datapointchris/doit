@@ -557,7 +557,8 @@ dependencies = [
     { name = "httpx2" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
-    { name = "pyapiauth", extra = ["fastapi"] },
+    { name = "pyapiauth", extra = ["browserlogin", "fastapi"] },
+    { name = "pybrowserlogin", extra = ["fastapi"] },
     { name = "pyclilogin" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pyyaml" },
@@ -577,7 +578,8 @@ requires-dist = [
     { name = "httpx2", specifier = ">=2.9.1" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.46.0" },
     { name = "opentelemetry-sdk", specifier = ">=1.46.0" },
-    { name = "pyapiauth", extras = ["fastapi"], specifier = ">=0.1.0" },
+    { name = "pyapiauth", extras = ["fastapi", "browserlogin"], specifier = ">=0.2.0" },
+    { name = "pybrowserlogin", extras = ["fastapi"], specifier = ">=0.2.0" },
     { name = "pyclilogin", specifier = ">=0.1.1" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -1131,15 +1133,37 @@ wheels = [
 
 [[package]]
 name = "pyapiauth"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "pyjwt", extra = ["crypto"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/a1/ab71e52d54aa58277432c4403e6362ee692146b249e24db80cf195628d2a/pyapiauth-0.1.0.tar.gz", hash = "sha256:4cc93bf401b1675dc711c3c58ed50b6b51707438acf44ab5490506a448ac976b", size = 10592, upload-time = "2026-11-02T15:24:34.732Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ac/80/0b5f2d4448f6457d05d353d6d2a4d0369bacf2cdb316df2ccfc5a037b955/pyapiauth-0.2.0.tar.gz", hash = "sha256:8f13cfd8a6cf77643cf16899f04a5e680d806ce77e8c1fd5b6cd22fc0cc62440", size = 13590, upload-time = "2026-12-27T06:45:31.314Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/8c/a356d5e394fe8ccf81218a0e5fb939215bfc4a990eb1e8af77ceeecfbde2/pyapiauth-0.1.0-py3-none-any.whl", hash = "sha256:2f9ca16ced73f4f9d9aeee80147df8a994b6353793aba55623809dbe4677bf85", size = 11200, upload-time = "2026-11-02T15:24:33.665Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/2f/f362377c91b2a713122fd61c270cab867bdcb85e7df510a77ecbf5cec981/pyapiauth-0.2.0-py3-none-any.whl", hash = "sha256:de418acec55a225938eacb4cba329ab790fa73bd5e5a928a13053f5d19e7847b", size = 15349, upload-time = "2026-12-27T06:45:29.981Z" },
+]
+
+[package.optional-dependencies]
+browserlogin = [
+    { name = "fastapi" },
+    { name = "pybrowserlogin" },
+]
+fastapi = [
+    { name = "fastapi" },
+]
+
+[[package]]
+name = "pybrowserlogin"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx2" },
+    { name = "pyjwt", extra = ["crypto"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5d/24/64020ce70ae359ec37de5d8914933fab2bf09a9d5e40668a05de686b6e3c/pybrowserlogin-0.2.0.tar.gz", hash = "sha256:a2b4a7f39426a2550f5c93933209eb5e7706df701586021697db1d265ea7209f", size = 35270, upload-time = "2026-12-27T07:51:47.573Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f2/31/86b5bfdf741c39d92d1aff5742d7146bdd1340fc0b33a88704276a225b3b/pybrowserlogin-0.2.0-py3-none-any.whl", hash = "sha256:52a35daf8ee0f03865fd215b684134b28601647f4f041b14abffb861b7086c73", size = 42276, upload-time = "2026-12-27T07:51:46.469Z" },
 ]
 
 [package.optional-dependencies]

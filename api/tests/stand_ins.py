@@ -11,15 +11,20 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 
 import httpx2
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pyapiauth import Caller
 from pyapiauth import Rejected
+from pybrowserlogin import Connecting
+from pybrowserlogin.testing import Provider
 
 from doit_api.app import create_app
 from doit_api.computed_views import Views
 from doit_api.readers.apps import App
 from doit_api.readers.declared_reads import Readers
 from doit_api.readers.github import GitHub
+from doit_api.settings import BROWSER_LOGIN_CALLBACK_PATH
+from doit_api.settings import WEB_CLIENT_ID
 from doit_api.settings import AppSettings
 from doit_api.settings import ClickHouseSettings
 from doit_api.settings import GitHubSettings
@@ -28,6 +33,7 @@ from doit_api.store import Store
 
 NOW = dt.datetime(2026, 11, 2, 12, 0, tzinfo=dt.timezone(dt.timedelta(hours=-5)))
 TOKEN = 'person-token'
+PUBLIC_URL = 'https://doit.test'
 
 
 class Verifier:
@@ -77,6 +83,27 @@ def unconfigured_apps() -> dict[str, App]:
     return {name: unconfigured(name) for name in ('life', 'learning', 'meso', 'nomad', 'slate', 'ingestion', 'fleet')}
 
 
+def app_for(
+    store: Store,
+    apps: dict[str, App] | None = None,
+    github: GitHub | None = None,
+    clock: Callable[[], dt.datetime] | None = lambda: NOW,
+    clickhouse: httpx2.Client | None = None,
+    browser_login: Connecting | None = None,
+) -> FastAPI:
+    """The service over `store`, at `NOW` unless handed another clock; None is the real one.
+
+    ClickHouse is unconfigured unless a client stands in for it, and only a token
+    is admitted unless a browser login is handed in.
+    """
+    apps = unconfigured_apps() | (apps or {})
+    clickhouse_settings = ClickHouseSettings('https://clickhouse.test', 'doit', 'secret') if clickhouse else ClickHouseSettings()
+    readers = Readers(apps, github or GitHub(GitHubSettings()), clickhouse_settings, clickhouse)
+    views = Views(store, readers, clock=clock)
+    settings = Settings(issuer='https://id.test', public_url=PUBLIC_URL, database_path=store.path)
+    return create_app(settings=settings, store=store, views=views, verifier=Verifier(), browser_login=browser_login)
+
+
 def client_for(
     store: Store,
     apps: dict[str, App] | None = None,
@@ -84,18 +111,22 @@ def client_for(
     clock: Callable[[], dt.datetime] | None = lambda: NOW,
     clickhouse: httpx2.Client | None = None,
 ) -> TestClient:
-    """The service over `store`, at `NOW` unless handed another clock; None is the real one.
-
-    ClickHouse is unconfigured unless a client stands in for it.
-    """
-    apps = unconfigured_apps() | (apps or {})
-    clickhouse_settings = ClickHouseSettings('https://clickhouse.test', 'doit', 'secret') if clickhouse else ClickHouseSettings()
-    readers = Readers(apps, github or GitHub(GitHubSettings()), clickhouse_settings, clickhouse)
-    views = Views(store, readers, clock=clock)
-    settings = Settings(issuer='https://id.test', public_url='https://doit.test', database_path=store.path)
-    client = TestClient(create_app(settings=settings, store=store, views=views, verifier=Verifier()))
+    """The service as `app_for` builds it, asked with `TOKEN`."""
+    client = TestClient(app_for(store, apps, github, clock, clickhouse))
     client.headers['Authorization'] = f'Bearer {TOKEN}'
     return client
+
+
+def connected_login(store: Store, public_url: str = PUBLIC_URL) -> tuple[Provider, Connecting]:
+    """The page's login against pybrowserlogin's provider in this process, connected, logging chris in."""
+    provider = Provider(
+        client_id=WEB_CLIENT_ID,
+        redirect_url=public_url + BROWSER_LOGIN_CALLBACK_PATH,
+        claims={'preferred_username': 'chris', 'name': 'Chris'},
+    )
+    login = Connecting(provider.config(store.browser_logins()))
+    login.run()
+    return provider, login
 
 
 def save_document(client: TestClient, name: str, text: str):

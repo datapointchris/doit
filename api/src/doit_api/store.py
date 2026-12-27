@@ -1,6 +1,6 @@
 """doit's store: one SQLite database holding the config, the journal and what the service computed.
 
-Four kinds of table live here.
+Five kinds of table live here.
 
 **Config, versioned.** The three documents a person edits (`pursuits`,
 `review`, `sources`) are kept as their text in `documents`, comments and
@@ -29,6 +29,11 @@ it was stored.
 cache and the nudge are small rows the service rewrites. Offers are counted twice,
 as a lifetime total and as a row per day, because a report over a window can only
 read the second.
+
+**The page's logins.** pybrowserlogin keeps each login attempt and browser
+session in `browser_login_attempts` and `browser_sessions`, writing through
+`Store.write`, so its writes queue with doit's. A session row identifies a
+live login, so neither table ships.
 
 **The warehouse outbox.** Each change to a shipped table writes a row to
 `warehouse_outbox` in the transaction that made it, holding the changed row
@@ -61,6 +66,8 @@ from collections.abc import Iterable
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+
+from pybrowserlogin.sqlitestore import SqliteStore
 
 from doit import journal
 
@@ -361,6 +368,33 @@ CREATE TABLE warehouse_outbox (
 """
 
 
+# The page's login attempts and browser sessions, as pybrowserlogin 0.2.0's
+# `sqlitestore.SCHEMA` declares them. It is copied rather than imported, so a
+# release of the library that changes its tables earns a migration of its own,
+# and test_browser_login fails until one is added.
+BROWSER_LOGIN_SCHEMA = """
+CREATE TABLE IF NOT EXISTS browser_login_attempts (
+    state_sha256  BLOB PRIMARY KEY,
+    nonce         TEXT NOT NULL,
+    code_verifier TEXT NOT NULL,
+    return_to     TEXT NOT NULL,
+    expires_ts    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS browser_login_attempts_by_expiry ON browser_login_attempts (expires_ts);
+
+CREATE TABLE IF NOT EXISTS browser_sessions (
+    cookie_sha256 BLOB PRIMARY KEY,
+    identity      TEXT NOT NULL,
+    created_ts    TEXT NOT NULL,
+    seen_ts       TEXT NOT NULL,
+    expires_ts    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS browser_sessions_by_expiry ON browser_sessions (expires_ts);
+"""
+
+
 def journal_answers(record: dict, now: dt.datetime) -> tuple[str | None, float | None]:
     """An entry's day in the zone of `now` and its minutes, each as `doit.journal` reads them."""
     day = journal.local_day(record, now)
@@ -397,6 +431,7 @@ MIGRATIONS = (
     WEIGHT_DROPPED_SCHEMA,
     WAREHOUSE_OUTBOX_SCHEMA,
     add_journal_answers,
+    BROWSER_LOGIN_SCHEMA,
 )
 
 # Each table whose changes stay out of the warehouse, and why. Every other table
@@ -408,6 +443,8 @@ NOT_SHIPPED = {
     'nudge': "the shell nudge's interval and last showing, rewritten at each showing",
     'offer_counts': 'the lifetime total, which offer_counts_by_day holds day by day',
     'imports': 'nothing writes it',
+    'browser_login_attempts': 'a login a browser has started, holding its PKCE verifier and nonce',
+    'browser_sessions': "each browser's live login, keyed by its cookie's hash, with the person it names",
 }
 
 # The column naming the login that made a row, in the order a table is asked.
@@ -617,6 +654,10 @@ class Store:
     def ping(self) -> None:
         with self.connect() as connection:
             connection.execute('SELECT 1').fetchone()
+
+    def browser_logins(self) -> SqliteStore:
+        """pybrowserlogin's store over this database. It writes through `write`, so a login never races a doit write."""
+        return SqliteStore(write=self.write, read=self.connect)
 
     def unshipped(self, most_rows: int, most_bytes: int) -> list[OutboxRow]:
         """The oldest changes waiting in the outbox, up to `most_rows` and `most_bytes` of rows, and always the first."""

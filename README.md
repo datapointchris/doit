@@ -820,6 +820,15 @@ is one copy of each.
 Every `/api/v1` route answers a person's login, verified as an RFC 9068 access token from the
 issuer. `/health`, `/ready` and `/.well-known/oauth-protected-resource` answer anyone.
 
+Where `DOIT_API_WEB_CLIENT_SECRET` is set, the service also logs a browser in for the page, as the
+issuer's confidential client `doit-web`, through
+[pybrowserlogin](https://github.com/datapointchris/pybrowserlogin). It serves
+`GET /api/auth/login`, the callback at `/api/auth/callback` and `POST /api/auth/logout`, and keeps
+each session in its store. `/api/v1` then takes the session's cookie with an `X-CSRF: 1` header
+beside a token. A request carrying a token is judged on the token alone. The login reads the
+issuer in the background, so the service starts while the issuer is down, and only the login
+waits. `/ready` reports it as `browser_login`: `ready`, `connecting` or `off`.
+
 The image is built from the repository root, because the service runs the root package:
 
 ```bash
@@ -840,6 +849,8 @@ It reads its configuration from the environment and nowhere else:
 | `DOIT_API_GITHUB_CLIENT_ID`, `DOIT_API_GITHUB_PRIVATE_KEY` | The GitHub App the pull request lane reads through. |
 | `DOIT_API_CLICKHOUSE_URL`, `_USER`, `_PASSWORD` | The account that reads desk check results. |
 | `DOIT_API_WAREHOUSE_LOGS_URL` | The OTLP logs URL that each change to the store ships to. Unset, the store keeps every change. |
+| `DOIT_API_WEB_CLIENT_SECRET` | The page's client secret at the issuer. Unset, no login route is mounted and only a token is admitted. |
+| `DOIT_API_WEB_CLIENT_ID` | The page's client at the issuer. `doit-web` when unset. |
 
 An app, GitHub or ClickHouse left unset is not an error at startup. Its lanes say which variable
 is missing, so the service runs while a credential is on its way.

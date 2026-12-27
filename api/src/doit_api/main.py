@@ -10,8 +10,9 @@ uvicorn closes the listener on SIGTERM, waits for in-flight requests and exits 0
 gives before SIGKILL. Each app call carries its own deadline, but the GitHub read
 chains one call per installation and page, so a dashboard can outlast the drain.
 A request still open when it ends is cut off, and the client sees no answer. The
-forecast loop's thread and the warehouse relay's are daemons and stop with the
-process. A change the relay had not shipped stays in the outbox for the next start.
+forecast loop's thread, the warehouse relay's and the browser login's are daemons
+and stop with the process. A change the relay had not shipped stays in the outbox
+for the next start.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ from importlib.metadata import version
 
 import uvicorn
 from pyapiauth import LazyVerifier
+from pybrowserlogin import Config
+from pybrowserlogin import Connecting
 
 from . import log_format
 from . import warehouse_relay
@@ -56,6 +59,19 @@ def factory():
         relay = warehouse_relay.WarehouseRelay(store, warehouse_relay.otlp_sender(version('doit'), settings.warehouse_logs_url))
     else:
         log.warning('warehouse_relay_off', extra={'reason': 'DOIT_API_WAREHOUSE_LOGS_URL is unset, so the outbox keeps every change'})
+    browser_login = None
+    if settings.browser_login.on:
+        browser_login = Connecting(
+            Config(
+                issuer=settings.issuer,
+                client_id=settings.browser_login.client_id,
+                client_secret=settings.browser_login.client_secret,
+                redirect_url=settings.browser_login_redirect_url,
+                store=store.browser_logins(),
+            )
+        )
+    else:
+        log.warning('browser_login_off', extra={'reason': 'DOIT_API_WEB_CLIENT_SECRET is unset, so only a token is admitted'})
     return create_app(
         settings=settings,
         store=store,
@@ -65,6 +81,7 @@ def factory():
         ),
         forecast_loop=ForecastLoop(views, settings.forecast_interval),
         warehouse_relay=relay,
+        browser_login=browser_login,
     )
 
 

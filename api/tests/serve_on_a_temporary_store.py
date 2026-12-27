@@ -1,7 +1,9 @@
 """The service on a temporary store, for the Go doit's contract test in cli/internal/contract.
 
 It serves every route as the deployed service does, on the real clock, with
-`stand_ins.TOKEN` the one token it accepts. life answers `/tasks` with TASKS, so a
+`stand_ins.TOKEN` the one token it accepts. The browser login is on, against
+pybrowserlogin's provider in this process, so every request the Go doit sends
+is admitted by its bearer token beside a login that takes a session. life answers `/tasks` with TASKS, so a
 pursuit that resolves there offers choices. ingestion is read at
 `DOIT_API_INGESTION_URL` where the test sets it, sending `service-token`, and
 every other app is unconfigured. It prints the port it listens on, on
@@ -18,6 +20,7 @@ from pathlib import Path
 import uvicorn
 from stand_ins import Tokens
 from stand_ins import Verifier
+from stand_ins import connected_login
 from stand_ins import stand_in
 from stand_ins import unconfigured_apps
 
@@ -54,7 +57,8 @@ def main(database: Path) -> None:
         apps['ingestion'] = ingestion_at(url)
     readers = Readers(apps, GitHub(GitHubSettings()), ClickHouseSettings())
     settings = Settings(issuer='https://id.test', public_url=f'http://127.0.0.1:{port}', database_path=database)
-    app = create_app(settings=settings, store=store, views=Views(store, readers), verifier=Verifier())
+    _, login = connected_login(store, settings.public_url)
+    app = create_app(settings=settings, store=store, views=Views(store, readers), verifier=Verifier(), browser_login=login)
     print(port, flush=True)
     uvicorn.Server(uvicorn.Config(app, log_level='warning')).run(sockets=[listener])
 

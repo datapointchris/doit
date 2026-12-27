@@ -1,3 +1,17 @@
+CREATE TABLE browser_login_attempts (
+    state_sha256  BLOB PRIMARY KEY,
+    nonce         TEXT NOT NULL,
+    code_verifier TEXT NOT NULL,
+    return_to     TEXT NOT NULL,
+    expires_ts    TEXT NOT NULL
+);
+CREATE TABLE browser_sessions (
+    cookie_sha256 BLOB PRIMARY KEY,
+    identity      TEXT NOT NULL,
+    created_ts    TEXT NOT NULL,
+    seen_ts       TEXT NOT NULL,
+    expires_ts    TEXT NOT NULL
+);
 CREATE TABLE desk_nudge_answers (
     nudge_id TEXT NOT NULL,
     answer TEXT NOT NULL CHECK (answer IN ('good_timing', 'too_soon', 'too_late', 'bothered')),
@@ -236,6 +250,8 @@ CREATE TABLE warehouse_outbox (
     actor TEXT,
     changed_at TEXT NOT NULL
 );
+CREATE INDEX browser_login_attempts_by_expiry ON browser_login_attempts (expires_ts);
+CREATE INDEX browser_sessions_by_expiry ON browser_sessions (expires_ts);
 CREATE INDEX desk_nudge_answers_history_by_key ON desk_nudge_answers_history (nudge_id, valid_from);
 CREATE TRIGGER desk_nudge_answers_keeps_what_a_delete_removed AFTER DELETE ON desk_nudge_answers
     BEGIN

@@ -287,6 +287,10 @@ Shapes that look wrong and are not:
   real image and digest in the copy the release pushes, and builds that copy. `validate.yml`'s
   `kubernetes-manifests` hook builds and lints the committed `deploy/`. The zero digest is what
   lets kube-linter accept that base.
+- **`store.BROWSER_LOGIN_SCHEMA` copies pybrowserlogin's `sqlitestore.SCHEMA` rather than
+  importing it.** A migration a store has run never changes, so a library release that moves its
+  tables earns a new migration. `test_browser_login` fails until one is added. pybrowserlogin
+  writes those tables through `Store.write`, so its writes queue with doit's under one lock.
 - **The store keeps an `imports` table nothing writes.** It is the only record of what each desk's
   files added when they moved onto the service.
 - **`readers/projects.py` picks the focus project itself.** projects serves its items and which
