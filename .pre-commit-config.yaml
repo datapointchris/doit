@@ -1,4 +1,4 @@
-# forge-toolchain: 76
+# forge-toolchain: 79
 fail_fast: true
 default_stages: [pre-commit]
 repos:
@@ -290,8 +290,9 @@ repos:
   # pytest in a `test` group that a plain `uv run` leaves out. --all-packages,
   # because under a workspace root that is itself a built package, `uv run`
   # installs the root alone, and mypy reads each member's imports as missing.
-  # The probe takes the same flags, because `uv run` syncs exactly, and a probe
-  # without them would uninstall what the check then installs again.
+  # The probe takes the same flags, because a probe without them installs no
+  # extra or group. Where mypy sits in one, it would then read mypy as absent,
+  # and nothing would be type-checked.
   #
   # mypy's own stub installer stays off. It runs `python -m pip`, and a uv
   # environment holds no pip. A repo declares its typeshed stubs in a group.
@@ -397,15 +398,15 @@ repos:
   # place the moment the command has cd'd. files: still gates whether it runs.
   - repo: local
     hooks:
-      - id: vue-eslint
-        name: eslint (vue)
+      - id: vue-eslint-cli-web
+        name: eslint (vue)-cli-web
         entry: bash -c 'cd cli/web && npm run lint:fix'
         language: system
         pass_filenames: false
         files: '^cli/web/.*\.(vue|js|ts|jsx|tsx)$'
 
-      - id: vue-prettier
-        name: prettier (vue)
+      - id: vue-prettier-cli-web
+        name: prettier (vue)-cli-web
         # --no-install: npx otherwise downloads the newest prettier wherever the
         # component's lock holds none.
         entry: bash -c 'cd cli/web && npx --no-install prettier --write .'
@@ -413,14 +414,44 @@ repos:
         pass_filenames: false
         files: '^cli/web/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
 
-      - id: vue-typecheck
-        name: typecheck (vue)
+      - id: vue-typecheck-cli-web
+        name: typecheck (vue)-cli-web
         # --if-present: a plain-JS Vue app has nothing to typecheck, and that is
         # a true answer rather than a gap. Every other hook here stays strict.
         entry: bash -c 'cd cli/web && npm run --if-present typecheck'
         language: system
         pass_filenames: false
         files: '^cli/web/.*\.(vue|ts|tsx)$'
+  # Vue/Frontend
+  # Every hook runs from the component directory, so filenames are never passed:
+  # pre-commit hands them out repo-root-relative, which resolves to the wrong
+  # place the moment the command has cd'd. files: still gates whether it runs.
+  - repo: local
+    hooks:
+      - id: vue-eslint-web
+        name: eslint (vue)-web
+        entry: bash -c 'cd web && npm run lint:fix'
+        language: system
+        pass_filenames: false
+        files: '^web/.*\.(vue|js|ts|jsx|tsx)$'
+
+      - id: vue-prettier-web
+        name: prettier (vue)-web
+        # --no-install: npx otherwise downloads the newest prettier wherever the
+        # component's lock holds none.
+        entry: bash -c 'cd web && npx --no-install prettier --write .'
+        language: system
+        pass_filenames: false
+        files: '^web/.*\.(vue|js|ts|jsx|tsx|css|scss|json)$'
+
+      - id: vue-typecheck-web
+        name: typecheck (vue)-web
+        # --if-present: a plain-JS Vue app has nothing to typecheck, and that is
+        # a true answer rather than a gap. Every other hook here stays strict.
+        entry: bash -c 'cd web && npm run --if-present typecheck'
+        language: system
+        pass_filenames: false
+        files: '^web/.*\.(vue|ts|tsx)$'
 
 # generated:github-actions - GitHub Actions
   # Both arguments are spelled the GNU way, which jactionlint 2 requires and
