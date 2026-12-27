@@ -1,5 +1,6 @@
 import { parse, stringify } from 'yaml'
 import type { RecordKind, Settings } from '../api/records'
+import { FIELD_HELP } from './field-help'
 
 // What a form edits: a record of the pursuits register, or a goal.
 export type FormKind = RecordKind | 'goals'
@@ -73,18 +74,15 @@ export const CONTROLS: Record<FormKind, readonly Control[]> = {
   ],
 }
 
-// The settings the service fills itself, which a form neither shows nor sends.
-// A goal's unit follows from its measure, so a stale one would refuse the save.
-const SERVICE_FILLED: Record<FormKind, readonly string[]> = { pursuits: [], piles: [], cycles: [], goals: ['unit'] }
-
-// The settings a form edits: every one but those the service fills itself.
+// The settings a form edits: every one but those the schema marks as the
+// service's, which a form neither shows nor sends.
 export function editedSettings(kind: FormKind, settings: Settings): Settings {
-  return Object.fromEntries(Object.entries(settings).filter(([key]) => !SERVICE_FILLED[kind].includes(key)))
+  return Object.fromEntries(Object.entries(settings).filter(([key]) => !FIELD_HELP[kind].filled.includes(key)))
 }
 
 // The settings fields a control holds, which the `fields` block leaves out.
 export function controlledKeys(kind: FormKind): Set<string> {
-  const keys = new Set<string>(SERVICE_FILLED[kind])
+  const keys = new Set<string>(FIELD_HELP[kind].filled)
   for (const control of CONTROLS[kind]) {
     if (control.kind === 'pace') {
       keys.add('cadence')

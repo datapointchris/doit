@@ -1,11 +1,12 @@
 """doit's service on a store holding an invented week, on a clock that starts inside it, for the page's smoke.
 
 docker-compose.dev.yml runs this in the service's own image, so the page meets
-the release's routes. It seeds an empty store as a person would have built it
-from Monday 2026-11-30: four pursuits, the tracked week, a goal of eight hours
-of reading a week, and a journal shaped like the week of 2026-12-07's. Every
-record is invented. The goal's first week has ended, so its period waits for
-review. Then it serves as the image does, with every view's clock starting at
+the release's routes. It seeds an empty store with the pursuits, the tracked
+week, the goals and the journal that `PURSUITS`, `TRACKED_WEEK`, `seed()` and
+`JOURNAL` declare, as a person would have written them from Monday 2026-11-30.
+The journal is shaped like the week of 2026-12-07's, and every record is
+invented. read-weekly's first week has ended, so its period waits for review.
+Then it serves as the image does, with every view's clock starting at
 Saturday 2026-12-12 19:30 and running on. The provider names every login `dev`,
 so the seeded records name `dev` too.
 

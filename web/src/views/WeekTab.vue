@@ -13,7 +13,7 @@
             v-if="fit"
             :fit="fit" />
           <NoticeLine
-            v-else-if="fitRefusal"
+            v-if="fitRefusal"
             kind="refusal">
             The fit could not be read: {{ fitRefusal }}
           </NoticeLine>
@@ -25,11 +25,11 @@
           The week could not be read: {{ weekRefusal }}
         </NoticeLine>
         <p
-          v-else-if="!week"
+          v-if="!week && !weekRefusal"
           class="week__hint">
           Reading the week…
         </p>
-        <template v-else>
+        <template v-if="week">
           <WeekRows
             v-if="week.goals.length"
             :rows="week.goals"
@@ -63,22 +63,20 @@
           The closed periods could not be read: {{ periodsRefusal }}
         </NoticeLine>
         <details
-          v-else-if="waiting.length"
+          v-if="waiting.length"
           class="week__waiting"
           data-testid="week-waiting">
           <summary data-testid="week-waiting-line">
             {{ waiting.length }} {{ waiting.length === 1 ? 'period' : 'periods' }} closed · review ›
           </summary>
           <div class="week__reviews">
-            <template
+            <PeriodReview
               v-for="period in waiting"
-              :key="`${period.goal}/${period.starts_on}`">
-              <PeriodReview
-                v-if="versions[period.goal] !== undefined"
-                :period="period"
-                :version="versions[period.goal] ?? ''"
-                @answered="(answer) => answered(period, answer)" />
-            </template>
+              :key="`${period.goal}/${period.starts_on}`"
+              :period="period"
+              :version="period.goal_version"
+              @answered="(answer) => answered(period, answer)"
+              @stale="() => stale(period)" />
           </div>
         </details>
       </div>
@@ -94,8 +92,9 @@
 // The week at a glance: each goal's period against even pace with the days
 // that carried it, the fit's line opening the fit, the closed periods that
 // wait for review, and the tracked week's form. Every figure is a route's.
+// A read that fails keeps what the last one answered, with the failure beside it.
 import { computed, onMounted, ref } from 'vue'
-import { listGoals, waitingPeriods, type Period, type PeriodAnswerKind } from '../api/goals'
+import { waitingPeriods, type PeriodAnswerKind, type WaitingPeriod } from '../api/goals'
 import { readFit, readTrackedWeek, readWeek, type Fit, type Week } from '../api/week'
 import FitPanel from '../components/FitPanel.vue'
 import NoticeLine from '../components/NoticeLine.vue'
@@ -110,10 +109,8 @@ const week = ref<Week | null>(null)
 const weekRefusal = ref('')
 const fit = ref<Fit | null>(null)
 const fitRefusal = ref('')
-const waiting = ref<Period[]>([])
+const waiting = ref<WaitingPeriod[]>([])
 const periodsRefusal = ref('')
-// Each goal's version, which a period's answer names as the one it loaded.
-const versions = ref<Record<string, string>>({})
 const trackedRefusal = ref('')
 const notice = ref<Notice | null>(null)
 
@@ -147,9 +144,7 @@ async function readTheFit() {
 
 async function readThePeriods() {
   try {
-    const [periods, goals] = await Promise.all([waitingPeriods(), listGoals()])
-    waiting.value = periods.periods
-    versions.value = Object.fromEntries(goals.goals.map((goal) => [goal.name, goal.version]))
+    waiting.value = (await waitingPeriods()).periods
     periodsRefusal.value = ''
   } catch (error) {
     periodsRefusal.value = messageOf(error)
@@ -172,9 +167,17 @@ async function readPriced() {
   await Promise.all([readTheWeek(), readTheFit(), readThePeriods()])
 }
 
-async function answered(period: Period, answer: PeriodAnswerKind) {
+async function answered(period: WaitingPeriod, answer: PeriodAnswerKind) {
   notice.value = { kind: 'saved', text: `${period.goal}: the ${period.span_text} is answered ${answer}.` }
   await readPriced()
+}
+
+// Another writer moved the goal or answered the period, so the card's figures and version are read again.
+async function stale(period: WaitingPeriod) {
+  notice.value = null
+  await readPriced()
+  if (!periodsRefusal.value)
+    notice.value = { kind: 'note', text: `${period.goal} moved since the page read it, so the page read it again.` }
 }
 
 onMounted(() => Promise.all([readPriced(), readTheTrackedWeek()]))

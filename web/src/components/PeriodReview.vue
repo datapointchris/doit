@@ -73,13 +73,15 @@
 <script setup lang="ts">
 // One closed period that waits for review, and the four answers `doit goals
 // periods` takes, sent to the same route. The service says what each sets.
+// An answer refused as stale asks the tab to read the period again.
 import { ref } from 'vue'
 import { answerPeriod, type Period, type PeriodAnswer, type PeriodAnswerKind } from '../api/goals'
+import { Refused } from '../api/request'
 import ActionButton from './ActionButton.vue'
 import NoticeLine from './NoticeLine.vue'
 
 const props = defineProps<{ period: Period; version: string }>()
-const emit = defineEmits<{ answered: [answer: PeriodAnswerKind] }>()
+const emit = defineEmits<{ answered: [answer: PeriodAnswerKind]; stale: [refusal: string] }>()
 
 const amount = ref('')
 const note = ref('')
@@ -108,6 +110,7 @@ async function send(answer: PeriodAnswer) {
     emit('answered', answer.answer)
   } catch (error) {
     refusal.value = error instanceof Error ? error.message : String(error)
+    if (error instanceof Refused && error.status === 409) emit('stale', refusal.value)
   } finally {
     busy.value = null
   }

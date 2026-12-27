@@ -38,6 +38,11 @@ export interface Period {
   choices_text: string | null
 }
 
+// A period the periods list names as waiting, with the version of its goal that an answer sends.
+export interface WaitingPeriod extends Period {
+  goal_version: string
+}
+
 export interface Goal {
   name: string
   settings: GoalSettings
@@ -143,8 +148,8 @@ export function endGoal(name: string, reason: string, version: string): Promise<
   return request(`${goalPath(name)}/end`, { method: 'POST', body: { reason, version } })
 }
 
-export function waitingPeriods(): Promise<{ periods: Period[] }> {
-  return read<{ periods: Period[] }>(`${BASE}/periods`)
+export function waitingPeriods(): Promise<{ periods: WaitingPeriod[] }> {
+  return read<{ periods: WaitingPeriod[] }>(`${BASE}/periods`)
 }
 
 export function answerPeriod(name: string, startsOn: string, answer: PeriodAnswer, version: string): Promise<{ changed: boolean }> {

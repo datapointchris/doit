@@ -11,6 +11,7 @@ interface PropertySchema {
   description?: string
   enum?: unknown[]
   examples?: unknown[]
+  readOnly?: boolean
 }
 
 interface RecordsSchema {
@@ -40,6 +41,8 @@ export interface FieldHelp {
   fields: ReadonlyMap<string, string>
   // The values a field's schema names, as its enum or its examples, for a `choice` control.
   choices: ReadonlyMap<string, readonly string[]>
+  // The settings the schema marks readOnly, which the service fills itself.
+  filled: readonly string[]
 }
 
 function helpOf(name: PropertySchema, settings: Record<string, PropertySchema>): FieldHelp {
@@ -49,7 +52,10 @@ function helpOf(name: PropertySchema, settings: Record<string, PropertySchema>):
       .map(([key, field]) => [key, (field.enum ?? field.examples ?? []).map(String)] as const)
       .filter(([, values]) => values.length > 0),
   )
-  return { name: name.description ?? '', fields, choices }
+  const filled = Object.entries(settings)
+    .filter(([, field]) => field.readOnly === true)
+    .map(([key]) => key)
+  return { name: name.description ?? '', fields, choices, filled }
 }
 
 function recordsHelp(schema: RecordsSchema): FieldHelp {

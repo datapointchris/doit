@@ -4,6 +4,11 @@
     aria-label="the tracked week"
     data-testid="tracked-week">
     <h2>the tracked week</h2>
+    <NoticeLine
+      v-if="refusal"
+      kind="refusal">
+      {{ refusal }}
+    </NoticeLine>
     <p
       v-if="edit"
       class="tracked-week__hint"
@@ -117,13 +122,8 @@
         </div>
       </div>
     </template>
-    <NoticeLine
-      v-else-if="refusal"
-      kind="refusal">
-      {{ refusal }}
-    </NoticeLine>
     <p
-      v-else
+      v-else-if="!refusal"
       class="tracked-week__hint">
       Reading the tracked week…
     </p>

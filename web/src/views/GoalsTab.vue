@@ -11,6 +11,11 @@
 
     <div class="goals__body">
       <div class="goals__main">
+        <NoticeLine
+          v-if="loadRefusal"
+          kind="refusal">
+          {{ loadRefusal }}
+        </NoticeLine>
         <section
           v-if="name === null && list && list.long_run.length"
           class="goals__panel"
@@ -197,13 +202,8 @@
             </div>
           </div>
         </div>
-        <NoticeLine
-          v-else-if="loadRefusal"
-          kind="refusal">
-          {{ loadRefusal }}
-        </NoticeLine>
         <p
-          v-else
+          v-else-if="!loadRefusal"
           class="goals__hint">
           Reading the goal…
         </p>
@@ -217,7 +217,8 @@
             v-if="readings.goal.waiting && readings.goal.waiting.review === 'pending'"
             :period="readings.goal.waiting"
             :version="readings.goal.version"
-            @answered="answered" />
+            @answered="answered"
+            @stale="staleAnswer" />
           <table
             class="goals__periods"
             data-testid="goal-periods">
@@ -373,6 +374,7 @@ async function readTheGoal(name: string): Promise<GoalReadings | null> {
     const read = await readGoal(name)
     if (!isCurrent(name)) return null
     readings.value = read
+    loadRefusal.value = ''
     const key = editKey('goals', name)
     if (read === null) {
       delete edits[key]
@@ -514,6 +516,16 @@ async function answered(answer: PeriodAnswerKind) {
   if (name === null) return
   notice.value = { kind: 'saved', text: `The period is answered ${answer}.` }
   await readAgain(name)
+}
+
+// Another writer moved the goal or answered the period, so the card's figures and version are read again.
+async function staleAnswer() {
+  const name = props.name
+  if (name === null) return
+  notice.value = null
+  await readAgain(name)
+  if (isCurrent(name) && !loadRefusal.value)
+    notice.value = { kind: 'note', text: `${name} moved since the page read it, so the page read it again.` }
 }
 </script>
 
