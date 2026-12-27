@@ -1522,15 +1522,6 @@ def test_zeroing_the_register_writes_one_state_snapshot_not_one_per_pursuit():
     assert sum('state_at_log' in record for record in records) == 1
 
 
-def test_an_unknown_key_in_a_sibling_block_is_refused():
-    """A file that refuses one typo and silently defaults another teaches the
-    reader it is strict, and they stop proofreading the half that is not."""
-    document = pursuits.parse_register('pursuits:\n  a:\n    cadence: 3d\nforecast:\n  budget_minute: 90\n', 'pursuits.yml')
-
-    with pytest.raises(pursuits.RegisterError, match='budget_minute'):
-        pursuits.settings_from_document(document, 'pursuits.yml')
-
-
 def test_the_explain_payload_carries_the_zero_point_each_balance_counts_from(sandbox):
     state = built(sandbox)
     payload = pursuits.explain_payload(state)

@@ -106,8 +106,8 @@ func (c *Client) Trend(ctx context.Context, days *int) (json.RawMessage, Trend, 
 	return raw, answer, err
 }
 
-// TakeForecast takes a forecast at budget minutes a day, or at the register's
-// budget where budget is nil, and stores it. It answers the reading as the
+// TakeForecast takes a forecast at budget minutes a day, or at the tracked
+// week's budget where budget is nil, and stores it. It answers the reading as the
 // service sent it, for a --json that prints it whole, beside the reading read.
 // Where the answer cannot be read, the reading is still stored, so the body
 // comes back beside the error, and the error says so.

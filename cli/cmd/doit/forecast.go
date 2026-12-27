@@ -18,8 +18,9 @@ func newForecastCommand() *cobra.Command {
 		Short: "Your pursuits run forward, to show whether their paces fit your days",
 		Long: "Your pursuits run forward, to show whether their paces fit your days.\n\n" +
 			"A forecast runs the register, the document `doit pursuits edit` opens, through the real\n" +
-			"draw, and stores what it predicted. Once enough time has passed, a trend grades that\n" +
-			"against what you logged.",
+			"draw, and stores what it predicted. Each day holds the minutes that the tracked week\n" +
+			"takes as free, which `doit tracked-week set --budget-minutes` sets. Once enough time\n" +
+			"has passed, a trend grades that against what you logged.",
 		Example: "  doit forecast run    take a forecast now and store it\n" +
 			"  doit forecast show   read the newest one back\n" +
 			"  doit forecast trend  how earlier forecasts held up",
@@ -35,7 +36,7 @@ func newForecastRunCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Take a forecast from the register as it stands, and store it",
-		Example: "  doit forecast run               at the daily budget the register declares\n" +
+		Example: "  doit forecast run               at the daily budget the tracked week declares\n" +
 			"  doit forecast run --budget 120  what two hours a day would get done\n" +
 			"  doit forecast run --json        the same reading as data",
 		Args: cobra.NoArgs,
@@ -60,7 +61,7 @@ func newForecastRunCommand() *cobra.Command {
 			return screens.Forecast(cmd.OutOrStdout(), reading, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
 	}
-	cmd.Flags().Var((*minutesAboveZero)(&budget), "budget", "Minutes a day to spend, overriding the register")
+	cmd.Flags().Var((*minutesAboveZero)(&budget), "budget", "Minutes a day to spend, overriding the tracked week's budget")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }

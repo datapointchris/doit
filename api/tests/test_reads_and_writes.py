@@ -460,6 +460,48 @@ def test_forecasts_are_listed_whole_unless_summaries_are_asked_for(store):
     assert client.get('/api/v1/forecasts', params={'summaries': True}).json() == [summary]
 
 
+def test_a_forecast_takes_its_day_from_the_tracked_week_and_a_set_names_the_version_it_loaded(store):
+    """A set sent again after its answer was lost names the version before it, and is answered 200 with `changed: false`."""
+    client = client_for(store)
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
+    unset = client.get('/api/v1/tracked-week').json()
+    week = {'hours': 84, 'taken': {'job': 10}, 'habits_inside': {}, 'budget_minutes': 90}
+
+    first = client.put('/api/v1/tracked-week', json={**week, 'version': unset['version']})
+    sent_again = client.put('/api/v1/tracked-week', json={**week, 'version': unset['version']})
+    unnamed = client.put('/api/v1/tracked-week', json={**week, 'hours': 80})
+    unknown_pursuit = client.put('/api/v1/tracked-week', json={**week, 'habits_inside': {'7': 'nothing'}, 'version': 'x'})
+    taken = client.post('/api/v1/forecasts', json={}).json()
+
+    assert (unset['version'], unset['budget_minutes'], unset['forecast_day_minutes']) == ('', None, 120)
+    assert (first.status_code, first.json()['changed'], first.json()['tracked_week']['taken']) == (200, True, {'job': 10.0})
+    assert (sent_again.status_code, sent_again.json()['changed']) == (200, False)
+    assert unnamed.status_code == 428
+    assert unknown_pursuit.status_code == 422
+    assert taken['budget_minutes'] == 90
+
+
+def test_a_pursuits_save_that_removes_a_pursuit_a_habit_row_names_leaves_the_next_set_unrefused(store):
+    """`--habit-inside 7=exercise`, a pursuits save without exercise, then a set of the budget alone.
+
+    The set carries the row unrefused, and the read names it.
+    """
+    client = client_for(store)
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
+    week = {'hours': None, 'taken': {}, 'habits_inside': {'7': 'exercise'}, 'budget_minutes': None}
+    counted = client.put('/api/v1/tracked-week', json={**week, 'version': ''}).json()['tracked_week']
+    save_document(client, 'pursuits', 'pursuits:\n  work:\n    cadence: 1d\n').raise_for_status()
+
+    budget_only = client.put('/api/v1/tracked-week', json={**week, 'budget_minutes': 60, 'version': counted['version']})
+    moved_to_nothing = client.put('/api/v1/tracked-week', json={**week, 'habits_inside': {'7': 'nothing'}, 'version': 'x'})
+
+    assert counted['habits_inside_missing_pursuit'] == []
+    assert budget_only.status_code == 200
+    assert budget_only.json()['tracked_week']['habits_inside_missing_pursuit'] == ['7']
+    assert client.get('/api/v1/tracked-week').json()['habits_inside_missing_pursuit'] == ['7']
+    assert moved_to_nothing.status_code == 422
+
+
 HOURS_SCHEMA = json.loads((Path(__file__).resolve().parents[2] / 'schemas' / 'hours-with-claude.schema.json').read_text())
 
 

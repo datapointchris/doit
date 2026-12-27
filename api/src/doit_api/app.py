@@ -44,8 +44,10 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from doit import forecast
 from doit import journal
 from doit import sources
+from doit import tracked_week
 from doit.desk_nudge import Answer
 
 from . import documents
@@ -183,7 +185,36 @@ class FocusEndBody(Strict):
 
 
 class ForecastBody(Strict):
-    budget_minutes: int | None = Field(None, gt=0, description="Minutes a day to spend. The register's budget when omitted.")
+    budget_minutes: int | None = Field(None, gt=0, description="Minutes a day to spend. The tracked week's budget when omitted.")
+
+
+class TrackedWeekBody(Strict):
+    """The whole tracked week, as a set replaces it. A field left out states nothing."""
+
+    hours: float | None = Field(
+        None, description=f'Every hour a week you track, above 0 and at most {tracked_week.HOURS_IN_A_WEEK}. Null states none.'
+    )
+    taken: dict[str, float] = Field(
+        default_factory=dict, description='The hours a week that carry no goal, by a name of your own, such as {"job": 10}.'
+    )
+    habits_inside: dict[str, str] = Field(
+        default_factory=dict,
+        description='Each life habit, by its id, whose time a pursuit\'s own logs already hold, such as {"7": "exercise"}.',
+    )
+    budget_minutes: int | None = Field(
+        None,
+        description=(
+            f'The minutes a day the forecast takes as free, from 1 to {tracked_week.MINUTES_IN_A_DAY}. '
+            f'Null takes the default of {forecast.DEFAULT_BUDGET_MINUTES}.'
+        ),
+    )
+    version: str | None = Field(
+        None,
+        description=(
+            'The version the set loaded: the `version` that GET of the tracked week answered. A set on a version another '
+            'set has moved past is refused with 409, and one naming none with 428.'
+        ),
+    )
 
 
 def create_app(
@@ -538,6 +569,25 @@ def create_app(
     def focus_end(body: FocusEndBody, caller: Person) -> dict:
         """End the focus in force now. Refused with 409 where none is in force."""
         return views.end_focus(body.reason, caller.who)
+
+    @api.get('/tracked-week')
+    def tracked_week_show(caller: Person) -> dict:
+        """The tracked week, and the version a set of it names. With none set, each field states nothing."""
+        return views.tracked_week()
+
+    @api.put('/tracked-week')
+    def tracked_week_set(body: TrackedWeekBody, caller: Person) -> dict:
+        """Replace the tracked week whole. It is validated first, and a refusal names the first fault and writes nothing.
+
+        The set names the version it loaded. One that another set has moved past is refused with 409, naming the
+        version held, and one naming none with 428. A set of what the week already holds answers `changed: false`.
+        """
+        if body.version is None:
+            raise PreconditionRequired(
+                'a set of the tracked week names the version of it the set loaded, and this one names none. '
+                'Run `doit update` for a doit that sends it.'
+            )
+        return views.set_tracked_week(body.model_dump(exclude={'version'}), body.version, caller.who)
 
     @api.get('/forecasts')
     def forecast_list(

@@ -102,7 +102,7 @@ func newRootCommand() *cobra.Command {
 	root.AddCommand(
 		newNextCommand(), newTodayCommand(), newDashboardCommand(), newIngestionCommand(), tui,
 		newHappenedCommand(), newForecastCommand(),
-		newPursuitsCommand(), newFocusCommand(), newReviewCommand(), newSourcesCommand(),
+		newPursuitsCommand(), newFocusCommand(), newTrackedWeekCommand(), newReviewCommand(), newSourcesCommand(),
 		newAuthCommand(), newConfigCommand(), newShellCommand(), newUpdateCommand(), newDeskNudgeCommand(),
 	)
 	return root

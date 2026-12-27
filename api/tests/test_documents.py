@@ -16,9 +16,6 @@ from doit_api.store import Store
 from doit_api.store import StoreAheadOfRelease
 
 PURSUITS = """\
-forecast:
-  budget_minutes: 120
-
 pursuits:
   tasks:
     description: Clear one task
@@ -70,6 +67,34 @@ def test_saving_refuses_an_adapter_with_no_reader_and_a_weight_after_the_contrac
     assert 'weight is replaced by delay_cost' in weighted.json()['message']
     assert set(readers.pile_reads) == set(piles.ADAPTERS), 'every adapter that a save accepts has a read'
     assert [json.loads(row['settings'])['adapter'] for row in client.get('/api/v1/history/piles').json()] == ['fleet-inbox']
+
+
+def test_a_held_register_with_a_forecast_block_answers_every_view_and_a_save_of_it_is_refused(store):
+    """A register saved before the tracked week still holds the block, and the person deletes it at their next save.
+
+    `doit tracked-week set --budget-minutes 60` after the migration, then a
+    save of that register: the refusal states the 60 and offers no command
+    that would put the block's 90 back.
+    """
+    client = client_for(store)
+    held = '# the day\nforecast:\n  budget_minutes: 90\n\n' + PURSUITS
+    with store.write() as connection:
+        Store.put(connection, 'documents', 'pursuits', {'text': held, 'edited_by': 'chris'}, '2026-11-01T00:00:00.000Z')
+
+    views = [client.get(path) for path in ('/api/v1/pursuits', '/api/v1/next', '/api/v1/today', '/api/v1/pursuits/register')]
+    refused_unset = save_document(client, 'pursuits', held).json()['message']
+    week: dict[str, object] = {'hours': None, 'taken': {}, 'habits_inside': {}, 'budget_minutes': 60, 'version': ''}
+    client.put('/api/v1/tracked-week', json=week).raise_for_status()
+    refused_set = save_document(client, 'pursuits', held)
+    saved = save_document(client, 'pursuits', PURSUITS)
+
+    assert [view.status_code for view in views] == [200, 200, 200, 200]
+    assert 'lines 2 to 3' in refused_unset
+    assert '`doit tracked-week set --budget-minutes 90`' in refused_unset
+    assert refused_set.status_code == 422
+    assert 'takes 60 minutes a day' in refused_set.json()['message']
+    assert '--budget-minutes 90' not in refused_set.json()['message']
+    assert saved.status_code == 200
 
 
 STRETCH = 'items:\n  stretch:\n    description: Stretch\n    cadence: 1w\n'

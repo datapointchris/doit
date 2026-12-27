@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:tracked-week:v1",
+  "title": "doit tracked-week show",
+  "description": "The tracked week, as GET /api/v1/tracked-week answers it and doit tracked-week show --json prints it. A set of it is PUT /api/v1/tracked-week with every field and the version it was built on. A version that another set has moved past is refused with 409, naming the version held, and a set naming none with 428. PUT answers {\"tracked_week\": <this>, \"changed\": <whether it wrote>}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "hours",
+    "taken",
+    "habits_inside",
+    "habits_inside_missing_pursuit",
+    "budget_minutes",
+    "forecast_day_minutes",
+    "edited_by",
+    "valid_from",
+    "version"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "hours": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 168,
+      "description": "Every hour a week the person tracks. Null where none is stated."
+    },
+    "taken": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 168
+      },
+      "description": "The hours a week that carry no goal, by a name of the person's own, such as {\"job\": 10}."
+    },
+    "habits_inside": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[0-9]+$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Each life habit, by its id, mapped to the pursuit whose own logs already hold its time, such as {\"7\": \"exercise\"}."
+    },
+    "habits_inside_missing_pursuit": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9]+$"
+      },
+      "description": "Each habit id in habits_inside whose pursuit the register does not declare, as after a save that renamed or removed it, in id order. Such a habit counts on its own, and a set carries its row unrefused."
+    },
+    "budget_minutes": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "exclusiveMinimum": 0,
+      "maximum": 1440,
+      "description": "The minutes a day the forecast takes as free, as the tracked week states them. Null where it states none."
+    },
+    "forecast_day_minutes": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "description": "The minutes a day a forecast takes as free: budget_minutes, or the forecast's default where it is null."
+    },
+    "edited_by": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The login that set this tracked week. Null where none was ever set."
+    },
+    "valid_from": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When this tracked week was set, ISO 8601 UTC to the millisecond. Null where none was ever set."
+    },
+    "version": {
+      "type": "string",
+      "description": "The version a set built on this tracked week names. It is opaque, as an HTTP ETag is: compare it only for equality, and send it back as it was read. A set also answers the version it left. It is the empty string where none was ever set, which a first set names."
+    }
+  }
+}

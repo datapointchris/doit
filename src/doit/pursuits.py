@@ -504,35 +504,56 @@ def heading_fault(name: str, config: dict) -> None:
                 raise RegisterError(f'{where}: evidence needs evidence_time, the field saying when each row happened')
 
 
-def block_of(document: dict, key: str, known: set[str], where: object) -> dict:
-    """One of the register's sibling blocks, validated against the keys it accepts.
+def refuse_forecast_block(text: str, tracked_budget: int | None) -> None:
+    """Refuse a save of the register whose text declares a `forecast` block, naming the block's lines.
 
-    Siblings of `pursuits:` rather than keys on one, because each states a fact
-    about the person and not about any single strand. Kept in the same document
-    so there is one thing to edit.
+    The tracked week holds the forecast's day, so nothing reads the block. A
+    read of the register passes it, because a register saved before the
+    tracked week still holds one, and PyYAML keeps no comments to rewrite that
+    text with. A save is where the person is editing the text, so the save
+    names the lines to delete.
 
-    An unknown key is refused here for the reason it is refused on a pursuit: a
-    file that turns one typo away silently and refuses another teaches the reader
-    it is strict, and they stop proofreading the half that is not. `budget_minute:
-    90` reverting to a default nobody chose is the same silent misallocation a
-    misspelled `delay_cost` would be.
+    ``tracked_budget`` is the tracked week's `budget_minutes`. Where it holds
+    one, the refusal states it, because a `doit tracked-week set` since the
+    migration may have moved it past the block's value. Only where it holds
+    none does the refusal offer the block's value to set.
     """
-    block = document.get(key) or {}
-    if not isinstance(block, dict):
-        raise RegisterError(f'{where}: `{key}` must be a mapping of settings')
-    unknown = set(block) - known
-    if unknown:
-        raise RegisterError(f'{where}: {key} has unknown key(s) {", ".join(sorted(unknown))}. Accepted: {", ".join(sorted(known))}')
-    return block
+    try:
+        node = yaml.compose(text, Loader=SafeLoader)
+    except yaml.YAMLError:
+        return
+    if not isinstance(node, yaml.MappingNode):
+        return
+    for key, value in node.value:
+        if isinstance(key, yaml.ScalarNode) and key.value == 'forecast':
+            first, last = key.start_mark.line + 1, last_line_of(value)
+            lines, them = (f'line {first}', 'it') if first == last else (f'lines {first} to {last}', 'them')
+            block = parse_register(text, 'pursuits').get('forecast')
+            declared = block.get('budget_minutes') if isinstance(block, dict) else None
+            refused = f"the forecast block at {lines} declares the forecast's day, which the tracked week holds. Delete {them}."
+            if tracked_budget is not None:
+                raise RegisterError(
+                    f'{refused} The tracked week takes {tracked_budget} minutes a day as free, '
+                    'and `doit tracked-week set --budget-minutes <minutes>` changes it'
+                )
+            if isinstance(declared, int) and not isinstance(declared, bool) and declared > 0:
+                raise RegisterError(
+                    f'{refused} The tracked week states no budget, so a forecast takes the default. '
+                    f"To take the block's {declared} minutes, run `doit tracked-week set --budget-minutes {declared}`"
+                )
+            raise RegisterError(
+                f'{refused} The tracked week states no budget, so a forecast takes the default, '
+                'and `doit tracked-week set --budget-minutes <minutes>` sets one'
+            )
 
 
-def settings_from_document(document: dict, where: object) -> dict:
-    """The register's `forecast:` block — what a day is assumed to hold — validated."""
-    settings = block_of(document, 'forecast', {'budget_minutes'}, where)
-    budget = settings.get('budget_minutes')
-    if budget is not None and (not isinstance(budget, int) or isinstance(budget, bool) or budget <= 0):
-        raise RegisterError(f'{where}: forecast.budget_minutes must be a positive whole number')
-    return settings
+def last_line_of(node: yaml.Node) -> int:
+    """The line, counted from 1, that a YAML node's last character sits on."""
+    while isinstance(node, yaml.MappingNode | yaml.SequenceNode) and node.value:
+        last = node.value[-1]
+        node = last[1] if isinstance(last, tuple) else last
+    end = node.end_mark
+    return end.line + (1 if end.column else 0)
 
 
 def piles_from_document(document: dict, pursuits: dict, where: object) -> dict:

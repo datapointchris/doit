@@ -105,6 +105,7 @@ naming the flag that would have answered.
 | What happened over a window, and who did it | `happened` | every `completions:` entry, the journal and the evidence cache, the review completions |
 | Is each goal getting what it asked for | `pursuits drift` | the journal and how often each pursuit was offered each day |
 | Would this register fit in my days | `forecast run`, `forecast trend` | the register and the journal run through the real draw, then each stored forecast against the journal |
+| How many hours does my week hold, and what does a forecast take as free | `tracked-week show`, `tracked-week set` | the tracked week |
 | What is due to revisit or practice | `review due` | the review register and its completions |
 | Where does each item that ingestion holds for me go | `dashboard --lane ingestion-review`, then `ingestion items place` or `drop` | ingestion's review queue, read and decided through the service |
 | Which apps does doit ask | `sources list` | the sources, each read once by the service |
@@ -137,6 +138,9 @@ doit pursuits reset chores                    # move the zero point to now, whic
 doit pursuits drift                           # what each goal asked for against what got done
 doit forecast run                             # the register run forward through the real order
 doit forecast trend                           # what earlier forecasts predicted, against what got logged
+doit tracked-week set --budget-minutes 120    # the minutes a day a forecast takes as free
+doit tracked-week set --hours 84 --taken job=10
+                                              # the hours a week you track, and those no goal carries
 ```
 
 A pursuit is a strand of life you want to spend attention on. It declares two separate things:
@@ -341,7 +345,10 @@ keeps the name, the date and the score.
 
 The forecast walks the real order against a journal it builds as it goes, over a week, two weeks and
 a month. Nothing in the order is sampled, so one walk is the reading. Each simulated day applies the
-focus in force that day, so a focus lapses inside the walk. A day's budget is `forecast.budget_minutes` in the register, or `--budget` on the command.
+focus in force that day, so a focus lapses inside the walk. A day's budget is `--budget` on the
+command, or the tracked week's `budget_minutes`, which `doit tracked-week set --budget-minutes`
+sets, or 120 minutes where neither says. A register saved with a `forecast:` block still reads,
+and its next save is refused naming the block's lines, because the tracked week holds the day.
 The forecast simulates the competition for that budget, because whether a register's goals fit in its
 days cannot be read off the page.
 
@@ -790,8 +797,8 @@ it against the service and a stand-in provider, through `docker-compose.dev.yml`
 ## The service — one store, and every view computed behind it
 
 `api/` is doit as a service: a FastAPI app over one SQLite database. It holds the three
-documents a person edits — the pursuits, the review register and the sources — and the journal,
-the review completions, the offered counts and the forecast readings. Every pursuit, review,
+documents a person edits — the pursuits, the review register and the sources — and the tracked
+week, the journal, the review completions, the offered counts and the forecast readings. Every pursuit, review,
 lane, forecast and source view has a route, and the CLI's `--json` prints that route's answer.
 
 The CLI is the service's client. A command that reads asks a route and renders what it answers,
@@ -810,6 +817,15 @@ is one copy of each.
   never overwrite each other unseen. A save of the text already held succeeds whatever version it
   names. So a save sent again after a lost answer is answered 200, with the same `version` and
   `changed: false`. `schemas/document.schema.json` is the shape of the read.
+- **The tracked week is one record, set the same way.** `GET /api/v1/tracked-week` answers its
+  hours, its `taken` rows, its `habits_inside`, its `budget_minutes` and a `version`, a hash of
+  those values. `PUT` replaces it whole and sends that `version` back, refused with 409 and 428 as
+  a document save is. `doit tracked-week set` reads it, changes the fields its flags name, and
+  sends the rest as it read them. A set refuses a `habits_inside` row it adds or changes whose
+  pursuit the register lacks. A held row whose pursuit a register save renamed or removed rides
+  along unrefused, counts its habit on its own, and is named in `habits_inside_missing_pursuit`.
+  `GET /api/v1/history/tracked_week` is every version it held.
+  `schemas/tracked-week.schema.json` is the shape of the read.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a

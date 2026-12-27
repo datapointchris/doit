@@ -9,7 +9,8 @@ those tables follows the SQL:2011 system-versioned temporal-table pattern: a row
 carries `valid_from`, and a trigger copies the row an update or a delete replaced
 into `<table>_history` with the `valid_to` that closed it. SQLite has no native
 system versioning, so the triggers are the mechanism. The table can then be read
-as of any instant, and two reads diff.
+as of any instant, and two reads diff. The tracked week is config of the same
+kind that no document holds: `doit tracked-week set` writes its one row.
 
 **Records, appended.** The journal, forecast readings and the desk nudge's answers
 are events. Each is keyed on what identifies it: a journal entry's UUIDv7, a
@@ -80,7 +81,6 @@ VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     'documents': ('name', ('text', 'edited_by')),
     'pursuits': ('name', ('settings',)),
     'pursuit_cycles': ('name', ('settings',)),
-    'forecast_settings': ('singleton', ('budget_minutes',)),
     'review_entries': ('id', ('block', 'description', 'cadence', 'command', 'show')),
     'sources': ('id', ('block', 'adapter', 'command', 'timeout', 'lanes')),
     # Read by entry, which holds one row a day, so nothing writes it through `put`.
@@ -88,9 +88,35 @@ VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     'desk_nudge_answers': ('nudge_id', ('answer', 'fired_at', 'answered_at', 'machine', 'recorded_by', 'stored_at')),
     'focuses': ('focus_id', ('statement', 'until', 'emphasis', 'set_by', 'set_at', 'ended_at', 'end_reason')),
     'piles': ('name', ('settings',)),
+    'tracked_week': ('singleton', ('hours', 'taken', 'habits_inside', 'budget_minutes', 'edited_by')),
 }
 
-FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'forecast_settings', 'review_entries', 'sources')
+FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'review_entries', 'sources')
+
+# The forecast's day as the first migration made it, which `TRACKED_WEEK_SCHEMA`
+# copies into `tracked_week` and drops. It is text rather than built from
+# `TABLE_COLUMNS`, so a new store still runs every migration as written.
+FORECAST_SETTINGS_SCHEMA = """
+CREATE TABLE forecast_settings (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
+     valid_from TEXT NOT NULL);
+CREATE TABLE forecast_settings_history (
+        singleton INTEGER NOT NULL CHECK (singleton = 1),
+        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
+     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (singleton, valid_from, valid_to));
+CREATE INDEX forecast_settings_history_by_key ON forecast_settings_history (singleton, valid_from);
+CREATE TRIGGER forecast_settings_keeps_what_an_update_replaced AFTER UPDATE ON forecast_settings
+BEGIN
+    INSERT INTO forecast_settings_history (singleton, budget_minutes, valid_from, valid_to)
+    VALUES (OLD.singleton, OLD.budget_minutes, OLD.valid_from, NEW.valid_from);
+END;
+CREATE TRIGGER forecast_settings_keeps_what_a_delete_removed AFTER DELETE ON forecast_settings
+BEGIN
+    INSERT INTO forecast_settings_history (singleton, budget_minutes, valid_from, valid_to)
+    VALUES (OLD.singleton, OLD.budget_minutes, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+END;
+"""
 
 # A pursuit's settings are the mapping the pursuits document declares, held as JSON so a
 # pursuit reads back exactly as it was written. The facts a question about the
@@ -119,10 +145,6 @@ TABLE_COLUMNS = {
     """,
     'pursuits': f'name TEXT PRIMARY KEY, {PURSUIT_COLUMNS}',
     'pursuit_cycles': f'name TEXT PRIMARY KEY, {CYCLE_COLUMNS}',
-    'forecast_settings': """
-        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
-    """,
     'review_entries': """
         id TEXT PRIMARY KEY,
         block TEXT NOT NULL CHECK (block IN ('items', 'practice')),
@@ -189,6 +211,20 @@ TABLE_COLUMNS = {
         delay_cost NUMERIC GENERATED ALWAYS AS (json_extract(settings, '$.delay_cost')) VIRTUAL,
         -- What to run to work the pile down, shown on its row. Null where it declares none.
         command TEXT GENERATED ALWAYS AS (json_extract(settings, '$.command')) VIRTUAL,
+    """,
+    'tracked_week': """
+        -- The store holds one tracked week.
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        -- Every hour a week the person tracks. Null where none is stated.
+        hours REAL CHECK (hours IS NULL OR hours > 0),
+        -- The hours a week that carry no goal, by name, as a JSON object such as {"job": 10}.
+        taken TEXT NOT NULL CHECK (json_valid(taken)),
+        -- Each life habit counted inside a pursuit, by the habit's id, as a JSON object such as {"7": "exercise"}.
+        habits_inside TEXT NOT NULL CHECK (json_valid(habits_inside)),
+        -- The minutes a day the forecast takes as free. Null reads doit.forecast.DEFAULT_BUDGET_MINUTES.
+        budget_minutes INTEGER CHECK (budget_minutes IS NULL OR budget_minutes > 0),
+        -- The login that set it.
+        edited_by TEXT NOT NULL,
     """,
 }
 
@@ -401,6 +437,21 @@ CREATE TABLE IF NOT EXISTS browser_sessions (
 CREATE INDEX IF NOT EXISTS browser_sessions_by_expiry ON browser_sessions (expires_ts);
 """
 
+# The tracked week holds the forecast's day, which the pursuits document's
+# `forecast` block held. The budget the block last declared moves across, as of
+# when it was declared and under the login that last saved the document. The
+# warehouse keeps every version `forecast_settings` held.
+TRACKED_WEEK_SCHEMA = (
+    versioned_schema('tracked_week')
+    + """
+INSERT INTO tracked_week (singleton, hours, taken, habits_inside, budget_minutes, edited_by, valid_from)
+SELECT 1, NULL, '{}', '{}', budget_minutes, COALESCE((SELECT edited_by FROM documents WHERE name = 'pursuits'), 'doit-api'), valid_from
+FROM forecast_settings WHERE budget_minutes IS NOT NULL;
+DROP TABLE forecast_settings_history;
+DROP TABLE forecast_settings;
+"""
+)
+
 
 def journal_answers(record: dict, now: dt.datetime) -> tuple[str | None, float | None]:
     """An entry's day in the zone of `now` and its minutes, each as `doit.journal` reads them."""
@@ -428,7 +479,7 @@ def add_journal_answers(connection: sqlite3.Connection) -> None:
 # Applied in order, each once. `PRAGMA user_version` holds how many have run. A
 # change to the schema is appended here, never made to an entry a database has run.
 MIGRATIONS = (
-    ''.join(versioned_schema(table) for table in FIRST_VERSIONED_TABLES) + RECORDS_SCHEMA,
+    ''.join(versioned_schema(table) for table in FIRST_VERSIONED_TABLES) + FORECAST_SETTINGS_SCHEMA + RECORDS_SCHEMA,
     COMPLETION_HISTORY_SCHEMA,
     OFFERS_BY_DAY_SCHEMA,
     DESK_NUDGE_ANSWERS_SCHEMA,
@@ -440,6 +491,7 @@ MIGRATIONS = (
     add_journal_answers,
     SHELL_NUDGE_DROPPED_SCHEMA,
     BROWSER_LOGIN_SCHEMA,
+    TRACKED_WEEK_SCHEMA,
 )
 
 
@@ -1061,3 +1113,23 @@ class Store:
     def put_focus(connection: sqlite3.Connection, row: dict, at: str) -> str:
         """Write one focus, as set or as ended, keeping what it replaced in `focuses_history`."""
         return Store.put(connection, 'focuses', row['focus_id'], {**row, 'emphasis': json.dumps(row['emphasis'], sort_keys=True)}, at)
+
+    def tracked_week(self) -> dict | None:
+        """The tracked week as it stands, its JSON columns read back as mappings, or None where none was ever set."""
+        with self.connect() as connection:
+            return Store.tracked_week_in(connection)
+
+    @staticmethod
+    def tracked_week_in(connection: sqlite3.Connection) -> dict | None:
+        """The tracked week as ``connection`` sees it, so a set compares against what it replaces inside its own transaction."""
+        columns = ', '.join((*VERSIONED['tracked_week'][1], 'valid_from'))
+        row = connection.execute(f'SELECT {columns} FROM tracked_week WHERE singleton = 1').fetchone()
+        if row is None:
+            return None
+        return {**dict(row), 'taken': json.loads(row['taken']), 'habits_inside': json.loads(row['habits_inside'])}
+
+    @staticmethod
+    def put_tracked_week(connection: sqlite3.Connection, row: dict, at: str) -> str:
+        """Write the tracked week, keeping what it replaced in `tracked_week_history`."""
+        stored = {name: json.dumps(row[name], sort_keys=True) for name in ('taken', 'habits_inside')}
+        return Store.put(connection, 'tracked_week', 1, {**row, **stored}, at)

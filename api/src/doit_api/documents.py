@@ -61,7 +61,6 @@ class Config:
 
     pursuits: dict = field(default_factory=dict)
     piles: dict = field(default_factory=dict)
-    forecast: dict = field(default_factory=dict)
     cycles: list[Cycle] = field(default_factory=list)
     review: dict[str, dict] = field(default_factory=dict)
     registry: sources.Registry = field(default_factory=sources.Registry)
@@ -77,8 +76,12 @@ def loaded(text: str, name: str) -> dict:
     return document
 
 
-def parse_pursuits(text: str) -> tuple[dict, dict, dict, dict, list[Cycle]]:
-    """The pursuits document, its pursuits, its piles, its forecast settings and its cycles, or a refusal naming the first fault."""
+def parse_pursuits(text: str) -> tuple[dict, dict, dict, list[Cycle]]:
+    """The pursuits document, its pursuits, its piles and its cycles, or a refusal naming the first fault.
+
+    It reads past a `forecast` block, which a register saved before the tracked
+    week holds, so every view still answers from that text.
+    """
     try:
         document = pursuits.parse_register(text, 'pursuits')
         found = pursuits.pursuits_from_document(document, 'pursuits')
@@ -86,9 +89,19 @@ def parse_pursuits(text: str) -> tuple[dict, dict, dict, dict, list[Cycle]]:
             document,
             found,
             pursuits.piles_from_document(document, found, 'pursuits'),
-            pursuits.settings_from_document(document, 'pursuits'),
             pursuits.cycles_from_document(document, found, 'pursuits'),
         )
+    except pursuits.RegisterError as error:
+        raise BadRequest(f'pursuits: {error}') from error
+
+
+def refuse_saving_a_forecast_block(text: str, tracked_week: dict | None) -> None:
+    """Refuse a pursuits save whose text declares a `forecast` block, which the tracked week replaced.
+
+    ``tracked_week`` is the row the store holds, whose budget the refusal states.
+    """
+    try:
+        pursuits.refuse_forecast_block(text, None if tracked_week is None else tracked_week['budget_minutes'])
     except pursuits.RegisterError as error:
         raise BadRequest(f'pursuits: {error}') from error
 
@@ -112,12 +125,11 @@ def as_json(value: object) -> str:
 def projections(name: str, text: str) -> dict[str, dict[object, dict]]:
     """Each versioned table a document fills, with the rows it holds, keyed by the table's key."""
     if name == 'pursuits':
-        document, found, piles, forecast, _ = parse_pursuits(text)
+        document, found, piles, _ = parse_pursuits(text)
         return {
             'pursuits': {pursuit: {'settings': as_json(config)} for pursuit, config in found.items()},
             'piles': {pile: {'settings': as_json(config)} for pile, config in piles.items()},
             'pursuit_cycles': {entry['name']: {'settings': as_json(entry)} for entry in document.get('cycles') or []},
-            'forecast_settings': {1: {'budget_minutes': forecast.get('budget_minutes')}},
         }
     if name == 'review':
         return {
@@ -183,9 +195,15 @@ def stale(name: str, loaded: str, held) -> Conflict:
 
 
 def save(store: Store, name: str, text: str, edited_by: str, now: dt.datetime, loaded: str) -> dict:
-    """Write a document built on the version `loaded`, which a stale version refuses with 409."""
+    """Write a document built on the version `loaded`, which a stale version refuses with 409.
+
+    A pursuits text that declares a `forecast` block is refused, even where the
+    service already holds that text, so the person deletes the block.
+    """
     if name not in NAMES:
         raise NotFound(f'no document named {name}; the documents are {", ".join(NAMES)}')
+    if name == 'pursuits':
+        refuse_saving_a_forecast_block(text, store.tracked_week())
     projections(name, text)
     with store.write() as connection:
         return write(connection, name, text, edited_by, stamp(now), loaded)
@@ -196,7 +214,7 @@ def config(store: Store) -> Config:
     found = Config()
     held = {name: store.document(name) for name in NAMES}
     if held['pursuits'] is not None:
-        _, found.pursuits, found.piles, found.forecast, found.cycles = parse_pursuits(held['pursuits'].text)
+        _, found.pursuits, found.piles, found.cycles = parse_pursuits(held['pursuits'].text)
     if held['review'] is not None:
         found.review = parse_review(held['review'].text)
     if held['sources'] is not None:

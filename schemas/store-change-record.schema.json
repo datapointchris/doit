@@ -24,7 +24,6 @@
         "documents",
         "focuses",
         "forecast_readings",
-        "forecast_settings",
         "journal_events",
         "offer_counts_by_day",
         "piles",
@@ -32,7 +31,8 @@
         "pursuits",
         "review_completions",
         "review_entries",
-        "sources"
+        "sources",
+        "tracked_week"
       ],
       "description": "The store table the changed row belongs to."
     },
@@ -277,49 +277,6 @@
               "stored_at": {
                 "type": "string",
                 "description": "When the service stored it, as UTC text."
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "table_name": {
-            "const": "forecast_settings"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "key": {
-            "description": "The values of singleton, in that order."
-          },
-          "row": {
-            "description": "How often the service takes a forecast reading.",
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "singleton",
-              "budget_minutes",
-              "valid_from"
-            ],
-            "properties": {
-              "singleton": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              },
-              "budget_minutes": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              },
-              "valid_from": {
-                "type": "string"
               }
             }
           }
@@ -759,6 +716,68 @@
                   "string",
                   "null"
                 ]
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "tracked_week"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of singleton, in that order."
+          },
+          "row": {
+            "description": "The tracked week: every hour a week the person tracks, the hours that carry no goal, each habit counted inside a pursuit, and the forecast's day.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "singleton",
+              "hours",
+              "taken",
+              "habits_inside",
+              "budget_minutes",
+              "edited_by",
+              "valid_from"
+            ],
+            "properties": {
+              "singleton": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "hours": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "taken": {
+                "type": "string"
+              },
+              "habits_inside": {
+                "type": "string"
+              },
+              "budget_minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "edited_by": {
+                "type": "string"
               },
               "valid_from": {
                 "type": "string"
