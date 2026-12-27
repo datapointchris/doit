@@ -880,10 +880,11 @@ is missing, so the service runs while a credential is on its way.
 
 ### On Kubernetes
 
-Each release pushes `deploy/` to `oci://ghcr.io/datapointchris/doit/manifests:<version>`, with the
-image named by digest. It runs the API as a StatefulSet of one behind the Service `doit-api`,
+Each release pushes `deploy/` to `oci://ghcr.io/datapointchris/doit/manifests:<version>`, with
+each image named by digest. It runs the API as a StatefulSet of one behind the Service `doit-api`,
 because a SQLite file takes one writer. Its claim `state-doit-api-0` asks the cluster's default
-storage class for 1 GiB.
+storage class for 1 GiB. The page runs as the Deployment `doit-web` behind the Service of the
+same name, from the image `ghcr.io/datapointchris/doit-web`.
 
 The cluster supplies what the base leaves out:
 
@@ -891,12 +892,13 @@ The cluster supplies what the base leaves out:
   credential goes in the Secret.
 - A Secret named `doit-api-github-app`, holding the two `DOIT_API_GITHUB_*` variables. It is
   optional. A pod started before it exists reads it once restarted.
-- A route to `doit-api` reaching `/.well-known/oauth-protected-resource` as well as `/api/v1`, at
-  the address `DOIT_API_PUBLIC_URL` names.
-- Each NetworkPolicy the pod needs to reach the issuer and its sources.
+- A route on the address `DOIT_API_PUBLIC_URL` names. It sends `/api` and
+  `/.well-known/oauth-protected-resource` to `doit-api`, and every other path to `doit-web`.
+- Each NetworkPolicy the API's pod needs to reach the issuer and its sources. The page's pod
+  reaches only the cluster's DNS.
 
-The pod runs as uid 10024 under the restricted Pod Security profile, on a read-only root
-filesystem.
+The API's pod runs as uid 10024, and the page's as uid 10050. Each runs under the restricted Pod
+Security profile, on a read-only root filesystem.
 
 The release signs the image and the manifests with Sigstore, as this repository's release workflow
 on `main`. Check a version before applying it:

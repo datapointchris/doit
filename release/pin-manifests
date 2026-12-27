@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Copies deploy/ with the image pinned and the version labeled, and builds it.
+# Copies deploy/ with both images pinned and the version labeled, and builds it.
 set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: pin-manifests --image <name@sha256:...> --version <version> --out <directory>
+Usage: pin-manifests --image <name@sha256:...> --web-image <name@sha256:...> --version <version> --out <directory>
 
 Copies deploy/ into <directory>, which must be empty or absent. Names the image
-doit-api as --image, and labels every object and pod template
-app.kubernetes.io/version: --version. Then builds it, so a base that will not
-build fails here.
+doit-api as --image and doit-web as --web-image, and labels every object and
+pod template app.kubernetes.io/version: --version. Then builds it, so a base
+that will not build, or a workload whose image no flag pinned, fails here.
 
 The release pushes <directory> as the manifests artifact. validate.yml lints
 the committed deploy/ that this copies.
@@ -32,12 +32,13 @@ if [ $# -eq 0 ]; then
   exit 0
 fi
 
-image='' version='' out=''
+image='' web_image='' version='' out=''
 while [ $# -gt 0 ]; do
   case $1 in
-    --image | --version | --out)
+    --image | --web-image | --version | --out)
       [ $# -ge 2 ] || usage_error "$1 needs a value"
-      printf -v "${1#--}" '%s' "$2"
+      name=${1#--}
+      printf -v "${name//-/_}" '%s' "$2"
       shift 2
       ;;
     -h | --help)
@@ -47,10 +48,11 @@ while [ $# -gt 0 ]; do
     *) usage_error "unknown argument $1" ;;
   esac
 done
-for name in image version out; do
-  [ -n "${!name}" ] || usage_error "--$name is required"
+for name in image web_image version out; do
+  [ -n "${!name}" ] || usage_error "--${name//_/-} is required"
 done
 [[ $image == *@sha256:* ]] || usage_error "--image names no digest: $image"
+[[ $web_image == *@sha256:* ]] || usage_error "--web-image names no digest: $web_image"
 
 deploy=$(cd "$(dirname "${BASH_SOURCE[0]}")/../deploy" && pwd)
 mkdir -p "$out"
@@ -59,9 +61,16 @@ cp -R "$deploy/." "$out/"
 (
   cd "$out"
   kustomize edit set image "doit-api=$image"
+  kustomize edit set image "doit-web=$web_image"
   # A template label reaches a StatefulSet's claim template, which cannot change once applied.
+  # So each workload's pod template is labeled by a patch of its own.
   kustomize edit add label --without-selector "app.kubernetes.io/version:$version"
-  kustomize edit add patch --kind StatefulSet --name doit-api --patch \
-    "[{\"op\":\"add\",\"path\":\"/spec/template/metadata/labels/app.kubernetes.io~1version\",\"value\":\"$version\"}]"
+  template_label="[{\"op\":\"add\",\"path\":\"/spec/template/metadata/labels/app.kubernetes.io~1version\",\"value\":\"$version\"}]"
+  kustomize edit add patch --kind StatefulSet --name doit-api --patch "$template_label"
+  kustomize edit add patch --kind Deployment --name doit-web --patch "$template_label"
 )
-kustomize build "$out" >/dev/null
+rendered=$(kustomize build "$out")
+unpinned=$(sed -n 's/^[ -]*image: //p' <<<"$rendered" | grep -v '@sha256:' || true)
+[ -z "$unpinned" ] || die "deploy/ runs an image no flag pinned: $unpinned"
+zeros=$(grep -c '@sha256:0\{64\}' <<<"$rendered" || true)
+[ "$zeros" -eq 0 ] || die "deploy/ still names an image by the base's zero digest, which no flag here sets"
