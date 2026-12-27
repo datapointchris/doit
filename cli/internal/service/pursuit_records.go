@@ -11,11 +11,13 @@ import (
 // schemas/pursuit-records.schema.json describes it. A write of it names Version.
 type PursuitRecord struct {
 	Name string `json:"name"`
-	// Settings are the pursuit's fields, each under its name in the register.
-	Settings  map[string]any `json:"settings"`
-	Version   string         `json:"version"`
-	EditedBy  *string        `json:"edited_by"`
-	ValidFrom string         `json:"valid_from"`
+	// Settings are the pursuit's fields, each under its name in the register,
+	// each value as the service sent it. A heading's groups and items keep
+	// their order, which a decode into a Go map would sort.
+	Settings  map[string]json.RawMessage `json:"settings"`
+	Version   string                     `json:"version"`
+	EditedBy  *string                    `json:"edited_by"`
+	ValidFrom string                     `json:"valid_from"`
 }
 
 // PursuitRecords is the `records` of GET /pursuits, each pursuit in its written order.
@@ -49,7 +51,7 @@ func (c *Client) PursuitRecords(ctx context.Context) (PursuitRecords, error) {
 // CreatePursuit adds a pursuit at the end of the register. The service refuses
 // one whose name a pursuit already has with 409, and settings the register
 // cannot hold with 422. Sent again after it landed, it changes nothing.
-func (c *Client) CreatePursuit(ctx context.Context, name string, settings map[string]any) (json.RawMessage, PursuitWritten, error) {
+func (c *Client) CreatePursuit(ctx context.Context, name string, settings map[string]json.RawMessage) (json.RawMessage, PursuitWritten, error) {
 	var raw json.RawMessage
 	if err := c.Post(ctx, "/pursuits", map[string]any{"name": name, "settings": settings}, true, &raw); err != nil {
 		return nil, PursuitWritten{}, err
@@ -61,7 +63,9 @@ func (c *Client) CreatePursuit(ctx context.Context, name string, settings map[st
 
 // SetPursuit replaces a pursuit's settings whole, built on version. The
 // service refuses a version that another write moved past with 409.
-func (c *Client) SetPursuit(ctx context.Context, name string, settings map[string]any, version string) (json.RawMessage, PursuitWritten, error) {
+func (c *Client) SetPursuit(
+	ctx context.Context, name string, settings map[string]json.RawMessage, version string,
+) (json.RawMessage, PursuitWritten, error) {
 	var raw json.RawMessage
 	if err := c.Put(ctx, pursuitPath(name), map[string]any{"settings": settings, "version": version}, &raw); err != nil {
 		return nil, PursuitWritten{}, err

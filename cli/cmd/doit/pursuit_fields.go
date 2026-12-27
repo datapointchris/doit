@@ -23,6 +23,7 @@ type pursuitField struct {
 	// which TestEachPursuitFlagCarriesTheSchemasHelpForItsField holds equal.
 	help string
 	// form says how to type a value whose flag type does not say it, or "".
+	// Its backquoted word is the value's name in --help, as pflag reads one.
 	form string
 }
 
@@ -67,7 +68,7 @@ var pursuitFields = []pursuitField{
 		help: "This many minutes a week, which measures the pursuit in time, so `doit pursuits log` asks how long each sitting took.",
 	},
 	{
-		key: "until", kind: textField, form: "As YYYY-MM-DD.",
+		key: "until", kind: textField, form: "As a `date`, YYYY-MM-DD.",
 		help: "An end date. After it the pursuit pauses and says so.",
 	},
 	{
@@ -75,11 +76,11 @@ var pursuitFields = []pursuitField{
 		help: "Keeps the pursuit but out of the order, and the days it spends paused ask for nothing.",
 	},
 	{
-		key: "resolve", kind: jsonField, form: "As JSON, such as {\"app\": \"life\", \"path\": \"/tasks\", \"query\": {\"limit\": 3}}.",
+		key: "resolve", kind: jsonField, form: "As `json`, such as {\"app\": \"life\", \"path\": \"/tasks\", \"query\": {\"limit\": 3}}.",
 		help: "A read answering \"specifically what?\": {app, path, query} asks GET <app>/api/v1/<path>. One row is a decision, and several are choices.",
 	},
 	{
-		key: "resolve_where", kind: jsonField, form: "As JSON, such as {\"category\": \"home\"}.",
+		key: "resolve_where", kind: jsonField, form: "As `json`, such as {\"category\": \"home\"}.",
 		help: "Field to value pairs keeping only the rows that are this pursuit, where the app's query has no filter for it.",
 	},
 	{
@@ -99,7 +100,7 @@ var pursuitFields = []pursuitField{
 		help: "The field of each row that fills {id} in view and on_log.",
 	},
 	{
-		key: "context", kind: pathsField, form: "Repeat it for several paths.",
+		key: "context", kind: pathsField, form: "Repeat it for each `path`.",
 		help: "Where the item lives, shown after its title: one dotted path or several. A number indexes a list, as in projects.0.name.",
 	},
 	{
@@ -115,7 +116,7 @@ var pursuitFields = []pursuitField{
 		help: "A command `doit pursuits log` runs once it has named the item, such as completing the task, with {id} filled in.",
 	},
 	{
-		key: "evidence", kind: jsonField, form: "As JSON, such as {\"app\": \"life\", \"path\": \"/tasks\", \"query\": {\"status\": \"completed\"}}.",
+		key: "evidence", kind: jsonField, form: "As `json`, such as {\"app\": \"life\", \"path\": \"/tasks\", \"query\": {\"status\": \"completed\"}}.",
 		help: "A read written as resolve is, answering rows of what got done, so a pursuit done in its own app stops being offered. It must reach back to the zero point, because each day a limit drops is owed.",
 	},
 	{
@@ -127,11 +128,11 @@ var pursuitFields = []pursuitField{
 		help: "The key holding the evidence rows where they are nested.",
 	},
 	{
-		key: "evidence_where", kind: jsonField, form: "As JSON, such as {\"category\": \"home\"}.",
+		key: "evidence_where", kind: jsonField, form: "As `json`, such as {\"category\": \"home\"}.",
 		help: "Field to value pairs selecting the evidence rows that count.",
 	},
 	{
-		key: "groups", kind: jsonField, form: "As JSON, such as {\"morning\": {\"stretch\": {\"description\": \"Stretch\"}}}.",
+		key: "groups", kind: jsonField, form: "As `json`, such as {\"morning\": {\"stretch\": {\"description\": \"Stretch\"}}}.",
 		help: "A heading: group name to {item id: item}, with the one pace over them that any item done pays. Each item takes a description, an optional command and evidence. `doit next` offers an item from the group done longest ago.",
 	},
 	{
@@ -143,11 +144,14 @@ var pursuitFields = []pursuitField{
 func (f pursuitField) flag() string { return strings.ReplaceAll(f.key, "_", "-") }
 
 // usage is the flag's line in --help: the field's help, then how to type it.
+// The help's backquotes become single quotes, because pflag would print the
+// first backquoted command as the flag's value name.
 func (f pursuitField) usage() string {
+	help := strings.ReplaceAll(f.help, "`", "'")
 	if f.form == "" {
-		return f.help
+		return help
 	}
-	return f.help + " " + f.form
+	return help + " " + f.form
 }
 
 // addPursuitFieldFlags declares a flag for each field on flags.
@@ -180,8 +184,8 @@ func fieldFlagNames() string {
 // changedFields is each field whose flag was given, with the value it sets,
 // or nil where the flag's value clears the field: a 0, an empty value or
 // --paused=false.
-func changedFields(flags *pflag.FlagSet) (map[string]any, error) {
-	changed := map[string]any{}
+func changedFields(flags *pflag.FlagSet) (map[string]json.RawMessage, error) {
+	changed := map[string]json.RawMessage{}
 	for _, field := range pursuitFields {
 		if !flags.Changed(field.flag()) {
 			continue
@@ -196,8 +200,9 @@ func changedFields(flags *pflag.FlagSet) (map[string]any, error) {
 }
 
 // fieldValue is what the flag of field was given, as the record holds it, or
-// nil where it clears the field.
-func fieldValue(flags *pflag.FlagSet, field pursuitField) (any, error) {
+// nil where it clears the field. A JSON flag's text is sent as typed, so the
+// keys of a heading's groups keep the order they were typed in.
+func fieldValue(flags *pflag.FlagSet, field pursuitField) (json.RawMessage, error) {
 	name := field.flag()
 	switch field.kind {
 	case costField:
@@ -208,7 +213,7 @@ func fieldValue(flags *pflag.FlagSet, field pursuitField) (any, error) {
 		if math.IsNaN(cost) || math.IsInf(cost, 0) || cost < 0 {
 			return nil, fmt.Errorf("--%s %v: give a number above 0, or 0 to clear it", name, cost)
 		}
-		return cost, nil
+		return json.Marshal(cost)
 	case wholeField:
 		whole, err := flags.GetInt(name)
 		if err != nil || whole == 0 {
@@ -217,13 +222,13 @@ func fieldValue(flags *pflag.FlagSet, field pursuitField) (any, error) {
 		if whole < 0 {
 			return nil, fmt.Errorf("--%s %d: give a whole number above 0, or 0 to clear it", name, whole)
 		}
-		return whole, nil
+		return json.Marshal(whole)
 	case switchField:
 		on, err := flags.GetBool(name)
 		if err != nil || !on {
 			return nil, err
 		}
-		return true, nil
+		return json.RawMessage("true"), nil
 	case pathsField:
 		paths, err := flags.GetStringArray(name)
 		if err != nil {
@@ -234,25 +239,25 @@ func fieldValue(flags *pflag.FlagSet, field pursuitField) (any, error) {
 		case 0:
 			return nil, nil
 		case 1:
-			return paths[0], nil
+			return json.Marshal(paths[0])
 		}
-		return paths, nil
+		return json.Marshal(paths)
 	case jsonField:
 		text, err := flags.GetString(name)
 		if err != nil || strings.TrimSpace(text) == "" {
 			return nil, err
 		}
-		var value map[string]any
-		if err := json.Unmarshal([]byte(text), &value); err != nil {
-			return nil, fmt.Errorf("--%s: %q is not a JSON object (%v). %s", name, text, err, field.form)
+		var object map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(text), &object); err != nil {
+			return nil, fmt.Errorf("--%s: %q is not a JSON object (%v). %s", name, text, err, strings.ReplaceAll(field.form, "`", ""))
 		}
-		return value, nil
+		return json.RawMessage(text), nil
 	case textField:
 		text, err := flags.GetString(name)
 		if err != nil || strings.TrimSpace(text) == "" {
 			return nil, err
 		}
-		return text, nil
+		return json.Marshal(text)
 	}
 	return nil, errors.New("--" + name + " has no reading")
 }
@@ -269,10 +274,10 @@ func nonEmpty(texts []string) []string {
 
 // appliedTo is held's settings with each changed field set, and each nil one
 // removed. held is not changed.
-func appliedTo(held, changed map[string]any) map[string]any {
+func appliedTo(held, changed map[string]json.RawMessage) map[string]json.RawMessage {
 	settings := maps.Clone(held)
 	if settings == nil {
-		settings = map[string]any{}
+		settings = map[string]json.RawMessage{}
 	}
 	for key, value := range changed {
 		if value == nil {

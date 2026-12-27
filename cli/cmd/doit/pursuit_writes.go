@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -214,13 +215,13 @@ func printPursuitRecord(out io.Writer, said string, record service.PursuitRecord
 		width = max(width, len(key))
 	}
 	for _, key := range keys {
-		value, ok := record.Settings[key].(string)
-		if !ok {
-			encoded, err := json.Marshal(record.Settings[key])
-			if err != nil {
+		var value string
+		if json.Unmarshal(record.Settings[key], &value) != nil {
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, record.Settings[key]); err != nil {
 				return err
 			}
-			value = string(encoded)
+			value = compact.String()
 		}
 		if _, err := fmt.Fprintf(out, "  %-*s  %s\n", width, key, terminalcontrol.Strip(value)); err != nil {
 			return err
