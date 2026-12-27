@@ -26,7 +26,7 @@ var goalFields = []recordField{
 	},
 	{
 		key: "starts_on", kind: textField, form: "As a `date`, YYYY-MM-DD.",
-		help: "The first day of the first period: a Monday, or the first of a month. The period holding today where left out.",
+		help: "The first day of the first period: a Monday, or the first of a month. Where left out, the goal's own start, or for a new goal the period holding today.",
 	},
 	{
 		key: "ends_on", kind: textField, form: "As a `date`, YYYY-MM-DD.",

@@ -160,7 +160,7 @@
         "starts_on": {
           "type": "string",
           "format": "date",
-          "description": "The first day of the first period: a Monday, or the first of a month. The period holding today where left out."
+          "description": "The first day of the first period: a Monday, or the first of a month. Where left out, the goal's own start, or for a new goal the period holding today."
         },
         "ends_on": {
           "type": "string",

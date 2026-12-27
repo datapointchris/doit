@@ -396,7 +396,8 @@ def checked(name: str, asked: Mapping[str, Any], register: Mapping[str, dict], t
 
     This is the one goal validator, so a goal from any writer passes the same
     checks. `unit` is filled from the measure, and `starts_on` defaults to the
-    first day of the period holding ``today``. `amount` stays None where a
+    held goal's start, or for a new goal to the first day of the period
+    holding ``today``. `amount` stays None where a
     target and an end can derive it, which the caller does with what is done.
     ``held`` is the goal as it stands, where one does.
     """
@@ -441,7 +442,10 @@ def checked(name: str, asked: Mapping[str, Any], register: Mapping[str, dict], t
         period = window.period(str(asked.get('period') or ''))
     except window.Refused as error:
         raise ValueError(f'period: {error}') from None
-    starts_on = period_start_holding(period, today) if asked.get('starts_on') is None else checked_day(asked['starts_on'], 'starts_on')
+    if asked.get('starts_on') is not None:
+        starts_on = checked_day(asked['starts_on'], 'starts_on')
+    else:
+        starts_on = held.starts_on if held is not None else period_start_holding(period, today)
     boundary = period_start_holding(period, starts_on)
     if boundary != starts_on:
         first = 'Monday' if period.unit == 'week' else 'first of a month'
