@@ -77,7 +77,10 @@ def test_a_period_closes_and_counts_a_late_mark_until_its_review(store):
 
 
 def test_a_review_is_answered_answered_again_and_left_unreviewed(store):
-    """A recalculate divides what is left over the periods left, and an unanswered period turns once the next one closes."""
+    """A recalculate divides what is left over the periods left, and an unanswered period turns once the next one closes.
+
+    Once life drops the habit, the goal still ends, each period it leaves frozen with no done and the reason.
+    """
     completions = [{'habit_id': 7, 'complete_date': day} for day in ('2026-12-08', '2026-12-10', '2026-12-15')]
     habits: dict[str, object] = {'/habits/7': {'id': 7, 'name': 'Stretch'}}
     life = stand_in(
@@ -95,6 +98,9 @@ def test_a_review_is_answered_answered_again_and_left_unreviewed(store):
     set_once = client.put(
         '/api/v1/goals/stretch', json={'settings': {**stretch, 'period': '1w', 'target': 12, 'ends_on': '2027-01-03'}, 'version': ''}
     )
+    mistyped = client.put(
+        '/api/v1/goals/typo', json={'settings': {**stretch, 'measure_of': '9', 'period': '1w', 'amount': 1}, 'version': ''}
+    )
 
     clock.at = on('2026-12-14')
     waiting = client.get('/api/v1/goals/periods').json()['periods']
@@ -110,9 +116,13 @@ def test_a_review_is_answered_answered_again_and_left_unreviewed(store):
     client.get('/api/v1/goals')
     late = client.post('/api/v1/goals/stretch/periods/2026-12-14', json={'answer': 'renew', 'version': version})
     habits.clear()
+    clock.at = on('2027-01-04')
     gone = client.get('/api/v1/goals/periods').json()['periods']
+    counted = client.get('/api/v1/dashboard').json()['goal_periods_waiting']
+    ended = client.post('/api/v1/goals/stretch/end', json={'reason': 'the habit left life', 'version': version})
 
     assert set_once.json()['goal']['settings']['amount'] == 3
+    assert (mistyped.status_code, mistyped.json()['message']) == (422, 'measure_of=9: life holds no habit 9')
     assert [(period['starts_on'], period['done'], period['proposed_amount']) for period in waiting] == [
         ('2026-12-07', 2, pytest.approx(10 / 3))
     ]
@@ -121,19 +131,21 @@ def test_a_review_is_answered_answered_again_and_left_unreviewed(store):
     assert (again.status_code, again.json()['changed']) == (200, False)
     assert changed.status_code == 409
     assert 'recalculated' in changed.json()['message']
-    assert periods_held(store) == [
-        ('stretch', '2026-12-07', 'recalculated', 2.0),
-        ('stretch', '2026-12-14', 'renewed_unreviewed', 1.0),
-        ('stretch', '2026-12-21', 'pending', None),
-    ]
     assert late.status_code == 409
-    assert [(period['starts_on'], period['error']) for period in gone] == [
-        ('2026-12-21', 'habit 7 is gone from life, so its completions cannot be counted')
+    unread = 'habit 7 is gone from life, so its completions cannot be counted'
+    assert [(period['starts_on'], period['error']) for period in gone] == [('2026-12-28', unread)]
+    assert counted == '1 goal period closed and waits for review: `doit goals periods list`'
+    assert ended.status_code == 200, ended.text
+    assert [(*held, row['note']) for held, row in zip(periods_held(store), store.goal_periods(), strict=True)] == [
+        ('stretch', '2026-12-07', 'recalculated', 2.0, None),
+        ('stretch', '2026-12-14', 'renewed_unreviewed', 1.0, None),
+        ('stretch', '2026-12-21', 'renewed_unreviewed', None, f'not counted: {unread}'),
+        ('stretch', '2026-12-28', 'ended', None, f'not counted: {unread}'),
     ]
 
 
 def test_a_pursuit_takes_one_goal_and_stays_while_the_goal_paces_it(store):
-    """A second goal on a paced pursuit is refused, and so are a delete and a rename of it, by a verb or in the text."""
+    """A second goal on a paced pursuit is refused, and so are a delete, a rename and a move off its unit, by a verb or in the text."""
     client = client_for(store, clock=Clock(on('2026-12-12', 20)))
     for name, settings in (('read', READ), ('paint', PAINT)):
         client.post('/api/v1/pursuits', json={'name': name, 'settings': settings})
@@ -141,6 +153,7 @@ def test_a_pursuit_takes_one_goal_and_stays_while_the_goal_paces_it(store):
     second = client.put('/api/v1/goals/read-more', json={'settings': READ_EIGHT_HOURS, 'version': ''})
     version = client.get('/api/v1/pursuits').json()['records'][0]['version']
     deleted = client.delete('/api/v1/pursuits/read', params={'version': version})
+    untimed = client.put('/api/v1/pursuits/read', json={'settings': {'description': 'Read', 'cadence': '2d'}, 'version': version})
     edit = client.get('/api/v1/documents/pursuits').json()
     renamed = client.put(
         '/api/v1/documents/pursuits', json={'text': edit['text'].replace('  read:\n', '  reading:\n'), 'version': edit['version']}
@@ -151,7 +164,29 @@ def test_a_pursuit_takes_one_goal_and_stays_while_the_goal_paces_it(store):
     )
 
     assert (second.status_code, 'read-weekly' in second.json()['message']) == (409, True)
-    assert (deleted.status_code, 'paced by goal read-weekly' in deleted.json()['message']) == (422, True)
-    assert (renamed.status_code, 'paced by goal read-weekly' in renamed.json()['message']) == (422, True)
+    assert (deleted.status_code, 'read by goal read-weekly' in deleted.json()['message']) == (422, True)
+    assert (untimed.status_code, 'counted in minutes by goal read-weekly' in untimed.json()['message']) == (422, True)
+    assert (renamed.status_code, 'read by goal read-weekly' in renamed.json()['message']) == (422, True)
     assert reserved.status_code == 422
     assert (unread.status_code, 'producer.steps_done' in unread.json()['message']) == (422, True)
+
+
+def test_a_set_sent_again_answers_while_a_failed_evidence_read_leaves_the_count_unread(store):
+    """A pursuit whose evidence app answers 503 reads as unread rather than none, and the same set sent two hours on answers."""
+    life = stand_in('life', {'/paint/sessions': lambda request: httpx2.Response(503, json={'error': 'down', 'message': 'down'})})
+    clock = Clock(on('2026-12-09'))
+    client = client_for(store, {'life': life}, clock=clock)
+    evidence = {'evidence': {'app': 'life', 'path': '/paint/sessions'}, 'evidence_items': 'sessions', 'evidence_time': 'painted_at'}
+    client.post('/api/v1/pursuits', json={'name': 'paint', 'settings': {**PAINT, **evidence}})
+    paint = {'statement': 'Paint once a week', 'measure': 'pursuit', 'measure_of': 'paint', 'period': '1w', 'amount': 1}
+    first = client.put('/api/v1/goals/paint-weekly', json={'settings': paint, 'version': ''})
+    clock.at += dt.timedelta(hours=2)
+    pool = ThreadPoolExecutor(1)
+    again = pool.submit(client.put, '/api/v1/goals/paint-weekly', json={'settings': paint, 'version': first.json()['goal']['version']})
+    answered = again.result(timeout=20)
+    pool.shutdown(wait=False)
+
+    assert first.status_code == 200, first.text
+    assert first.json()['goal']['current']['done'] is None
+    assert first.json()['goal']['current']['error'].startswith('pursuit paint has evidence that failed to read')
+    assert (answered.status_code, answered.json()['changed']) == (200, False)

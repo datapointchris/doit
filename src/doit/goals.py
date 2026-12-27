@@ -39,9 +39,6 @@ from doit.window import Period
 # The shape of each goal read, which schemas/goal-records.schema.json describes.
 SCHEMA_VERSION = 1
 
-# Names a route under /goals takes, so no goal is kept by one.
-RESERVED_NAMES = ('history', 'periods')
-
 WEEKS_A_YEAR = 52
 MONTHS_A_YEAR = 12
 DAYS_A_WEEK = 7
@@ -223,18 +220,38 @@ class Due(NamedTuple):
 
 
 def due(goal: Goal, rows: Sequence[Mapping[str, Any]], now: dt.datetime) -> Due:
-    """The goal's periods that a close inserts, and the waiting ones it turns `renewed_unreviewed`.
+    """The goal's periods that a close inserts, and the pending ones it turns `renewed_unreviewed`.
 
-    Only the newest close waits for review. A period still waiting when a later
-    one closes turns unreviewed, its done frozen then, a whole period after it
-    ended. ``rows`` are the goal's period rows as the store holds them.
+    Only the newest close waits for review, as `waiting` says. A period still
+    pending when a later one closes turns unreviewed, its done frozen then.
+    ``rows`` are the goal's period rows as the store holds them.
     """
     held = {dt.date.fromisoformat(str(row['starts_on'])) for row in rows}
     new = closed_spans_without_row(goal, held, now)
-    waiting = sorted(
-        [*(dt.date.fromisoformat(str(row['starts_on'])) for row in rows if row['review'] == PENDING), *(span.starts_on for span in new)]
-    )
-    return Due(new, waiting[:-1])
+    pending_starts = sorted([*(dt.date.fromisoformat(str(row['starts_on'])) for row in pending(rows)), *(span.starts_on for span in new)])
+    return Due(new, pending_starts[:-1])
+
+
+def pending(rows: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """The goal's period rows whose done has not frozen, oldest first."""
+    return sorted((row for row in rows if row['review'] == PENDING), key=lambda row: str(row['starts_on']))
+
+
+def waiting(goal: Goal, rows: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+    """The goal's period that waits for review: its newest pending row, or None, and None for a goal that ended.
+
+    An older pending row waits to turn unreviewed, which it does once its
+    measure reads. So every reader of what waits, a count included, asks here.
+    """
+    found = pending(rows)
+    if goal.ended_at is not None or not found:
+        return None
+    return found[-1]
+
+
+def still_counts_its_pursuit(goal: Goal, rows: Sequence[Mapping[str, Any]], today: dt.date) -> bool:
+    """Whether the goal still reads its pursuit: it paces it, or it counts the pursuit and a period's done has not frozen."""
+    return holds_its_pursuit(goal, today) or (goal.measure == measures.PURSUIT and bool(pending(rows)))
 
 
 def periods_left(goal: Goal, today: dt.date) -> int | None:
@@ -391,7 +408,14 @@ def checked_day(value: object, name: str) -> dt.date:
         raise ValueError(f'{name}={value!r}: a date, YYYY-MM-DD') from None
 
 
-def checked(name: str, asked: Mapping[str, Any], register: Mapping[str, dict], today: dt.date, held: Goal | None = None) -> dict[str, Any]:
+def checked(
+    name: str,
+    asked: Mapping[str, Any],
+    register: Mapping[str, dict],
+    today: dt.date,
+    held: Goal | None = None,
+    taken: Collection[str] = (),
+) -> dict[str, Any]:
     """A goal's settings as its record holds them, refused with a ValueError naming the first fault.
 
     This is the one goal validator, so a goal from any writer passes the same
@@ -399,14 +423,15 @@ def checked(name: str, asked: Mapping[str, Any], register: Mapping[str, dict], t
     held goal's start, or for a new goal to the first day of the period
     holding ``today``. `amount` stays None where a
     target and an end can derive it, which the caller does with what is done.
-    ``held`` is the goal as it stands, where one does.
+    ``held`` is the goal as it stands, where one does. ``taken`` holds each
+    name the service's routes take, which no goal can be named.
     """
     unknown = sorted(set(asked) - set(SETTINGS))
     if unknown:
         raise ValueError(f'{", ".join(unknown)}: not a goal setting; a goal holds {", ".join(SETTINGS)}')
     if not name.strip() or '/' in name:
         raise ValueError(f'{name!r}: a goal is named by a word or two, such as read-the-shelf')
-    if name in RESERVED_NAMES:
+    if name in taken:
         raise ValueError(f'{name}: a route under /goals is named so, so no goal can be; name it another way')
     statement = str(asked.get('statement') or '').strip()
     if not statement:

@@ -104,7 +104,8 @@ CREATE TABLE goal_periods (
     ends_on TEXT NOT NULL CHECK (ends_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
     -- What the period asked, in the goal's unit: the amount in force when it closed.
     amount REAL NOT NULL,
-    -- What was done in it, frozen by its review. Null while a late mark still counts.
+    -- What was done in it, frozen by its review. Null while a late mark still counts,
+    -- and null once frozen where an end found its measure unreadable, which note says.
     done REAL,
     -- When the close after its end wrote it, UTC.
     closed_at TEXT NOT NULL,
@@ -114,7 +115,7 @@ CREATE TABLE goal_periods (
     review TEXT NOT NULL CHECK (review IN ('pending', 'renewed', 'recalculated', 'changed', 'ended', 'renewed_unreviewed')),
     -- When it was answered or turned unreviewed, UTC.
     reviewed_at TEXT,
-    -- Words given with the answer. Null where none were.
+    -- Words given with the answer, and why done stayed unread at an end. Null where neither was.
     note TEXT,
  valid_from TEXT NOT NULL, PRIMARY KEY (goal, starts_on));
 CREATE TABLE goal_periods_history (
@@ -126,7 +127,8 @@ CREATE TABLE goal_periods_history (
     ends_on TEXT NOT NULL CHECK (ends_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
     -- What the period asked, in the goal's unit: the amount in force when it closed.
     amount REAL NOT NULL,
-    -- What was done in it, frozen by its review. Null while a late mark still counts.
+    -- What was done in it, frozen by its review. Null while a late mark still counts,
+    -- and null once frozen where an end found its measure unreadable, which note says.
     done REAL,
     -- When the close after its end wrote it, UTC.
     closed_at TEXT NOT NULL,
@@ -136,7 +138,7 @@ CREATE TABLE goal_periods_history (
     review TEXT NOT NULL CHECK (review IN ('pending', 'renewed', 'recalculated', 'changed', 'ended', 'renewed_unreviewed')),
     -- When it was answered or turned unreviewed, UTC.
     reviewed_at TEXT,
-    -- Words given with the answer. Null where none were.
+    -- Words given with the answer, and why done stayed unread at an end. Null where neither was.
     note TEXT,
  valid_from TEXT NOT NULL, valid_to TEXT NOT NULL,
     CHECK (valid_from <= valid_to), UNIQUE (goal, starts_on, valid_from, valid_to));

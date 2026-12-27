@@ -95,12 +95,6 @@ VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     'piles': ('name', ('settings', 'edited_by')),
     'tracked_week': ('singleton', ('hours', 'taken', 'habits_inside', 'budget_minutes', 'edited_by')),
     'goals': ('name', ('settings', 'ended_at', 'end_reason', 'set_by', 'set_at')),
-    # Keyed by goal and starts_on. GOAL_PERIODS_SCHEMA writes its history by
-    # hand, and `history` reads one goal's periods by the goal's name.
-    'goal_periods': (
-        'goal',
-        ('starts_on', 'ends_on', 'amount', 'done', 'closed_at', 'frozen_at', 'review', 'reviewed_at', 'note'),
-    ),
 }
 
 FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'review_entries', 'sources')
@@ -683,7 +677,8 @@ GOAL_PERIOD_COLUMNS = """
     ends_on TEXT NOT NULL CHECK (ends_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
     -- What the period asked, in the goal's unit: the amount in force when it closed.
     amount REAL NOT NULL,
-    -- What was done in it, frozen by its review. Null while a late mark still counts.
+    -- What was done in it, frozen by its review. Null while a late mark still counts,
+    -- and null once frozen where an end found its measure unreadable, which note says.
     done REAL,
     -- When the close after its end wrote it, UTC.
     closed_at TEXT NOT NULL,
@@ -693,11 +688,14 @@ GOAL_PERIOD_COLUMNS = """
     review TEXT NOT NULL CHECK (review IN ('pending', 'renewed', 'recalculated', 'changed', 'ended', 'renewed_unreviewed')),
     -- When it was answered or turned unreviewed, UTC.
     reviewed_at TEXT,
-    -- Words given with the answer. Null where none were.
+    -- Words given with the answer, and why done stayed unread at an end. Null where neither was.
     note TEXT,
 """
 
-GOAL_PERIOD_VALUES = VERSIONED['goal_periods'][1]
+# A period's columns beside its goal. Its key is its goal and its first day,
+# so it stays out of VERSIONED, whose readers key on one column, and
+# `goal_period_history` reads its history.
+GOAL_PERIOD_VALUES = ('starts_on', 'ends_on', 'amount', 'done', 'closed_at', 'frozen_at', 'review', 'reviewed_at', 'note')
 
 # Each goal and each closed period, kept in history once a write replaces it. A
 # goal's version moves only with its settings, its end and who set it. A
@@ -1541,7 +1539,7 @@ class Store:
 
     @staticmethod
     def freeze_period(
-        connection: sqlite3.Connection, goal: str, starts_on: str, done: float, review: str, note: str | None, at: str
+        connection: sqlite3.Connection, goal: str, starts_on: str, done: float | None, review: str, note: str | None, at: str
     ) -> bool:
         """Freeze a waiting period's done under ``review``, where it still waits, and say whether this froze it."""
         cursor = connection.execute(
@@ -1553,11 +1551,18 @@ class Store:
         )
         return cursor.rowcount == 1
 
-    def waiting_periods(self) -> int:
-        """How many closed periods of goals that hold wait for review."""
+    def goal_period_history(self, goal: str | None = None) -> list[dict]:
+        """Every version of each goal's periods, or one goal's, oldest first, the current ones with no `valid_to`."""
+        columns = ', '.join(('goal', *GOAL_PERIOD_VALUES, 'valid_from'))
+        where = 'WHERE goal = :goal' if goal is not None else ''
         with self.connect() as connection:
-            row = connection.execute(
-                'SELECT COUNT(*) FROM goal_periods JOIN goals ON goals.name = goal_periods.goal '
-                "WHERE review = 'pending' AND goals.ended_at IS NULL"
-            ).fetchone()
-        return int(row[0])
+            found = connection.execute(
+                f"""
+                SELECT {columns}, valid_to FROM goal_periods_history {where}
+                UNION ALL
+                SELECT {columns}, NULL AS valid_to FROM goal_periods {where}
+                ORDER BY valid_from, goal, starts_on
+                """,
+                {'goal': goal},
+            ).fetchall()
+        return [dict(row) for row in found]

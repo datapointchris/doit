@@ -14,6 +14,7 @@ import threading
 from collections.abc import Callable
 from collections.abc import Mapping
 from typing import Any
+from typing import NamedTuple
 
 from doit import forecast
 from doit import goals
@@ -31,6 +32,15 @@ PERIODS_COMMAND = '`doit goals periods list`'
 
 # The row of `doit goals show` priced at the measure's count over this many days before today.
 MEASURED_OVER_DAYS = 365
+
+
+class PeriodFreeze(NamedTuple):
+    """How a write freezes one pending period: its first day, its done or None where unread, its review and its note."""
+
+    starts_on: str
+    done: float | None
+    review: str
+    note: str | None
 
 
 def goal_of_row(row: Mapping[str, Any]) -> goals.Goal:

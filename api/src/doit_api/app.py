@@ -35,6 +35,7 @@ from fastapi import Depends
 from fastapi import FastAPI
 from fastapi import Query
 from fastapi import Response
+from fastapi.routing import APIRoute
 from pyapiauth import PERSON
 from pyapiauth import Caller
 from pyapiauth.fastapi_dependencies import person_dependency
@@ -768,11 +769,17 @@ def create_app(
             )
         return views.set_tracked_week(body.model_dump(exclude={'version'}), body.version, caller.who)
 
+    def fixed_goal_routes() -> tuple[str, ...]:
+        """Each word a fixed route under /goals takes, such as `history`, which `/goals/{name}` would never reach as a goal."""
+        prefix = f'{api.prefix}/goals/'
+        words = {route.path.removeprefix(prefix) for route in api.routes if isinstance(route, APIRoute) and route.path.startswith(prefix)}
+        return tuple(sorted(word for word in words if '/' not in word and '{' not in word))
+
     @api.get('/goals')
     def goal_list(caller: Person) -> dict:
         """Every goal, the period each stands in now, and the period of each that waits for review.
 
-        Every goals read first closes each period that has ended. schemas/goal-records.schema.json describes it.
+        This read first closes each period that has ended. schemas/goal-records.schema.json describes it.
         """
         return views.goals_list()
 
@@ -809,7 +816,7 @@ def create_app(
                 f'a set of goal {name} names the version of it the set loaded, and this one names none. '
                 'Run `doit update` for a doit that sends it.'
             )
-        return views.set_goal(name, body.settings, body.version, caller.who)
+        return views.set_goal(name, body.settings, body.version, caller.who, fixed_goal_routes())
 
     @api.post('/goals/{name}/end')
     def goal_end(name: str, body: GoalEnd, caller: Person) -> dict:

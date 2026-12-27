@@ -16,6 +16,7 @@ import dataclasses as dc
 import datetime as dt
 import json
 import logging
+import sqlite3
 from collections.abc import Callable
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
@@ -51,6 +52,7 @@ from .errors import RequestFailed
 from .errors import Unavailable
 from .goal_answers import MEASURED_OVER_DAYS
 from .goal_answers import MeasureReads
+from .goal_answers import PeriodFreeze
 from .goal_answers import goal_of_row
 from .goal_answers import goal_record
 from .goal_answers import goal_version
@@ -64,6 +66,7 @@ from .readers import ingestion
 from .readers import life
 from .readers.apps import AppFailed
 from .readers.apps import ReadFailed
+from .readers.declared_reads import Gone
 from .readers.declared_reads import Readers
 from .readers.declared_reads import source_failed
 from .settings import DEFAULT_DRAW_LIFETIME
@@ -419,7 +422,7 @@ class Views:
         Above the rows go today's events and the hours with Claude.
         """
         config, now = self.registered(), self.now()
-        self.close_due_periods(now)
+        self.close_due_periods(now, freeze=False)
         # Neither read touches the store or the draw, so both run beside the draw's own reads.
         with ThreadPoolExecutor(max_workers=2) as pool:
             reading_context = pool.submit(self.context, now)
@@ -783,7 +786,6 @@ class Views:
         so a client can say which of `wanted` matched none.
         """
         config, now = self.config(), self.now()
-        self.close_due_periods(now)
         results = self.readers.results(list(config.registry.sources.values()), window.day_of(now), now)
         built = dashboard.arranged([*dashboard.source_lanes(config.registry, results), self.maintenance_lane(config, now)], None)
         collected = dashboard.arranged(built, wanted)
@@ -798,7 +800,7 @@ class Views:
             'problems': config.registry.problems,
             'configured': len(config.registry.sources),
             'pursuit_standing': self.pursuit_standing(config, now),
-            'goal_periods_waiting': waiting_line(self.store.waiting_periods()),
+            'goal_periods_waiting': waiting_line(self.goal_periods_waiting_count(now)),
         }
 
     def pursuit_standing(self, config: documents.Config, now: dt.datetime) -> dict | None:
@@ -827,7 +829,7 @@ class Views:
     def today(self) -> dict:
         """`doit today --json`: what today still wants, with how many rows of each group the screen lists, and what it has had."""
         config, now = self.config(), self.now()
-        self.close_due_periods(now)
+        self.close_due_periods(now, freeze=False)
         day, _, _ = self.day(config, now)
         return {
             'schema_version': lanes.SCHEMA_VERSION,
@@ -1043,29 +1045,34 @@ class Views:
                 found.append((goal, closing, {period['starts_on']: period for period in by_goal.get(goal.name, [])}))
         return found
 
-    def close_due_periods(self, now: dt.datetime) -> bool:
-        """Close each period that has ended, first in every goals, today, next and dashboard read and in every goal write.
+    def close_due_periods(self, now: dt.datetime, *, freeze: bool = True) -> bool:
+        """Close each period that has ended, writing it at the amount in force, and say whether this wrote.
 
-        A close writes each ended period at the amount in force, and turns the
-        goal's period that was waiting `renewed_unreviewed`, its done frozen
-        then. Each turning period's done is read before the write lock, and one
-        whose measure fails to read stays pending, its source logged. Two closes
-        at once write one row. It says whether it wrote, and retires the
-        standing draw only then.
+        With ``freeze``, the goal's older pending period turns
+        `renewed_unreviewed`, its done frozen then. Each turning period's done
+        is read before the write lock, the reads side by side, and one whose
+        measure fails to read stays pending, its source logged. Without it,
+        nothing is read, so `next`, `today` and the dashboard wait on no app,
+        and the next goal read turns what is owed. Two closes at once write one
+        row. The standing draw is retired only where this wrote.
         """
         due = self.due_closes(now)
         if not due:
             return False
-        reads = self.measure_reads(self.config(), now)
         frozen: dict[tuple[str, str], float] = {}
-        for goal, closing, rows in due:
-            new = {span.starts_on: span for span in closing.new}
-            for starts_on in closing.turning:
-                span = new.get(starts_on) or span_of(rows[starts_on.isoformat()])
-                try:
-                    frozen[(goal.name, starts_on.isoformat())] = reads.done(goal, span.bounds())
-                except ReadFailed:
-                    continue
+        if freeze:
+            reads = self.measure_reads(self.config(), now)
+            asked = []
+            for goal, closing, rows in due:
+                new = {span.starts_on: span for span in closing.new}
+                asked += [(goal, starts_on, new.get(starts_on) or span_of(rows[starts_on.isoformat()])) for starts_on in closing.turning]
+            with ThreadPoolExecutor(max_workers=max(len(asked), 1)) as pool:
+                found = list(pool.map(lambda turning: self.read_done(reads, turning[0], turning[2].bounds())[0], asked))
+            frozen = {
+                (goal.name, starts_on.isoformat()): done
+                for (goal, starts_on, _), done in zip(asked, found, strict=True)
+                if done is not None
+            }
         at = stamp(now)
         wrote = False
         with self.store.write() as connection:
@@ -1094,8 +1101,13 @@ class Views:
             self.retire_draw(now)
         return wrote
 
-    def goal_rows(self) -> tuple[list[dict], dict[str, list[dict]]]:
-        """Every goal, and each goal's closed periods, oldest first."""
+    def goal_rows(self, now: dt.datetime, *, freeze: bool = True) -> tuple[list[dict], dict[str, list[dict]]]:
+        """Every goal, and each goal's closed periods, oldest first, once each period that has ended is closed.
+
+        Every read of a goal's periods comes through here, so none reads them
+        before the close. ``freeze`` is `close_due_periods`'s.
+        """
+        self.close_due_periods(now, freeze=freeze)
         periods: dict[str, list[dict]] = {}
         for row in self.store.goal_periods():
             periods.setdefault(row['goal'], []).append(row)
@@ -1135,7 +1147,7 @@ class Views:
         if span is not None:
             done, error = self.read_done(reads, goal, span.bounds())
             current = position_answer(goal, span, done, error, now)
-        waiting_row = next((period for period in reversed(closed) if period['review'] == goals.PENDING), None)
+        waiting_row = goals.waiting(goal, closed)
         waiting = None
         if waiting_row is not None:
             live, error = self.read_done(reads, goal, span_of(waiting_row).bounds())
@@ -1143,7 +1155,11 @@ class Views:
         return {**goal_record(row, today), 'current': current, 'waiting': waiting}
 
     def written_goal(self, row: dict, now: dt.datetime) -> dict:
-        """A goal as a write answers it, standing as the list shows it, so the writer sees where it stands."""
+        """A goal as a write answers it, standing as the list shows it, so the writer sees where it stands.
+
+        It reads the goal's measure and may build the pursuits' state, which
+        writes, so it runs after the write lock is let go, never inside it.
+        """
         return self.goal_answer(row, self.store.goal_periods(row['name']), self.measure_reads(self.config(), now), now)
 
     def review_prices(self, reads: MeasureReads, goal: goals.Goal, closed: list[dict], now: dt.datetime) -> dict:
@@ -1162,8 +1178,7 @@ class Views:
     def goals_list(self) -> dict:
         """`doit goals list --json`: every goal, the period each stands in now, and each period that waits for review."""
         now = self.now()
-        self.close_due_periods(now)
-        held, periods = self.goal_rows()
+        held, periods = self.goal_rows(now)
         reads = self.measure_reads(self.config(), now)
         with ThreadPoolExecutor(max_workers=max(len(held), 1)) as pool:
             answers = list(pool.map(lambda row: self.goal_answer(row, periods.get(row['name'], []), reads, now), held))
@@ -1178,8 +1193,7 @@ class Views:
         if any(amount <= 0 for amount in what_ifs):
             raise BadRequest('an amount to price is a number above 0')
         now = self.now()
-        self.close_due_periods(now)
-        held, periods = self.goal_rows()
+        held, periods = self.goal_rows(now)
         row = next((found for found in held if found['name'] == name), None)
         if row is None:
             raise NotFound(f'no goal named {name}; `doit goals list` names each one')
@@ -1212,48 +1226,60 @@ class Views:
 
     def goals_list_priced(self) -> list[dict]:
         now = self.now()
-        self.close_due_periods(now)
-        held, periods = self.goal_rows()
+        held, periods = self.goal_rows(now)
         reads = self.measure_reads(self.config(), now)
         waiting = []
         for row in held:
             closed = periods.get(row['name'], [])
-            if any(period['review'] == goals.PENDING for period in closed) and row['ended_at'] is None:
+            if goals.waiting(goal_of_row(row), closed) is not None:
                 found = self.goal_answer(row, closed, reads, now, priced=True)['waiting']
                 if found is not None:
                     waiting.append(found)
         return waiting
 
+    def goal_periods_waiting_count(self, now: dt.datetime) -> int:
+        """How many goals have a closed period that waits for review, each period the periods list names, closed without a read."""
+        held, periods = self.goal_rows(now, freeze=False)
+        return sum(1 for row in held if goals.waiting(goal_of_row(row), periods.get(row['name'], [])) is not None)
+
     def goal_history(self, name: str | None) -> dict:
         """`doit goals history --json`: every change to each goal and its periods, by name, oldest first."""
-        held = {row['name']: row for row in self.store.goals()}
+        rows, _ = self.goal_rows(self.now())
+        held = {row['name']: row for row in rows}
         if name is not None and name not in held:
             raise NotFound(f'no goal named {name}; `doit goals list` names each one')
         units = {found: row['settings']['unit'] for found, row in held.items()}
-        changes = history_changes(self.store.history('goals', name), self.store.history('goal_periods', name), units)
+        changes = history_changes(self.store.history('goals', name), self.store.goal_period_history(name), units)
         return {'schema_version': goals.SCHEMA_VERSION, 'changes': changes}
 
-    def set_goal(self, name: str, asked: dict, loaded: str, set_by: str) -> dict:
+    def set_goal(self, name: str, asked: dict, loaded: str, set_by: str, taken: Collection[str] = ()) -> dict:
         """Set a goal from its whole settings, built on the version `loaded`, which another write moved past refuses with 409.
 
         A goal not yet held is set on NOTHING_SAVED. A set of the settings
         already held writes nothing whatever version it names. An amount left
         out is derived from the target and the end, and `rate_basis: measured`
-        with no rate takes the rate its closed periods measured.
+        with no rate takes the rate its closed periods measured. A habit goal
+        asks life for its habit first, so an id life lacks is refused. ``taken``
+        names each word a route under /goals takes, which no goal is named.
         """
         now = self.now()
         today = now.date()
-        self.close_due_periods(now)
+        held_rows, held_periods = self.goal_rows(now)
+        named = {row['name']: row for row in held_rows}
+        held = goal_of_row(named[name]) if name in named else None
         config = self.config()
-        held_rows = {row['name']: row for row in self.store.goals()}
-        held = goal_of_row(held_rows[name]) if name in held_rows else None
         try:
-            settings = goals.checked(name, asked, config.pursuits, today, held)
+            settings = goals.checked(name, asked, config.pursuits, today, held, taken)
         except ValueError as error:
             raise BadRequest(str(error)) from error
         reads = self.measure_reads(config, now)
         draft = goals.goal_of(name, {**settings, 'amount': settings['amount'] or 0.0})
         try:
+            if draft.measure == 'life.habit_completions' and (held is None or held.measure_of != draft.measure_of):
+                try:
+                    self.readers.habit(str(draft.measure_of))
+                except Gone as error:
+                    raise BadRequest(f'measure_of={draft.measure_of}: life holds no habit {draft.measure_of}') from error
             if settings['amount'] is None:
                 settings['amount'] = goals.proposed_amount(draft, self.done_toward_target(reads, draft, now), today)
                 if not settings['amount']:
@@ -1261,7 +1287,7 @@ class Views:
                         f'goal {name} has met its target of {goals.amount_text(draft.target or 0, draft.unit)}, so no amount derives'
                     )
             if settings.get('rate_basis') == goals.MEASURED and settings.get('minutes_per_unit') is None:
-                rate = self.measured_rate(reads, draft, self.store.goal_periods(name))
+                rate = self.measured_rate(reads, draft, held_periods.get(name, []))
                 if rate is None:
                     raise BadRequest(
                         f'goal {name} has no closed period whose paced pursuit logged minutes and finished a unit, '
@@ -1278,78 +1304,115 @@ class Views:
                 raise Conflict(
                     f'goal {name} ended at {row["ended_at"]}: {row["end_reason"]}. Its history keeps it, so set a new goal by another name'
                 )
-            if row is not None and row['settings'] == settings:
-                return {'goal': self.written_goal(row, now), 'changed': False}
-            if loaded != goal_version(row):
-                raise stale_goal(name, loaded, row)
-            pursuit = settings.get('pursuit')
-            pacing = next(
-                (
-                    other
-                    for other, found in rows.items()
-                    if other != name
-                    and pursuit
-                    and goals.holds_its_pursuit(goal_of_row(found), today)
-                    and found['settings'].get('pursuit') == pursuit
-                ),
-                None,
-            )
-            if pacing is not None:
-                raise Conflict(f'pursuit {pursuit} is paced by goal {pacing}, and a pursuit takes one goal at a time. End {pacing} first')
-            if row is not None and Store.goal_periods_in(connection, name):
-                fixed = goals.fixed_since_closed(goal_of_row(row), settings)
-                if fixed:
-                    raise Conflict(
-                        f'goal {name} has closed periods counted by its {", ".join(fixed)}, so those stay. '
-                        'End it and set a new goal to count another way'
-                    )
-            Store.put_goal(
-                connection, {'name': name, 'settings': settings, 'ended_at': None, 'end_reason': None, 'set_by': set_by, 'set_at': at}, at
-            )
+            changed = row is None or row['settings'] != settings
+            if changed:
+                self.put_checked_goal(connection, name, settings, row, rows, loaded, set_by, today, at)
             stored = next(found for found in Store.goals_in(connection) if found['name'] == name)
-        self.retire_draw(now)
-        return {'goal': self.written_goal(stored, now), 'changed': True}
+        if changed:
+            self.retire_draw(now)
+        return {'goal': self.written_goal(stored, now), 'changed': changed}
+
+    @staticmethod
+    def put_checked_goal(
+        connection: sqlite3.Connection,
+        name: str,
+        settings: dict,
+        row: dict | None,
+        rows: dict[str, dict],
+        loaded: str,
+        set_by: str,
+        today: dt.date,
+        at: str,
+    ) -> None:
+        """Write a goal's new settings inside the set's transaction.
+
+        Refused where its version moved, its pursuit is paced by another goal,
+        or a closed period fixed a setting it changes.
+        """
+        if loaded != goal_version(row):
+            raise stale_goal(name, loaded, row)
+        pursuit = settings.get('pursuit')
+        pacing = next(
+            (
+                other
+                for other, found in rows.items()
+                if other != name
+                and pursuit
+                and goals.holds_its_pursuit(goal_of_row(found), today)
+                and found['settings'].get('pursuit') == pursuit
+            ),
+            None,
+        )
+        if pacing is not None:
+            raise Conflict(f'pursuit {pursuit} is paced by goal {pacing}, and a pursuit takes one goal at a time. End {pacing} first')
+        if row is not None and Store.goal_periods_in(connection, name):
+            fixed = goals.fixed_since_closed(goal_of_row(row), settings)
+            if fixed:
+                raise Conflict(
+                    f'goal {name} has closed periods counted by its {", ".join(fixed)}, so those stay. '
+                    'End it and set a new goal to count another way'
+                )
+        Store.put_goal(
+            connection, {'name': name, 'settings': settings, 'ended_at': None, 'end_reason': None, 'set_by': set_by, 'set_at': at}, at
+        )
+
+    def end_freezes(
+        self, goal: goals.Goal, closed: list[dict], answered: str | None, note: str | None, now: dt.datetime
+    ) -> list[PeriodFreeze]:
+        """How an end freezes each of the goal's pending periods: ``answered``, or the newest, `ended`, and each other unreviewed.
+
+        Each done is read now, side by side. One whose measure fails to read
+        freezes with none, its note saying why, so a goal whose measure is gone
+        can still end. ``note`` is kept on the period answered.
+        """
+        pending = goals.pending(closed)
+        if not pending:
+            return []
+        ended = answered or pending[-1]['starts_on']
+        reads = self.measure_reads(self.config(), now)
+        with ThreadPoolExecutor(max_workers=len(pending)) as pool:
+            found = list(pool.map(lambda row: self.read_done(reads, goal, span_of(row).bounds()), pending))
+        freezes = []
+        for row, (done, error) in zip(pending, found, strict=True):
+            mine = row['starts_on'] == ended
+            said = [*([note] if mine and note else []), *([f'not counted: {error}'] if error else [])]
+            freezes.append(
+                PeriodFreeze(row['starts_on'], done, goals.ANSWERS['end'] if mine else goals.UNREVIEWED, '; '.join(said) or None)
+            )
+        return freezes
 
     def end_goal(self, name: str, reason: str, loaded: str, ended_by: str) -> dict:
-        """End a goal now, built on the version `loaded`. A period that waits for review freezes, answered `ended`.
+        """End a goal now, built on the version `loaded`. Each of its periods that has not frozen freezes, as `end_freezes` says.
 
-        Ending one already ended writes nothing. A waiting period whose measure
-        fails to read refuses the end, naming the source, because its done would freeze unknown.
+        Ending one already ended writes nothing.
         """
         why = reason.strip()
         if not why:
             raise BadRequest('reason is required: why the goal ends')
         now = self.now()
-        self.close_due_periods(now)
-        held, periods = self.goal_rows()
+        held, periods = self.goal_rows(now)
         row = next((found for found in held if found['name'] == name), None)
         if row is None:
             raise NotFound(f'no goal named {name}; `doit goals list` names each one')
         if row['ended_at'] is not None:
             return {'goal': self.written_goal(row, now), 'changed': False}
-        goal = goal_of_row(row)
-        waiting = next((period for period in reversed(periods.get(name, [])) if period['review'] == goals.PENDING), None)
-        done = None
-        if waiting is not None:
-            try:
-                done = self.measure_reads(self.config(), now).done(goal, span_of(waiting).bounds())
-            except ReadFailed as error:
-                raise refusal_of(error) from error
+        freezes = self.end_freezes(goal_of_row(row), periods.get(name, []), None, None, now)
         at = stamp(now)
         with self.store.write() as connection:
             current = next((found for found in Store.goals_in(connection) if found['name'] == name), None)
             if current is None:
                 raise NotFound(f'no goal named {name}')
-            if current['ended_at'] is not None:
-                return {'goal': self.written_goal(current, now), 'changed': False}
-            if loaded != goal_version(current):
-                raise stale_goal(name, loaded, current)
-            Store.put_goal(connection, {**current, 'ended_at': at, 'end_reason': why, 'set_by': ended_by, 'set_at': at}, at)
-            if waiting is not None and done is not None:
-                Store.freeze_period(connection, name, waiting['starts_on'], done, goals.ANSWERS['end'], None, at)
+            changed = current['ended_at'] is None
+            if changed:
+                if loaded != goal_version(current):
+                    raise stale_goal(name, loaded, current)
+                Store.put_goal(connection, {**current, 'ended_at': at, 'end_reason': why, 'set_by': ended_by, 'set_at': at}, at)
+                for freeze in freezes:
+                    Store.freeze_period(connection, name, freeze.starts_on, freeze.done, freeze.review, freeze.note, at)
             stored = next(found for found in Store.goals_in(connection) if found['name'] == name)
-        self.retire_draw(now)
-        return {'goal': self.written_goal(stored, now), 'changed': True}
+        if changed:
+            self.retire_draw(now)
+        return {'goal': self.written_goal(stored, now), 'changed': changed}
 
     def answer_period(self, name: str, starts_on: str, body: dict, answered_by: str) -> dict:
         """Answer the review of a closed period: renew, recalculate, change or end, its done frozen and the goal set in one write.
@@ -1357,7 +1420,8 @@ class Views:
         An answer to a period that no longer waits is refused with 409, naming
         its state, except the same answer sent again after it landed, which
         writes nothing. The period's done is read first, and a measure that
-        fails to read refuses the answer, naming the source.
+        fails to read refuses each answer but `end`, naming the source. An `end`
+        freezes as `end_goal` does, so it lands whatever reads.
         """
         verb = str(body['answer'])
         review = goals.ANSWERS[verb]
@@ -1368,8 +1432,7 @@ class Views:
             raise BadRequest(f'{verb} sets no amount of its own; change sets the one given')
         now = self.now()
         today = now.date()
-        self.close_due_periods(now)
-        held, periods = self.goal_rows()
+        held, periods = self.goal_rows(now)
         row = next((found for found in held if found['name'] == name), None)
         period = next((found for found in periods.get(name, []) if found['starts_on'] == starts_on), None)
         if row is None or period is None:
@@ -1379,18 +1442,22 @@ class Views:
             if period['review'] == review and (verb != 'change' or (amount is not None and goal.amount == float(amount))):
                 return {'goal': self.written_goal(row, now), 'period': period_answer(goal, period, None, None, {}), 'changed': False}
             raise Conflict(no_longer_waits(name, period))
-        reads = self.measure_reads(self.config(), now)
-        try:
-            done = reads.done(goal, span_of(period).bounds())
-            if verb == 'recalculate':
-                amount = goals.proposed_amount(goal, self.done_toward_target(reads, goal, now), today)
-                if amount is None:
-                    raise BadRequest(
-                        f'goal {name} has no target and end to divide down, or no period left, '
-                        'so nothing recalculates; change sets an amount'
-                    )
-        except ReadFailed as error:
-            raise refusal_of(error) from error
+        freezes: list[PeriodFreeze] = []
+        if verb == 'end':
+            freezes = self.end_freezes(goal, periods.get(name, []), starts_on, body.get('note'), now)
+        else:
+            reads = self.measure_reads(self.config(), now)
+            try:
+                freezes = [PeriodFreeze(starts_on, reads.done(goal, span_of(period).bounds()), review, body.get('note'))]
+                if verb == 'recalculate':
+                    amount = goals.proposed_amount(goal, self.done_toward_target(reads, goal, now), today)
+                    if amount is None:
+                        raise BadRequest(
+                            f'goal {name} has no target and end to divide down, or no period left, '
+                            'so nothing recalculates; change sets an amount'
+                        )
+            except ReadFailed as error:
+                raise refusal_of(error) from error
         if amount is not None:
             try:
                 amount = goals.checked_number(amount, 'amount')
@@ -1403,9 +1470,12 @@ class Views:
                 raise NotFound(f'no goal named {name}')
             if str(body.get('version')) != goal_version(current):
                 raise stale_goal(name, str(body.get('version')), current)
-            if not Store.freeze_period(connection, name, starts_on, done, review, body.get('note'), at):
-                held_period = next(found for found in Store.goal_periods_in(connection, name) if found['starts_on'] == starts_on)
-                raise Conflict(no_longer_waits(name, held_period))
+            for freeze in freezes:
+                if not Store.freeze_period(connection, name, freeze.starts_on, freeze.done, freeze.review, freeze.note, at) and (
+                    freeze.starts_on == starts_on
+                ):
+                    held_period = next(found for found in Store.goal_periods_in(connection, name) if found['starts_on'] == starts_on)
+                    raise Conflict(no_longer_waits(name, held_period))
             if verb == 'end':
                 Store.put_goal(
                     connection,

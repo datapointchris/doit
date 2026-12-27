@@ -45,6 +45,7 @@ from dataclasses import field
 import yaml
 
 from doit import goals
+from doit import measures
 from doit import pursuits
 from doit import pursuits_text
 from doit import review
@@ -214,24 +215,36 @@ def write_register(
 
 
 def refuse_dropping_a_paced_pursuit(connection, held: dict[str, list[Record]], wanted: dict[str, list[tuple[str, str]]], at: str) -> None:
-    """Refuse a write that deletes or renames a pursuit a goal paces, naming the goal.
+    """Refuse a write that deletes or renames a pursuit a goal still reads, or flips whether a counted one is timed, naming the goal.
 
     A rename in the text is a delete beside a create, so each pursuit ``held``
-    names that ``wanted`` lacks is checked, whichever write it came from. The
-    person ends the goal or sets it on another pursuit first.
+    names that ``wanted`` lacks is checked, whichever write it came from. A goal
+    reads its pursuit while it paces it, and while a period of a goal that
+    counts it has not frozen. A goal on the pursuit measure counts in the unit
+    it was set in, so the pursuit keeps or lacks its weekly minutes meanwhile.
+    The person ends the goal or sets it on another pursuit first.
     """
     gone = {record.name for record in held['pursuits']} - {name for name, _ in wanted['pursuits']}
-    if not gone:
-        return
+    kept = {name: json.loads(settings) for name, settings in wanted['pursuits']}
     today = dt.datetime.fromisoformat(at.replace('Z', '+00:00')).astimezone().date()
     for row in Store.goals_in(connection):
-        pacing = goals.goal_of(row['name'], row['settings'], row['ended_at'], row['end_reason'])
-        if pacing.pursuit in gone and goals.holds_its_pursuit(pacing, today):
+        reading = goals.goal_of(row['name'], row['settings'], row['ended_at'], row['end_reason'])
+        if reading.pursuit is None or not goals.still_counts_its_pursuit(reading, Store.goal_periods_in(connection, reading.name), today):
+            continue
+        if reading.pursuit in gone:
             raise BadRequest(
-                f'pursuits: {pacing.pursuit} is paced by goal {pacing.name}, so it is neither deleted nor renamed. '
-                f'End the goal with `doit goals end {pacing.name} --reason <why>`, or set it on another pursuit with '
-                f'`doit goals set {pacing.name} --pursuit <pursuit>`, first'
+                f'pursuits: {reading.pursuit} is read by goal {reading.name}, so it is neither deleted nor renamed. '
+                f'End the goal with `doit goals end {reading.name} --reason <why>`, or set it on another pursuit with '
+                f'`doit goals set {reading.name} --pursuit <pursuit>`, first'
             )
+        if reading.measure == measures.PURSUIT and reading.pursuit in kept:
+            unit = measures.unit_of(measures.PURSUIT, reading.pursuit, kept)
+            if unit != reading.unit:
+                raise BadRequest(
+                    f'pursuits: {reading.pursuit} is counted in {reading.unit} by goal {reading.name}, so its weekly_minutes '
+                    f'stay {"declared" if reading.unit == "minutes" else "undeclared"} while the goal counts it. '
+                    f'End the goal with `doit goals end {reading.name} --reason <why>` first, and set a new one in {unit}'
+                )
 
 
 def refuse_saving_a_forecast_block(text: str, held_week: dict | None) -> None:
