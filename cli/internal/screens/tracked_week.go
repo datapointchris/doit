@@ -48,11 +48,19 @@ func TrackedWeek(w io.Writer, week service.TrackedWeek, widths Widths, p goterms
 			pr.blank()
 			table := indentedTable(widths, []printedtable.Column{{Title: "habit", Right: true, Whole: true}, {Title: "counted inside"}})
 			for _, habit := range slices.SortedFunc(maps.Keys(week.HabitsInside), byHabitID) {
-				table.Rows = append(table.Rows, []printedtable.Cell{
-					printedtable.C(habit, ""), printedtable.C(week.HabitsInside[habit], gotermstyle.CodeWhite),
-				})
+				pursuit := printedtable.C(week.HabitsInside[habit], gotermstyle.CodeWhite)
+				if slices.Contains(week.HabitsInsideMissingPursuit, habit) {
+					pursuit = printedtable.C(week.HabitsInside[habit]+", which the register no longer holds", codeDim)
+				}
+				table.Rows = append(table.Rows, []printedtable.Cell{printedtable.C(habit, ""), pursuit})
 			}
 			printIndented(pr, table)
+			if len(week.HabitsInsideMissingPursuit) > 0 {
+				pr.blank()
+				habit := week.HabitsInsideMissingPursuit[0]
+				pr.wrap(line{}.add(fmt.Sprintf("  A habit whose pursuit the register no longer holds counts on its own. "+
+					"`--habit-inside %s=<pursuit>` moves it, and `--habit-inside %s=` clears it.", habit, habit), codeDim))
+			}
 		}
 	}
 	pr.blank()

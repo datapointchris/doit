@@ -10,6 +10,7 @@
     "hours",
     "taken",
     "habits_inside",
+    "habits_inside_missing_pursuit",
     "budget_minutes",
     "forecast_day_minutes",
     "edited_by",
@@ -48,6 +49,14 @@
       },
       "description": "Each life habit, by its id, mapped to the pursuit whose own logs already hold its time, such as {\"7\": \"exercise\"}."
     },
+    "habits_inside_missing_pursuit": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9]+$"
+      },
+      "description": "Each habit id in habits_inside whose pursuit the register does not declare, as after a save that renamed or removed it, in id order. Such a habit counts on its own, and a set carries its row unrefused."
+    },
     "budget_minutes": {
       "type": [
         "integer",
@@ -60,7 +69,7 @@
     "forecast_day_minutes": {
       "type": "integer",
       "exclusiveMinimum": 0,
-      "description": "The minutes a day a forecast takes as free: budget_minutes, or 120 where it is null."
+      "description": "The minutes a day a forecast takes as free: budget_minutes, or the forecast's default where it is null."
     },
     "edited_by": {
       "type": [

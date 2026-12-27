@@ -44,8 +44,10 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from doit import forecast
 from doit import journal
 from doit import sources
+from doit import tracked_week
 from doit.desk_nudge import Answer
 
 from . import documents
@@ -189,7 +191,9 @@ class ForecastBody(Strict):
 class TrackedWeekBody(Strict):
     """The whole tracked week, as a set replaces it. A field left out states nothing."""
 
-    hours: float | None = Field(None, description='Every hour a week you track, above 0 and at most 168. Null states none.')
+    hours: float | None = Field(
+        None, description=f'Every hour a week you track, above 0 and at most {tracked_week.HOURS_IN_A_WEEK}. Null states none.'
+    )
     taken: dict[str, float] = Field(
         default_factory=dict, description='The hours a week that carry no goal, by a name of your own, such as {"job": 10}.'
     )
@@ -198,7 +202,11 @@ class TrackedWeekBody(Strict):
         description='Each life habit, by its id, whose time a pursuit\'s own logs already hold, such as {"7": "exercise"}.',
     )
     budget_minutes: int | None = Field(
-        None, description='The minutes a day the forecast takes as free, from 1 to 1440. Null takes the default of 120.'
+        None,
+        description=(
+            f'The minutes a day the forecast takes as free, from 1 to {tracked_week.MINUTES_IN_A_DAY}. '
+            f'Null takes the default of {forecast.DEFAULT_BUDGET_MINUTES}.'
+        ),
     )
     version: str | None = Field(
         None,

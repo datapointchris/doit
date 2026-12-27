@@ -504,14 +504,19 @@ def heading_fault(name: str, config: dict) -> None:
                 raise RegisterError(f'{where}: evidence needs evidence_time, the field saying when each row happened')
 
 
-def refuse_forecast_block(text: str) -> None:
+def refuse_forecast_block(text: str, tracked_budget: int | None) -> None:
     """Refuse a save of the register whose text declares a `forecast` block, naming the block's lines.
 
     The tracked week holds the forecast's day, so nothing reads the block. A
     read of the register passes it, because a register saved before the
     tracked week still holds one, and PyYAML keeps no comments to rewrite that
     text with. A save is where the person is editing the text, so the save
-    names the lines to delete and the command that sets the day.
+    names the lines to delete.
+
+    ``tracked_budget`` is the tracked week's `budget_minutes`. Where it holds
+    one, the refusal states it, because a `doit tracked-week set` since the
+    migration may have moved it past the block's value. Only where it holds
+    none does the refusal offer the block's value to set.
     """
     try:
         node = yaml.compose(text, Loader=SafeLoader)
@@ -525,10 +530,20 @@ def refuse_forecast_block(text: str) -> None:
             lines, them = (f'line {first}', 'it') if first == last else (f'lines {first} to {last}', 'them')
             block = parse_register(text, 'pursuits').get('forecast')
             declared = block.get('budget_minutes') if isinstance(block, dict) else None
-            minutes = declared if isinstance(declared, int) and not isinstance(declared, bool) and declared > 0 else '<minutes>'
+            refused = f"the forecast block at {lines} declares the forecast's day, which the tracked week holds. Delete {them}."
+            if tracked_budget is not None:
+                raise RegisterError(
+                    f'{refused} The tracked week takes {tracked_budget} minutes a day as free, '
+                    'and `doit tracked-week set --budget-minutes <minutes>` changes it'
+                )
+            if isinstance(declared, int) and not isinstance(declared, bool) and declared > 0:
+                raise RegisterError(
+                    f'{refused} The tracked week states no budget, so a forecast takes the default. '
+                    f"To take the block's {declared} minutes, run `doit tracked-week set --budget-minutes {declared}`"
+                )
             raise RegisterError(
-                f"the forecast block at {lines} declares the forecast's day, which the tracked week holds. "
-                f'Delete {them}, and set the day with `doit tracked-week set --budget-minutes {minutes}`'
+                f'{refused} The tracked week states no budget, so a forecast takes the default, '
+                'and `doit tracked-week set --budget-minutes <minutes>` sets one'
             )
 
 

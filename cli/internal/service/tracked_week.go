@@ -16,6 +16,9 @@ type TrackedWeek struct {
 	Taken map[string]float64 `json:"taken"`
 	// HabitsInside maps each life habit's id to the pursuit whose own logs hold its time.
 	HabitsInside map[string]string `json:"habits_inside"`
+	// HabitsInsideMissingPursuit names each habit in HabitsInside whose pursuit
+	// the register does not declare. Such a habit counts on its own.
+	HabitsInsideMissingPursuit []string `json:"habits_inside_missing_pursuit"`
 	// BudgetMinutes is the forecast's day as the week states it, or nil where it states none.
 	BudgetMinutes *int `json:"budget_minutes"`
 	// ForecastDayMinutes is the minutes a day a forecast takes as free.

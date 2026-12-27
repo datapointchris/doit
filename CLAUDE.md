@@ -78,7 +78,18 @@ tracked week holds the forecast's day, and every view parses the stored text, wh
 saved before the tracked week still holds the block in. A parser that refused the block would fail
 every view until the person edited the text, and PyYAML keeps no comments to rewrite it with. So
 `documents.parse_pursuits` reads past it, and `pursuits.refuse_forecast_block` refuses it at the
-person's next save, naming its lines and `doit tracked-week set --budget-minutes`.
+person's next save. The refusal names the block's lines and the tracked week's budget. It offers the
+block's value to set only where the tracked week states none, because a set since the migration may
+have moved the day past it. A scripted `VISUAL='sed -i …' doit pursuits edit` is refused the same
+way until the block is gone. Refusing only a block the save changed would keep that scripted edit
+working, but would leave a stale second copy of the day in the text for good.
+
+**Keep a `habits_inside` row whose pursuit left the register.** A pursuits save may rename or remove
+a pursuit that a tracked-week row names, and nothing moves the row. The set carries a held row
+unrefused, and the read names it in `habits_inside_missing_pursuit`, so the habit counts on its
+own. Refusing the row would block every later set over a row the person never typed. Refusing the
+pursuits save would tie each register edit to the tracked week. The focus reads a missing pursuit
+the same way, at a factor of 1.
 
 **Keep the desk nudge's clock blind to input.** A short absence comes every few minutes at a desk,
 so a clock that pauses or resets on one rarely reaches its interval, and the nudge never fires.

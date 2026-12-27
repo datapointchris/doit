@@ -25,7 +25,8 @@ func newTrackedWeekCommand() *cobra.Command {
 		Long: "The tracked week is one record: every hour a week you track, the hours a week that carry\n" +
 			"no goal, such as a job, each life habit whose time a pursuit's own logs already hold, and\n" +
 			"the minutes a day a forecast takes as free.\n\n" +
-			"A forecast takes its day from --budget-minutes, and 120 minutes where none is set.",
+			"A forecast takes its day from the budget set here, unless `doit forecast run --budget` names\n" +
+			"one, and from the service's default where neither does.",
 		Example: "  doit tracked-week show   what the tracked week holds\n" +
 			"  doit tracked-week set --hours 84 --taken job=10 --habit-inside 7=exercise --budget-minutes 120",
 		GroupID: whatYouDeclared,
@@ -82,7 +83,7 @@ func newTrackedWeekSetCommand() *cobra.Command {
 			"names keeps what the tracked week holds.\n\n" +
 			"--taken and --habit-inside each change one row, and repeat for more. A 0 clears a number:\n" +
 			"--hours 0 states no hours, --taken job=0 removes the job row, and --budget-minutes 0 puts\n" +
-			"a forecast back on 120 minutes a day. --habit-inside 7= counts habit 7 on its own again.\n\n" +
+			"a forecast back on the service's default. --habit-inside 7= counts habit 7 on its own again.\n\n" +
 			"The set is refused where another set landed after this one read the tracked week, so run\n" +
 			"it again on what that set left.",
 		Example: "  doit tracked-week set --hours 84 --taken job=10\n" +
@@ -115,7 +116,10 @@ func newTrackedWeekSetCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !set.Changed {
+			// A set whose first answer was lost is sent again, and the service
+			// answers the second send as unchanged. So nothing changed only
+			// where the version read before the set still stands.
+			if !set.Changed && set.TrackedWeek.Version == held.Version {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "The tracked week already holds this, so nothing changed.")
 			}
 			return screens.TrackedWeek(cmd.OutOrStdout(), set.TrackedWeek, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
@@ -125,7 +129,7 @@ func newTrackedWeekSetCommand() *cobra.Command {
 	cmd.Flags().StringArrayVar(&taken, "taken", nil, "Hours a week that carry no goal, as <name>=<hours>; repeat for each")
 	cmd.Flags().StringArrayVar(&habitsInside, "habit-inside", nil,
 		"A life habit whose time a pursuit's logs hold, as <habit id>=<pursuit>; repeat for each")
-	cmd.Flags().IntVar(&budget, "budget-minutes", 0, "The minutes a day a forecast takes as free; 0 takes the default of 120")
+	cmd.Flags().IntVar(&budget, "budget-minutes", 0, "The minutes a day a forecast takes as free; 0 takes the service's default")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }

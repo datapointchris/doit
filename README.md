@@ -821,7 +821,10 @@ is one copy of each.
   hours, its `taken` rows, its `habits_inside`, its `budget_minutes` and a `version`, a hash of
   those values. `PUT` replaces it whole and sends that `version` back, refused with 409 and 428 as
   a document save is. `doit tracked-week set` reads it, changes the fields its flags name, and
-  sends the rest as it read them. `GET /api/v1/history/tracked_week` is every version it held.
+  sends the rest as it read them. A set refuses a `habits_inside` row it adds or changes whose
+  pursuit the register lacks. A held row whose pursuit a register save renamed or removed rides
+  along unrefused, counts its habit on its own, and is named in `habits_inside_missing_pursuit`.
+  `GET /api/v1/history/tracked_week` is every version it held.
   `schemas/tracked-week.schema.json` is the shape of the read.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.

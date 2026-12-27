@@ -95,10 +95,13 @@ def parse_pursuits(text: str) -> tuple[dict, dict, dict, list[Cycle]]:
         raise BadRequest(f'pursuits: {error}') from error
 
 
-def refuse_saving_a_forecast_block(text: str) -> None:
-    """Refuse a pursuits save whose text declares a `forecast` block, which the tracked week replaced."""
+def refuse_saving_a_forecast_block(text: str, tracked_week: dict | None) -> None:
+    """Refuse a pursuits save whose text declares a `forecast` block, which the tracked week replaced.
+
+    ``tracked_week`` is the row the store holds, whose budget the refusal states.
+    """
     try:
-        pursuits.refuse_forecast_block(text)
+        pursuits.refuse_forecast_block(text, None if tracked_week is None else tracked_week['budget_minutes'])
     except pursuits.RegisterError as error:
         raise BadRequest(f'pursuits: {error}') from error
 
@@ -200,7 +203,7 @@ def save(store: Store, name: str, text: str, edited_by: str, now: dt.datetime, l
     if name not in NAMES:
         raise NotFound(f'no document named {name}; the documents are {", ".join(NAMES)}')
     if name == 'pursuits':
-        refuse_saving_a_forecast_block(text)
+        refuse_saving_a_forecast_block(text, store.tracked_week())
     projections(name, text)
     with store.write() as connection:
         return write(connection, name, text, edited_by, stamp(now), loaded)
