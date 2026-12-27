@@ -11,7 +11,7 @@ import (
 )
 
 // PanelSchemaVersion is the panel's shape, which schemas/desk-nudge-panel.schema.json describes.
-const PanelSchemaVersion = 3
+const PanelSchemaVersion = 4
 
 // The steps a panel document holds.
 const (
@@ -47,8 +47,8 @@ const (
 	// minutesAdjustedFrom is where a minutes step's adjust rows count from where the pursuit has no usual amount.
 	minutesAdjustedFrom = 30
 	nothingLeft         = "nothing left today"
-	// viewSchemaVersion is the version of the desk panel view that this doit reads.
-	viewSchemaVersion = 1
+	// viewSchemaVersion is the version of the desk panel view that this doit asks for and reads: the condensed parts.
+	viewSchemaVersion = 2
 )
 
 // minutesWithoutUsual is what a timed pursuit's minutes step offers where no entry ever kept minutes.
@@ -64,7 +64,6 @@ type View struct {
 	Suggestion       json.RawMessage `json:"suggestion"`
 	SuggestionReason *string         `json:"suggestion_reason"`
 	Answers          json.RawMessage `json:"answers"`
-	Totals           json.RawMessage `json:"totals"`
 	Pursuits         json.RawMessage `json:"pursuits"`
 	Habits           json.RawMessage `json:"habits"`
 	Lanes            json.RawMessage `json:"lanes"`
@@ -196,32 +195,45 @@ type suggestionPart struct {
 	Command *string `json:"command,omitempty"`
 }
 
+// pursuitsPart is each listed pursuit: a chip whose own log a pick makes, or
+// the task rows of a pursuit whose log completes one of its choices.
 type pursuitsPart struct {
 	Status string  `json:"status"`
 	Reason *string `json:"reason"`
-	Rows   []struct {
-		Name          string       `json:"name"`
-		Unit          string       `json:"unit"`
-		Owed          bool         `json:"owed"`
-		WritesThrough bool         `json:"writes_through"`
-		UsualMinutes  *float64     `json:"usual_minutes"`
-		Key           *string      `json:"key"`
-		Completes     *Completes   `json:"completes"`
-		Items         []choicePart `json:"items"`
-		ItemsError    *string      `json:"items_error"`
-	} `json:"rows"`
+	Chips  []struct {
+		Name         string     `json:"name"`
+		Unit         string     `json:"unit"`
+		Owed         bool       `json:"owed"`
+		UsualMinutes *float64   `json:"usual_minutes"`
+		Key          *string    `json:"key"`
+		Completes    *Completes `json:"completes"`
+	} `json:"chips"`
+	Tasks []struct {
+		Pursuit      string       `json:"pursuit"`
+		Unit         string       `json:"unit"`
+		Owed         bool         `json:"owed"`
+		UsualMinutes *float64     `json:"usual_minutes"`
+		Choices      []choicePart `json:"choices"`
+		ChoicesError *string      `json:"choices_error"`
+	} `json:"tasks"`
 }
 
+type habitPart struct {
+	Name      string     `json:"name"`
+	Done      bool       `json:"done"`
+	Key       *string    `json:"key"`
+	Completes *Completes `json:"completes"`
+}
+
+// habitsPart is every habit: a chip for each with no checklist, and each checklist habit with its items.
 type habitsPart struct {
-	Status string  `json:"status"`
-	Reason *string `json:"reason"`
-	Rows   []struct {
-		Name      string          `json:"name"`
-		Done      bool            `json:"done"`
-		Key       *string         `json:"key"`
-		Completes *Completes      `json:"completes"`
-		Items     []checklistItem `json:"items"`
-	} `json:"rows"`
+	Status     string      `json:"status"`
+	Reason     *string     `json:"reason"`
+	Chips      []habitPart `json:"chips"`
+	Checklists []struct {
+		habitPart
+		Items []checklistItem `json:"items"`
+	} `json:"checklists"`
 }
 
 type checklistItem struct {
@@ -336,9 +348,10 @@ func (p *Panel) view() View {
 }
 
 // entries are the parts' rows in the order the panel lists them: why the parts
-// are old, the suggestion, then each pursuit, owed ones first, and each owed
-// habit and lane row that a pick completes. A part that could not be read is
-// named in a note, because a part dropped without a word reads as nothing owed.
+// are old, the suggestion, each pursuit chip, owed ones first, each task row,
+// then each owed habit, each checklist item and each lane row that a pick
+// completes. A part that could not be read is named in a note, because a part
+// dropped without a word reads as nothing owed.
 func (p *Panel) entries() []entry {
 	var found []entry
 	if banner := p.banner(); banner != "" {
@@ -373,40 +386,45 @@ func (p *Panel) entries() []entry {
 	// owed counts the rows still owed today, which decide whether nothing is left.
 	// Every pursuit is listed, so one not owed today can still be logged.
 	owed := 0
-	for _, row := range pursuits.Rows {
-		if !row.WritesThrough {
-			if row.Key != nil && row.Completes != nil {
-				found = append(found, entry{key: *row.Key, completes: *row.Completes, text: row.Name, group: "pursuits", unit: row.Unit, usual: row.UsualMinutes})
-				if row.Owed {
-					owed++
-				}
+	for _, chip := range pursuits.Chips {
+		if chip.Key != nil && chip.Completes != nil {
+			found = append(found, entry{key: *chip.Key, completes: *chip.Completes, text: chip.Name, group: "pursuits", unit: chip.Unit, usual: chip.UsualMinutes})
+			if chip.Owed {
+				owed++
 			}
-			continue
 		}
-		if row.ItemsError != nil {
-			found = append(found, noteEntry(fmt.Sprintf("%s unavailable — %s", row.Name, *row.ItemsError)))
+	}
+	for _, tasks := range pursuits.Tasks {
+		if tasks.ChoicesError != nil {
+			found = append(found, noteEntry(fmt.Sprintf("%s unavailable — %s", tasks.Pursuit, *tasks.ChoicesError)))
 			continue
 		}
 		listed := 0
-		for _, item := range row.Items {
-			if item.Key != nil && item.Completes != nil {
-				found = append(found, entry{key: *item.Key, completes: *item.Completes, text: row.Name + " · " + choiceText(item), group: "pursuits", unit: row.Unit, usual: row.UsualMinutes})
+		for _, choice := range tasks.Choices {
+			if choice.Key != nil && choice.Completes != nil {
+				found = append(found, entry{key: *choice.Key, completes: *choice.Completes, text: tasks.Pursuit + " · " + choiceText(choice), group: "pursuits", unit: tasks.Unit, usual: tasks.UsualMinutes})
 				listed++
 			}
 		}
-		if listed == 0 && row.Owed {
-			found = append(found, noteEntry(row.Name+" has no choice to complete"))
+		if listed == 0 && tasks.Owed {
+			found = append(found, noteEntry(tasks.Pursuit+" has no choice to complete"))
 		}
-		if row.Owed {
+		if tasks.Owed {
 			owed += listed
 		}
 	}
-	for _, row := range habits.Rows {
-		if !row.Done && row.Key != nil && row.Completes != nil {
-			found = append(found, entry{key: *row.Key, completes: *row.Completes, text: row.Name, group: "habits"})
+	owedHabit := func(habit habitPart) {
+		if !habit.Done && habit.Key != nil && habit.Completes != nil {
+			found = append(found, entry{key: *habit.Key, completes: *habit.Completes, text: habit.Name, group: "habits"})
 			owed++
 		}
-		found = append(found, checklistEntries(row.Name, row.Items)...)
+	}
+	for _, habit := range habits.Chips {
+		owedHabit(habit)
+	}
+	for _, checklist := range habits.Checklists {
+		owedHabit(checklist.habitPart)
+		found = append(found, checklistEntries(checklist.Name, checklist.Items)...)
 	}
 	for _, lane := range lanes {
 		for _, row := range lane.Rows {

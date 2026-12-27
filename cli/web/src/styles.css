@@ -57,11 +57,6 @@ button:disabled {
   cursor: default;
 }
 
-.num {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-
 .muted {
   color: var(--text-muted);
 }
@@ -74,35 +69,13 @@ button:disabled {
   display: none !important;
 }
 
-/* ---------- the board ---------- */
+/* ---------- the board: one labeled line for each kind of mark ---------- */
 
 .board {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
-  padding: 1.1rem 1.3rem;
-}
-
-/* A window narrower than half a wide monitor stacks the cards two across. */
-@media (max-width: 70rem) {
-  .board {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.board > .wide {
-  grid-column: span 2;
-}
-
-.board > .full {
-  grid-column: 1 / -1;
-}
-
-.stack {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.55rem;
+  padding: 1rem 1.3rem;
 }
 
 .empty-board {
@@ -110,6 +83,50 @@ button:disabled {
   text-align: center;
   color: var(--text-muted);
   font-size: 1.1rem;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: start;
+}
+
+.line-label {
+  padding-top: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line-label .chip {
+  font-size: 0.8rem;
+  font-weight: 700;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.up-next .line-label {
+  color: var(--up-next);
+}
+
+.line-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.4rem;
+  min-width: 0;
+}
+
+.pursuit-name {
+  font-weight: 700;
+  color: var(--text-strong);
+  margin-right: 0.3rem;
 }
 
 /* ---------- top line and foot ---------- */
@@ -121,6 +138,7 @@ button:disabled {
   gap: 1rem;
   color: var(--text-muted);
   font-size: 0.9rem;
+  margin-bottom: 0.2rem;
 }
 
 .topline .date {
@@ -144,6 +162,7 @@ button:disabled {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
+  margin-top: 0.4rem;
 }
 
 .foot kbd {
@@ -159,204 +178,114 @@ button:disabled {
   font-size: 0.8rem;
 }
 
-/* ---------- card ---------- */
-
-.card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem 1.1rem;
-}
-
-.card-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.8rem;
-  margin: 0 0 0.7rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.card-title .count {
-  font-family: var(--mono);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.list-card {
-  padding: 0.8rem 0.6rem;
-}
-
-.list-card .card-title {
-  padding: 0 0.5rem;
-}
-
 .failed {
   color: var(--late);
   font-size: 0.85rem;
-  padding: 0.3rem 0.5rem;
+  margin: 0;
 }
 
 .not-listed {
   color: var(--text-faint);
   font-size: 0.8rem;
-  padding: 0.3rem 0.7rem;
 }
 
-/* ---------- the suggestion ---------- */
+/* ---------- chips: each a pick, or the entry a click opens ---------- */
 
-.hero {
-  background: linear-gradient(160deg, #2e2a22 0%, var(--card) 55%);
-  border-color: #54472c;
+.chip {
+  position: relative;
+  font-size: 0.88rem;
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
-.hero .eyebrow {
-  display: flex;
-  gap: 0.6rem;
-  align-items: baseline;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--up-next);
-}
-
-.hero .eyebrow .why {
-  color: var(--text-muted);
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  font-size: 0.85rem;
-}
-
-.hero h1 {
-  margin: 0.35rem 0 0.1rem;
-  font-size: 1.55rem;
-  line-height: 1.15;
-  color: var(--text-strong);
-  font-weight: 700;
-}
-
-.choices {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0.8rem 0 0.2rem;
-}
-
-.choice {
-  display: flex;
-  gap: 0.6rem;
-  align-items: baseline;
-  text-align: left;
-  padding: 0.45rem 0.7rem;
-  border-radius: 0.6rem;
-  border: 1px solid transparent;
-  color: var(--text-muted);
-}
-
-.choice:hover {
+.chip:hover:not(:disabled) {
   background: var(--card-hover);
 }
 
-.choice.on {
+.chip.owed {
   border-color: var(--up-next-border);
-  background: var(--up-next-wash);
-  color: var(--text-strong);
 }
 
-.choice .dot {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
-  border: 2px solid currentColor;
-  flex: none;
-  transform: translateY(0.05rem);
-}
-
-.choice.on .dot {
-  background: var(--up-next);
+.chip.open {
   border-color: var(--up-next);
+  color: var(--up-next);
 }
 
-.choice .title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.choice .by {
+.chip .chev {
+  font-size: 0.7rem;
   color: var(--text-faint);
-  white-space: nowrap;
-  margin-left: auto;
+  margin-left: 0.1rem;
+}
+
+.chip.amount {
+  font-family: var(--mono);
   font-size: 0.85rem;
 }
 
-.logbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.9rem;
+.chip.amount.default {
+  border-color: var(--up-next-border);
+  color: var(--text-strong);
 }
 
-.btn-primary {
-  position: relative;
-  overflow: hidden;
-  background: var(--up-next);
-  color: var(--up-next-ink);
-  font-weight: 700;
-  font-size: 1.1rem;
-  padding: 0.65rem 1.3rem;
-  border-radius: 0.7rem;
-  min-width: 9rem;
-}
-
-.btn-primary:hover {
-  filter: brightness(1.08);
-}
-
-.btn-primary.committing {
-  background: var(--done);
-}
-
-.btn-primary.done {
-  background: var(--done-wash);
+.chip.go {
+  border-color: var(--done-border);
   color: var(--done);
 }
 
-.chip {
-  font-family: var(--mono);
-  font-size: 0.95rem;
-  padding: 0.5rem 0.8rem;
+.chip.committing {
+  border-color: var(--done);
+  color: var(--done);
+  background: var(--done-wash);
+}
+
+.chip.done {
+  color: var(--text-muted);
+  border-color: var(--done-border);
+  background: var(--done-wash);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+.chip.uncertain {
+  border-style: dashed;
+  border-color: var(--late);
+}
+
+.chip-entry {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.4rem;
+  padding: 0.4rem 0.6rem;
   border-radius: 0.6rem;
-  background: var(--card-hover);
+  background: var(--card);
   border: 1px solid var(--border);
 }
 
-.chip:hover {
-  background: var(--card-pressed);
+.shown-choice {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
-.chip.on {
-  border-color: var(--up-next);
-  color: var(--up-next);
+.shown-choice .by {
+  color: var(--text-faint);
 }
 
 .log-note {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 9rem;
+  min-width: 6rem;
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   color: var(--text);
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 0.6rem;
-  padding: 0.5rem 0.8rem;
+  border-radius: 999px;
+  padding: 0.28rem 0.8rem;
 }
 
 .log-note::placeholder {
@@ -368,62 +297,9 @@ button:disabled {
   border-color: var(--focus);
 }
 
-.phead .log-note {
-  font-size: 0.82rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: 0.45rem;
-  border-color: transparent;
-}
-
-.prow:hover .phead .log-note {
-  border-color: var(--border);
-}
-
-.prow .phead .log-note:focus {
-  border-color: var(--focus);
-}
-
-.feedback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.9rem;
-  font-size: 0.85rem;
-}
-
-.feedback .label {
-  color: var(--text-faint);
-  margin-right: 0.2rem;
-}
-
-.answer {
-  padding: 0.3rem 0.7rem;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-}
-
-.answer:hover {
-  color: var(--text);
-  border-color: var(--text-faint);
-}
-
 .nothing-offered {
   color: var(--text-muted);
-  margin-top: 0.6rem;
-}
-
-.pile {
-  margin: 0.8rem 0 0.2rem;
-}
-
-.pile-description {
-  color: var(--text-muted);
-}
-
-.pile-command {
-  margin-top: 0.5rem;
+  padding-top: 0.3rem;
 }
 
 .pile-command code {
@@ -431,223 +307,48 @@ button:disabled {
   user-select: all;
 }
 
-/* ---------- progress ---------- */
+/* ---------- lanes, whose rows a pick completes or that only say what is coming ---------- */
 
-.bar {
-  height: 0.45rem;
-  border-radius: 999px;
-  background: var(--card-pressed);
-  overflow: hidden;
-}
-
-.bar > i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--done);
-  transition: width 300ms ease;
-}
-
-.bar.minutes > i {
-  background: var(--up-next);
-}
-
-.meter {
-  display: grid;
-  grid-template-columns: 5.5rem 1fr auto;
-  gap: 0.8rem;
-  align-items: center;
-  padding: 0.55rem 0;
-}
-
-.meter .name {
-  color: var(--text-muted);
-  font-size: 1rem;
-}
-
-.meter .value {
-  font-family: var(--mono);
-  font-size: 1rem;
-  color: var(--text-strong);
-  min-width: 7.5rem;
-  text-align: right;
-}
-
-.meter .bar {
-  height: 0.6rem;
-}
-
-.behind {
-  margin-top: 0.8rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 0.9rem;
-}
-
-.behind strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* ---------- tick rows ---------- */
-
-.tick {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  text-align: left;
-  padding: 0.55rem 0.7rem;
-  border-radius: 0.65rem;
-  min-height: 2.6rem;
-}
-
-.tick:hover {
-  background: var(--card-hover);
-}
-
-.box {
-  flex: none;
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: 0.4rem;
-  border: 2px solid var(--text-faint);
-  display: grid;
-  place-items: center;
-  font-size: 0.85rem;
-  font-weight: 800;
-  color: transparent;
-  transition: all 150ms ease;
-}
-
-.tick:hover .box {
-  border-color: var(--text-muted);
-}
-
-.tick .label {
-  flex: 1;
-  min-width: 0;
+.lane-text {
+  font-size: 0.88rem;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.tick .label .sub {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.lane-text + .lane-text::before {
+  content: '· ';
+  color: var(--text-faint);
 }
 
-.tick .note {
-  flex: none;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.tick .note.late {
-  color: var(--late);
-}
-
-.tick .said {
-  flex: none;
-  max-width: 50%;
+.lane-text .note {
   font-size: 0.78rem;
-  color: var(--late);
+  color: var(--text-muted);
+}
+
+/* ---------- checklist sets, one circle each ---------- */
+
+.set-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-right: 0.8rem;
+  font-size: 0.88rem;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.tick.committing .box,
-.tick.done .box {
-  background: var(--done);
-  border-color: var(--done);
-  color: var(--page);
-}
-
-.tick.committing .box::after,
-.tick.done .box::after {
-  content: '✓';
-}
-
-.tick.done .label {
-  color: var(--text-muted);
-  text-decoration: line-through;
-  text-decoration-color: var(--text-faint);
-}
-
-.tick.committing {
-  background: var(--done-wash);
-}
-
-.tick.uncertain .box {
-  border-style: dashed;
-  border-color: var(--late);
-}
-
-.grid2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.15rem 0.4rem;
-}
-
-.grid2 .tick .label {
-  white-space: normal;
-  line-height: 1.2;
-}
-
-/* ---------- checklist sets ---------- */
-
-.habit-head {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.habit-head .tick {
-  flex: 1;
-}
-
-.sets {
-  padding: 0.2rem 0.7rem 0.5rem 2.8rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-
-.set-row {
-  display: grid;
-  grid-template-columns: 8.5rem 1fr auto;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.92rem;
-}
-
-.set-row .count {
-  font-family: var(--mono);
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-.set-row.full .count {
+.set-item.full .set-name {
   color: var(--done);
 }
 
 .circles {
-  display: flex;
-  gap: 0.35rem;
+  display: inline-flex;
+  gap: 0.25rem;
 }
 
 .circle {
   position: relative;
   overflow: hidden;
-  width: 1.3rem;
-  height: 1.3rem;
+  width: 1.1rem;
+  height: 1.1rem;
   border-radius: 50%;
   border: 2px solid var(--text-faint);
   transition: all 120ms ease;
@@ -672,164 +373,19 @@ button:disabled {
   border-style: dashed;
 }
 
-/* ---------- pursuit rows ---------- */
+/* ---------- the nudge's answers ---------- */
 
-.prow {
-  padding: 0.5rem 0.7rem;
-  border-radius: 0.65rem;
-  position: relative;
-  overflow: hidden;
-}
-
-.prow:hover {
-  background: var(--card-hover);
-}
-
-.phead {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: 1.9rem;
-}
-
-.prow .pname {
-  font-weight: 600;
-  color: var(--text-strong);
-  flex: none;
-}
-
-.prow .pnote {
-  flex: none;
-  margin-left: auto;
-  font-size: 0.8rem;
-  color: var(--late);
-  white-space: nowrap;
-}
-
-.prow .pchoices {
-  list-style: none;
-  margin: 0.25rem 0 0 0.4rem;
-  padding: 0;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-
-.prow .pchoices li {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0.1rem 0;
-}
-
-.prow .pchoices .by {
+.nudge-label {
   color: var(--text-faint);
+  font-size: 0.85rem;
 }
 
-.prow .pact {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 0.35rem;
-}
-
-.prow .pact .bar {
-  flex: 1;
-}
-
-.prow .pact .value {
-  font-family: var(--mono);
-  font-size: 0.8rem;
+.chip.answer {
   color: var(--text-muted);
-  min-width: 6.5rem;
-  text-align: right;
 }
 
-.prow .pitems {
-  margin: 0.2rem 0 0 0.4rem;
-}
-
-.prow .pitems .tick {
-  min-height: 2.1rem;
-  padding: 0.3rem 0.5rem;
-  font-size: 0.92rem;
-}
-
-.prow.done .pname {
-  color: var(--text-muted);
-  text-decoration: line-through;
-}
-
-.prow.done .pnote {
-  color: var(--done);
-}
-
-.mini {
-  position: relative;
-  overflow: hidden;
-  font-size: 0.8rem;
-  font-family: var(--mono);
-  padding: 0.3rem 0.6rem;
-  border-radius: 0.5rem;
-  background: var(--card-hover);
-  border: 1px solid var(--border);
-}
-
-.mini:hover {
-  background: var(--card-pressed);
-}
-
-.mini.go {
-  border-color: var(--done-border);
-  color: var(--done);
-}
-
-.mini.committing {
-  border-color: var(--done);
-  color: var(--done);
-  background: var(--done-wash);
-}
-
-.mini.done {
-  color: var(--done);
-  border-color: transparent;
-  background: none;
-}
-
-.said-row {
-  font-size: 0.78rem;
-  color: var(--late);
-  margin-top: 0.2rem;
-}
-
-/* ---------- folds ---------- */
-
-.more {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0.5rem 0.7rem;
-  border-radius: 0.65rem;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-}
-
-.more:hover {
-  background: var(--card-hover);
+.chip.answer:hover {
   color: var(--text);
-}
-
-.more .chev {
-  transition: transform 150ms ease;
-  font-size: 0.8rem;
-}
-
-.more.open .chev {
-  transform: rotate(90deg);
-}
-
-.more.inline {
-  width: auto;
 }
 
 /* ---------- a passing notice ---------- */
@@ -846,26 +402,4 @@ button:disabled {
   padding: 0.55rem 1rem;
   font-size: 0.9rem;
   max-width: 80%;
-}
-
-.habits-bar {
-  margin: -0.2rem 0 0.6rem;
-}
-
-.prow .ptext {
-  color: var(--text);
-  font-size: 0.85rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.command {
-  display: block;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  color: var(--text-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }

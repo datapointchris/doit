@@ -21,47 +21,51 @@
     :class="{ stale: marked }">
     <p
       v-if="state.cutOff"
-      class="failed full"
+      class="failed"
       role="alert">
       {{ CUT_OFF }}
     </p>
-    <header class="topline full">
-      <span class="date">{{ dateText }}</span>
-      <span>
-        <span v-if="minutes">{{ minutesText(minutes.done) }} of {{ minutesText(minutes.need) }} ·</span>
-        habits {{ habitsDone }} of {{ view.habits.rows.length }}
-        <span
-          class="read"
-          :class="{ stale: marked }"
-          :title="state.unanswered ?? panel.stale_reason?.detail">
-          · {{ readText }}
-        </span>
+    <header class="topline">
+      <span class="date">doit panel · {{ dateText }}</span>
+      <span
+        class="read"
+        :class="{ stale: marked }"
+        :title="state.unanswered ?? panel.stale_reason?.detail">
+        {{ readText }}
       </span>
     </header>
-    <SuggestionCard
-      class="wide"
+    <SuggestionLine
       :view="view"
-      :picks="panel.picks"
-      :answers="panel.nudge?.answers ?? []"
-      :clock="panel.clock" />
-    <TodayCard :view="view" />
-    <HabitsCard
+      :picks="panel.picks" />
+    <PursuitChipsLine
+      :view="view"
+      :picks="panel.picks" />
+    <TaskRowsLine
+      v-for="tasks in view.pursuits.tasks"
+      :key="tasks.pursuit"
+      :tasks="tasks"
+      :picks="panel.picks" />
+    <LaneLine
+      v-for="lane in lanes"
+      :key="lane.name"
+      :lane="lane"
+      :picks="panel.picks" />
+    <HabitChipsLine
       :view="view"
       :picks="panel.picks"
       :picked="panel.picked" />
-    <PursuitsCard
-      :view="view"
-      :picks="panel.picks" />
-    <div class="stack">
-      <LaneCard
-        v-for="lane in lanes"
-        :key="lane.name"
-        :lane="lane"
-        :picks="panel.picks" />
-    </div>
-    <footer class="foot full">
+    <ChecklistLine
+      v-for="habit in view.habits.checklists"
+      :key="String(habit.id ?? habit.name)"
+      :habit="habit"
+      :picks="panel.picks"
+      :picked="panel.picked" />
+    <NudgeLine
+      :answers="panel.nudge?.answers ?? []"
+      :clock="panel.clock" />
+    <footer class="foot">
       <span>
-        A click completes a row at once.
+        A click marks it at once.
         <span
           v-if="view.problems.length"
           class="problems">
@@ -88,14 +92,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, provide, ref } from 'vue'
-import { ageText, clockText, dayOf, minutesText } from './panel'
+import { ageText, clockText, dayOf } from './panel'
 import { createPanelStore, panelStoreKey, ROLLOVER_POLL_MS } from './store'
 import { closeWindow } from './watch'
-import HabitsCard from './components/HabitsCard.vue'
-import LaneCard from './components/LaneCard.vue'
-import PursuitsCard from './components/PursuitsCard.vue'
-import SuggestionCard from './components/SuggestionCard.vue'
-import TodayCard from './components/TodayCard.vue'
+import ChecklistLine from './components/ChecklistLine.vue'
+import HabitChipsLine from './components/HabitChipsLine.vue'
+import LaneLine from './components/LaneLine.vue'
+import NudgeLine from './components/NudgeLine.vue'
+import PursuitChipsLine from './components/PursuitChipsLine.vue'
+import SuggestionLine from './components/SuggestionLine.vue'
+import TaskRowsLine from './components/TaskRowsLine.vue'
 
 const store = createPanelStore()
 provide(panelStoreKey, store)
@@ -103,8 +109,6 @@ const state = store.state
 
 const panel = computed(() => state.panel)
 const view = computed(() => state.panel?.view ?? null)
-const minutes = computed(() => view.value?.totals.minutes ?? null)
-const habitsDone = computed(() => view.value?.habits.rows.filter((row) => row.done).length ?? 0)
 // Lanes a pick completes come first, so the rows a click acts on sit above those it cannot.
 const lanes = computed(() => {
   const all = view.value?.lanes ?? []
