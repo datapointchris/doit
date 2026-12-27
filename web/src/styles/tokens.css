@@ -1,0 +1,63 @@
+/*
+ * doit's look: warm paper, dark ink and one teal accent, with a dark scheme
+ * that follows the browser. Every color, size and font on the page is one of
+ * these, so a new tab or form reads them rather than choosing its own.
+ */
+:root {
+  --paper: #f5f1e8;
+  --paper-raised: #fffcf5;
+  --paper-sunk: #ece6d9;
+  --ink: #23211d;
+  --ink-muted: #6b665c;
+  --rule: #d8d0bf;
+  --accent: #1f6f6a;
+  --accent-ink: #fffcf5;
+  --accent-wash: #dcece9;
+  --refusal: #9e3a22;
+  --refusal-wash: #f6e2da;
+  --saved: #3d6b2f;
+  --saved-wash: #e3eed9;
+  --added-wash: #dcebd3;
+  --removed-wash: #f3dcd5;
+  --focus: #c78a1d;
+
+  --font-text: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --font-ui: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
+
+  --size-small: 0.8125rem;
+  --size-body: 0.9375rem;
+  --size-title: 1.375rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.25rem;
+
+  --radius: 4px;
+  --shadow: 0 1px 0 var(--rule), 0 2px 6px rgb(35 33 29 / 6%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1b1a17;
+    --paper-raised: #23221e;
+    --paper-sunk: #141311;
+    --ink: #ebe5d8;
+    --ink-muted: #a39d90;
+    --rule: #3a3731;
+    --accent: #5fb3aa;
+    --accent-ink: #141311;
+    --accent-wash: #1f3533;
+    --refusal: #e58a6f;
+    --refusal-wash: #3a221b;
+    --saved: #9cc98a;
+    --saved-wash: #24301e;
+    --added-wash: #22331d;
+    --removed-wash: #3b231d;
+    --focus: #e0a94a;
+    --shadow: 0 1px 0 var(--rule);
+  }
+}

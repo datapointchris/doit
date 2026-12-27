@@ -9,3 +9,6 @@ node_modules/
 !cli/internal/panelpage/dist/
 cli/internal/panelpage/dist/*
 !cli/internal/panelpage/dist/index.html
+# Playwright writes these on each run of the page smoke.
+web/test-results/
+web/playwright-report/

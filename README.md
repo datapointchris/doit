@@ -112,6 +112,7 @@ naming the flag that would have answered.
 | What is this machine set to, and who set it | `config show` | the config file, the environment and the defaults, asking no service |
 | How long have I been at the desk | `desk-nudge status` | this desk's clock, asking no service |
 | What can I mark done from here | `desk-nudge panel open` to click them done in a window, `desk-nudge panel show`, or `tui` | the rows that the desk nudge's watch last read from `today` and `pursuits`, asking no service |
+| What does a document say, and what changed between two of its versions | the page's documents tab, or `doit <name> edit` | the document and its stored versions |
 
 The service answers every row except those marked asking no service, reading what the row names.
 
@@ -765,6 +766,28 @@ its summaries, and the groups folded and rows opened, in `$XDG_STATE_HOME/doit/t
 reads what a person reads. A snapshot follows what its tab draws. A program that reads the panel's
 rows reads `doit desk-nudge panel show --json`, whose shape `schemas/desk-nudge-panel.schema.json`
 defines. With no terminal and neither flag, `doit tui` refuses with exit 2 and names both.
+
+## The page — the documents in a browser, behind the service's login
+
+doit's host serves a page beside the desks' CLI. Opening it with no session sends the browser
+through the identity provider's login and back to the page it asked for. The service holds the
+session, so the browser keeps one HttpOnly cookie and no token. `log out` ends that session. The
+provider keeps its own, so a later login may not ask for anything.
+
+The documents tab shows the review, sources and pursuits documents as their text, as
+`doit <name> edit` opens them:
+
+- **A save names the version it loaded.** One that another save moved past is refused with the
+  service's sentence. The tab then shows the stored text against your edit, and you start from
+  either.
+- **A refused save keeps your edit**, with the service's sentence beside the save button.
+- **Each document keeps its edit while you look at another**, and the page asks before a logout
+  or a reload drops one.
+- **Any two versions diff**, from the list beside the editor.
+
+The page is a Vue app in `web/`. Its image is Caddy serving the build. `task web:test:e2e` drives
+it against the service and a stand-in provider, through `docker-compose.dev.yml`, and
+`task web:dev` serves it from source against the same stack.
 
 ## The service — one store, and every view computed behind it
 
