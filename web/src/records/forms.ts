@@ -1,11 +1,14 @@
 import { parse, stringify } from 'yaml'
 import type { RecordKind, Settings } from '../api/records'
 
+// What a form edits: a record of the pursuits register, or a goal.
+export type FormKind = RecordKind | 'goals'
+
 // One control of a record's form. A `fields` block holds every field that no
 // other control names, typed as one YAML mapping, so a save keeps a field the
-// form has no control for.
+// form has no control for. A `choice` offers the values its schema names.
 export type Control =
-  | { kind: 'text' | 'longtext' | 'number' | 'date' | 'switch'; key: string; label: string }
+  | { kind: 'text' | 'longtext' | 'number' | 'date' | 'switch' | 'choice'; key: string; label: string }
   | { kind: 'pace'; label: string }
   | { kind: 'yaml'; key: string; label: string }
   | { kind: 'fields'; label: string; alwaysShown: boolean }
@@ -27,7 +30,7 @@ export const FIELDS_BLOCK = '*'
 
 const CADENCE_DAYS = /^(\d+)d$/
 
-export const CONTROLS: Record<RecordKind, readonly Control[]> = {
+export const CONTROLS: Record<FormKind, readonly Control[]> = {
   pursuits: [
     { kind: 'text', key: 'description', label: 'description' },
     { kind: 'pace', label: 'pace' },
@@ -53,11 +56,35 @@ export const CONTROLS: Record<RecordKind, readonly Control[]> = {
     { kind: 'longtext', key: 'notes', label: 'notes' },
     { kind: 'fields', label: 'other fields', alwaysShown: false },
   ],
+  goals: [
+    { kind: 'text', key: 'statement', label: 'statement' },
+    { kind: 'choice', key: 'measure', label: 'measure' },
+    { kind: 'text', key: 'measure_of', label: 'measure of' },
+    { kind: 'text', key: 'pursuit', label: 'pursuit' },
+    { kind: 'text', key: 'period', label: 'period' },
+    { kind: 'number', key: 'amount', label: 'amount' },
+    { kind: 'number', key: 'target', label: 'target' },
+    { kind: 'date', key: 'starts_on', label: 'starts on' },
+    { kind: 'date', key: 'ends_on', label: 'ends on' },
+    { kind: 'number', key: 'floor', label: 'floor' },
+    { kind: 'number', key: 'minutes_per_unit', label: 'minutes a unit' },
+    { kind: 'choice', key: 'rate_basis', label: 'rate basis' },
+    { kind: 'fields', label: 'other fields', alwaysShown: false },
+  ],
+}
+
+// The settings the service fills itself, which a form neither shows nor sends.
+// A goal's unit follows from its measure, so a stale one would refuse the save.
+const SERVICE_FILLED: Record<FormKind, readonly string[]> = { pursuits: [], piles: [], cycles: [], goals: ['unit'] }
+
+// The settings a form edits: every one but those the service fills itself.
+export function editedSettings(kind: FormKind, settings: Settings): Settings {
+  return Object.fromEntries(Object.entries(settings).filter(([key]) => !SERVICE_FILLED[kind].includes(key)))
 }
 
 // The settings fields a control holds, which the `fields` block leaves out.
-export function controlledKeys(kind: RecordKind): Set<string> {
-  const keys = new Set<string>()
+export function controlledKeys(kind: FormKind): Set<string> {
+  const keys = new Set<string>(SERVICE_FILLED[kind])
   for (const control of CONTROLS[kind]) {
     if (control.kind === 'pace') {
       keys.add('cadence')
@@ -76,7 +103,7 @@ function textOf(value: unknown): string {
   return typeof value === 'string' ? value : String(value)
 }
 
-export function formOf(kind: RecordKind, settings: Settings): FormState {
+export function formOf(kind: FormKind, settings: Settings): FormState {
   const form: FormState = { text: {}, switches: {}, pace: 'none', yaml: {} }
   for (const control of CONTROLS[kind]) {
     if (control.kind === 'switch') form.switches[control.key] = settings[control.key] === true
@@ -96,7 +123,7 @@ export function formOf(kind: RecordKind, settings: Settings): FormState {
   return form
 }
 
-export function emptyForm(kind: RecordKind): FormState {
+export function emptyForm(kind: FormKind): FormState {
   return formOf(kind, {})
 }
 
@@ -132,7 +159,7 @@ function parsedYaml(label: string, text: string): { value: unknown } | { refusal
 // The settings a save sends, built from what the form holds. The page refuses
 // a block that is not YAML, a fields block that is not a mapping, and a fields
 // block naming a field that a control holds. The service checks every value.
-export function settingsOf(kind: RecordKind, form: FormState): Built {
+export function settingsOf(kind: FormKind, form: FormState): Built {
   const settings: Settings = {}
   for (const control of CONTROLS[kind]) {
     if (control.kind === 'switch') {

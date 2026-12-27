@@ -36,6 +36,13 @@
           </a>
         </header>
         <p
+          v-if="kind === 'pursuits' && edit.loaded && covering"
+          class="pursuits__covered"
+          data-testid="record-covered">
+          <RouterLink :to="`/goals/${encodeURIComponent(covering.goal)}`">Goal {{ covering.goal }}</RouterLink>
+          paces this pursuit and asks {{ covering.asks }} of it. While the goal covers it, its period asks in place of the pace below.
+        </p>
+        <p
           v-if="edit.loaded"
           class="pursuits__loaded"
           data-testid="record-loaded">
@@ -151,7 +158,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { RECORD_KINDS, createRecord, deleteRecord, listRecords, recordVersions, setRecord } from '../api/records'
-import type { RecordKind, StoredRecord } from '../api/records'
+import type { Covered, RecordKind, RecordList, StoredRecord } from '../api/records'
 import { Refused } from '../api/request'
 import ActionButton from '../components/ActionButton.vue'
 import { lineDiff } from '../components/line-diff'
@@ -174,6 +181,8 @@ const KIND_WORDS: Record<RecordKind, string> = { pursuits: 'pursuit', piles: 'pi
 type Notice = { kind: 'refusal' | 'saved' | 'note'; text: string }
 
 const listed = ref<StoredRecord[]>([])
+// Each pursuit a goal covers, by name, as the pursuits read answers it.
+const covered = ref<Record<string, Covered>>({})
 const listRefusal = ref('')
 const loadRefusal = ref('')
 const notice = ref<Notice | null>(null)
@@ -189,6 +198,7 @@ const versions = ref<SavedVersion[] | null>(null)
 const versionsRefusal = ref('')
 
 const edit = computed(() => edits[editKey(props.kind, props.name)])
+const covering = computed(() => (props.name === null ? null : (covered.value[props.name] ?? null)))
 const unsaved = computed(() => isUnsavedEdit(props.kind, props.name))
 
 const kindLinks = computed(() =>
@@ -232,11 +242,12 @@ function report(kind: RecordKind, name: string | null, ended: Notice) {
   else notice.value = { ...ended, text: `${name ?? `The new ${KIND_WORDS[kind]}`}: ${ended.text}` }
 }
 
-async function readList(kind: RecordKind): Promise<StoredRecord[] | null> {
+async function readList(kind: RecordKind): Promise<RecordList | null> {
   try {
     const read = await listRecords(kind)
     if (kind === props.kind) {
-      listed.value = read
+      listed.value = read.records
+      covered.value = read.covered
       listRefusal.value = ''
     }
     return read
@@ -264,7 +275,10 @@ async function readVersions(kind: RecordKind, name: string) {
 
 async function open([kind, name]: [RecordKind, string | null], before?: [RecordKind, string | null]) {
   // Another kind's names never stand under this kind's links while its read is out.
-  if (before && before[0] !== kind) listed.value = []
+  if (before && before[0] !== kind) {
+    listed.value = []
+    covered.value = {}
+  }
   notice.value = noticeAfterMove
   noticeAfterMove = null
   loadRefusal.value = ''
@@ -286,7 +300,7 @@ async function open([kind, name]: [RecordKind, string | null], before?: [RecordK
       return
     }
     if (read !== null) {
-      const record = read.find((found) => found.name === name)
+      const record = read.records.find((found) => found.name === name)
       if (!record) {
         delete edits[key]
         loadRefusal.value = `The service holds no ${KIND_WORDS[kind]} named ${name}.`
@@ -370,7 +384,7 @@ async function remove() {
 async function showStored(kind: RecordKind, name: string) {
   const read = await readList(kind)
   if (!isCurrent(kind, name) || read === null) return
-  stored.value = read.find((held) => held.name === name) ?? null
+  stored.value = read.records.find((held) => held.name === name) ?? null
   if (!stored.value) notice.value = { kind: 'refusal', text: `${name} was removed since this edit loaded it, so nothing holds it to set.` }
   await readVersions(kind, name)
 }
@@ -439,6 +453,14 @@ function keepEditOnStored() {
   margin-left: auto;
   font-size: var(--size-small);
   color: var(--ink-muted);
+}
+
+.pursuits__covered {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--accent-wash);
+  border-radius: var(--radius);
+  font-size: var(--size-small);
 }
 
 .pursuits__loaded,
