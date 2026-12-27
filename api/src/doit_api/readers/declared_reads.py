@@ -112,6 +112,14 @@ class Readers:
         """The hours spent building with Claude, as the warehouse's last hourly build counted them."""
         return clickhouse.hours_with_claude(self.clickhouse_settings, now, self.clickhouse_client)
 
+    def hours_with_claude_by_week(self, now: dt.datetime, weeks: int) -> dict:
+        """The hours with Claude in each of the whole Monday weeks before this one, as the warehouse's last hourly build counted them."""
+        return clickhouse.hours_with_claude_by_week(self.clickhouse_settings, now, weeks, self.clickhouse_client)
+
+    def habits(self) -> object:
+        """Every current habit in life, each with its minutes a day where life holds them."""
+        return life.habits(self.app('life'))
+
     def completions_rows(self, adapter: str, bounds: Bounds, now: dt.datetime) -> object:
         """The rows a completions adapter answers over ``bounds``, refused where the app says it cut the list short.
 

@@ -1,0 +1,13 @@
+What each goal has left · week of Mon 21 Dec, read Sat 26 Dec evening ──────────────────────────────
+                                        ▼ even pace today
+read             ████░░░░░░░░░░░░░░░░░░░░░░░░   1h 00m of 7h 56m   6h 56m left
+                 its count failed to read: life answered 500 to GET /books: down
+chore            ██████████████░░░░░░░░░░░░░░             2 of 4   2 left
+art              ███████░░░░░░░░░░░░░░░░│░░░░             1 of 4   3 left      · month of Dec 2026
+                 │ even pace in a row's own period
+
+Where the sittings fell
+                 M  T  W  T  F  S  S
+read             ·  ·  ·  ·  ■  ■       1h 00m of 7h 56m · count failed to read
+chore            ·  ·  ·  ·  ·  ■       2 of 4
+art              days failed to read: life answered 503 to GET /art/sessions: down

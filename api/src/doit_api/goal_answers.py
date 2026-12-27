@@ -27,9 +27,6 @@ from .readers.apps import ReadFailed
 from .readers.declared_reads import Readers
 from .readers.declared_reads import source_failed
 
-# What the dashboard's last line and `doit goals periods list` name for the next step.
-PERIODS_COMMAND = '`doit goals periods list`'
-
 # The row of `doit goals show` priced at the measure's count over this many days before today.
 MEASURED_OVER_DAYS = 365
 
@@ -59,15 +56,6 @@ def span_of(row: Mapping[str, Any]) -> goals.Span:
     return goals.Span(dt.date.fromisoformat(row['starts_on']), dt.date.fromisoformat(row['ends_on']))
 
 
-def asks_text(goal: goals.Goal, amount: float) -> str:
-    """What each period asks, as a person says it: `8h a week`, `4.3 books a month`, `1 sitting every 2 weeks`."""
-    said = goals.amount_text(amount, goal.unit)
-    if goal.unit != 'minutes':
-        said += ' ' + (measures.one_of(goal.measure, goal.unit) if said == '1' else goal.unit)
-    period = goal.period
-    return f'{said} a {period.unit}' if period.length == 1 else f'{said} every {period.words()}'
-
-
 def goal_record(row: Mapping[str, Any], today: dt.date) -> dict:
     """A goal's record as every read answers it, as schemas/goal-records.schema.json describes it."""
     goal = goal_of_row(row)
@@ -76,7 +64,7 @@ def goal_record(row: Mapping[str, Any], today: dt.date) -> dict:
         'settings': row['settings'],
         'unit': goal.unit,
         'measure_words': measures.words(goal.measure, goal.measure_of),
-        'asks_text': asks_text(goal, goal.amount),
+        'asks_text': goals.asks_text(goal, goal.amount),
         'in_force': goals.current_span(goal, today) is not None,
         'ended_at': row['ended_at'],
         'end_reason': row['end_reason'],
@@ -157,38 +145,12 @@ class MeasureReads:
         return found.minutes, found.source
 
 
-def span_text(goal: goals.Goal, span: goals.Span) -> str:
-    """How a period is named: `week of Mon 07 Dec`, `2 weeks from Mon 07 Dec`, `month of Jan 2027`."""
-    if goal.period.unit == 'week':
-        start = span.starts_on.strftime('%a %d %b')
-        return f'week of {start}' if goal.period.length == 1 else f'{goal.period.length} weeks from {start}'
-    start = span.starts_on.strftime('%b %Y')
-    return f'month of {start}' if goal.period.length == 1 else f'{goal.period.length} months from {start}'
-
-
-def done_text(done: float, amount: float, unit: str) -> str:
-    """Done against the amount: `1h 00m of 8h`, `2 of 4`."""
-    shown = goals.duration_text(done) if unit == 'minutes' else goals.amount_text(done, unit)
-    return f'{shown} of {goals.amount_text(amount, unit)}'
-
-
-def left_text(done: float, amount: float, unit: str, undone: str = 'short') -> str:
-    """What a period has undone, as `7h 00m short` or `7h 00m left`, or how far past its amount it went."""
-    left = amount - done
-    if left > 0:
-        return f'{goals.duration_text(left) if unit == "minutes" else goals.amount_text(left, unit)} {undone}'
-    over = -left
-    if over <= 0:
-        return 'met'
-    return f'met, {goals.duration_text(over) if unit == "minutes" else goals.amount_text(over, unit)} over'
-
-
 def position_answer(goal: goals.Goal, span: goals.Span, done: float | None, error: str | None, now: dt.datetime) -> dict:
     """The period that asks the goal's amount now, and where it stands, or why its measure could not be read."""
     answer: dict[str, Any] = {
         'starts_on': span.starts_on.isoformat(),
         'ends_on': span.ends_on.isoformat(),
-        'span_text': span_text(goal, span),
+        'span_text': goals.span_text(goal, span),
         'amount': goal.amount,
         'done': None,
         'left': None,
@@ -206,7 +168,9 @@ def position_answer(goal: goals.Goal, span: goals.Span, done: float | None, erro
         'left': place.left,
         'even_pace': place.even_pace,
         'days_behind': place.days_behind,
-        'done_text': f'{done_text(place.done, place.amount, goal.unit)} · {left_text(place.done, place.amount, goal.unit, "left")}',
+        'done_text': goals.done_text(place.done, place.amount, goal.unit)
+        + ' · '
+        + goals.left_text(place.done, place.amount, goal.unit, 'left'),
     }
 
 
@@ -222,7 +186,7 @@ def period_answer(goal: goals.Goal, row: Mapping[str, Any], live: float | None, 
         'goal': row['goal'],
         'starts_on': row['starts_on'],
         'ends_on': row['ends_on'],
-        'span_text': span_text(goal, span),
+        'span_text': goals.span_text(goal, span),
         'amount': row['amount'],
         'unit': goal.unit,
         'done': done,
@@ -234,7 +198,9 @@ def period_answer(goal: goals.Goal, row: Mapping[str, Any], live: float | None, 
         'note': row['note'],
         'floor': goal.floor,
         'error': None if row['frozen_at'] is not None else error,
-        'done_text': None if done is None else f'{done_text(done, row["amount"], goal.unit)} · {left_text(done, row["amount"], goal.unit)}',
+        'done_text': None
+        if done is None
+        else f'{goals.done_text(done, row["amount"], goal.unit)} · {goals.left_text(done, row["amount"], goal.unit)}',
         'proposed_amount': extras.get('proposed_amount'),
         'measured_minutes_per_unit': extras.get('measured_minutes_per_unit'),
         'finish_on': extras.get('finish_on'),
@@ -295,15 +261,6 @@ def reading_rows(
     return rows
 
 
-def waiting_line(waiting: int) -> str | None:
-    """The dashboard's line naming each closed period that waits for review, or None where none waits."""
-    if not waiting:
-        return None
-    periods = 'period' if waiting == 1 else 'periods'
-    verb = 'waits' if waiting == 1 else 'wait'
-    return f'{waiting} goal {periods} closed and {verb} for review: {PERIODS_COMMAND}'
-
-
 def changed_settings(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
     """Each setting a write moved, as `amount 8h → 6h`, in the order the settings are written."""
 
@@ -329,7 +286,7 @@ def history_changes(goal_versions: list[dict], period_versions: list[dict], unit
         settings = json.loads(version['settings'])
         before = last.get(version['name'])
         if before is None:
-            change = f'set: {asks_text(goals.goal_of(version["name"], settings), settings["amount"])}'
+            change = f'set: {goals.asks_text(goals.goal_of(version["name"], settings), settings["amount"])}'
         elif version['ended_at'] is not None and before['ended_at'] is None:
             change = f'ended: {version["end_reason"]}'
         else:
@@ -344,7 +301,7 @@ def history_changes(goal_versions: list[dict], period_versions: list[dict], unit
         if key not in seen:
             change = f'period from {version["starts_on"]} closed, asking {asked}'
         else:
-            done = '' if version['done'] is None else f', {done_text(version["done"], version["amount"], unit)}'
+            done = '' if version['done'] is None else f', {goals.done_text(version["done"], version["amount"], unit)}'
             change = f'period from {version["starts_on"]} {version["review"].replace("_", " ")}{done}'
         seen.add(key)
         changes.append({'at': version['valid_from'], 'goal': version['goal'], 'what': 'period', 'change': change, 'by': None})

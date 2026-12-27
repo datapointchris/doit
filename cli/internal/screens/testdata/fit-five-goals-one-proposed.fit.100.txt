@@ -1,0 +1,18 @@
+Weekly fit · 84h stated · week of Mon 21 Dec ───────────────────────────────────────────────────────
+  priced with study-weekly at 240, as proposed; nothing is written
+taken, with no goal
+  fleet, hours with Claude     57.5h   measured mean_hours, 4 whole weeks (44 to 87)
+  job                          10.0h   declared
+  subtotal                     67.5h   running 67.5 of 84
+goals, at what each period asks
+  read-the-shelf                7.9h   1 book a week, paces read
+  study-weekly                  4.0h   4h a week, paces study
+  chore-four                    2.4h   4 sittings a week of chore, at a measured 0h 36m a sitting
+  exercise-twice                1.4h   2 sittings a week of exercise, at a measured 0h 41m a sitting
+  art-monthly                   0.7h   4 sittings a month of art, at a measured 0h 48m a sitting
+  subtotal                     16.4h   running 83.9 of 84
+pursuits at their own pace
+  learn-the-fleet 5.2 · tasks 1.8 · journal 1.0 · project 0.8 · socialize 0.2
+  subtotal                      8.9h   running 92.8 of 84
+habits                             —   9 current, none with a length yet
+priced rows ask 92.8h of 84h: 8.8h over, with 9 rows unpriced

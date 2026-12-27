@@ -1182,3 +1182,23 @@ def quiet_lane(lane: LaneView) -> bool:
     asking what doit knows wants the empty answer as much as the full one.
     """
     return (lane.alert or lane.omit_when_empty) and lane.available and not lane.rows and not lane.grid and not lane.in_flight
+
+
+# How many waiting periods the dashboard's last line names, as many as its line of behind pursuits names.
+WAITING_NAMES = 4
+GOAL_PERIODS_COMMAND = 'doit goals periods list'
+
+
+def waiting_line(waiting: list[tuple[str, str]]) -> str | None:
+    """The dashboard's last line: each goal whose closed period waits for review, with the period, or None where none waits.
+
+    ``waiting`` holds each goal's name and its period's span, as `week of Mon 07
+    Dec`, in the order the goals were set. The line ends on the command that
+    names every one with its answers, and counts none past those it names, as
+    the behind pursuits' line does.
+    """
+    if not waiting:
+        return None
+    named = [f"{goal}'s {span}" for goal, span in waiting[:WAITING_NAMES]]
+    verb = 'waits' if len(waiting) == 1 else 'wait'
+    return f'{verb} for review · ' + ' · '.join(named) + f'  ·  {GOAL_PERIODS_COMMAND}'

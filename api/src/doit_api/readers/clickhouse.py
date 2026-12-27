@@ -17,7 +17,9 @@ The answer is a lane document, which the dashboard draws with no adapter.
 `doit next` reads the hours spent building with Claude from
 `gold.hours_with_claude_by_day`, which the warehouse rewrites each hour. The
 account is granted `SELECT` on that table alone, so no reader here reaches the
-prompts' text the table was computed from.
+prompts' text the table was computed from. `doit fit` reads the same table's
+`mean_hours` summed over each whole Monday week, through
+`hours_with_claude_by_week`, so `doit next`'s field keeps its shape.
 """
 
 from __future__ import annotations
@@ -135,6 +137,65 @@ def hours_with_claude(settings: ClickHouseSettings, now: dt.datetime, client: ht
         'today_hours': readings_of[today.isoformat()]['mean_hours'] if today.isoformat() in readings_of else 0.0,
         'as_of': None if built is None else dt.datetime.fromtimestamp(built / 1000, dt.UTC).isoformat(),
         'days': [{'day': day, **readings_of[day]} for day in shown if day in readings_of],
+    }
+
+
+# Each day from `since` and before `until`, with its mean of the three readings.
+WEEKS_QUERY = """
+SELECT
+    day,
+    mean_hours,
+    toString(toUnixTimestamp64Milli(as_of)) AS as_of_ms
+FROM gold.hours_with_claude_by_day
+WHERE day >= {since:Date} AND day < {until:Date}
+ORDER BY day
+FORMAT JSONEachRow
+"""
+
+
+def hours_with_claude_by_week(settings: ClickHouseSettings, now: dt.datetime, weeks: int, client: httpx2.Client | None = None) -> dict:
+    """The hours with Claude in each of the ``weeks`` whole Monday weeks before this one, oldest first.
+
+    A week's hours are the sum of its days' `mean_hours`.
+
+    A day with no row inside a build that ran after the weeks ended had no hours,
+    as `hours_with_claude` reads one, so it counts 0. The week holding today is
+    left out, because it has not ended.
+
+    Each build rewrites the whole table and stamps every row with its `as_of`.
+    So a window with no row, or one last built before the window ended, is
+    refused with `ReadFailed`, rather than read as weeks of 0 hours.
+    """
+    today = now.astimezone(HOURS_ZONE).date()
+    until = today - dt.timedelta(days=today.weekday())
+    since = until - dt.timedelta(weeks=weeks)
+    params = {'param_since': since.isoformat(), 'param_until': until.isoformat()}
+    rows = rows_of(settings, WEEKS_QUERY, 'hours with Claude by week read', client, params)
+    try:
+        days = {dt.date.fromisoformat(str(row['day'])): float(row['mean_hours']) for row in rows}
+        built = max((int(row['as_of_ms']) for row in rows), default=None)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ReadFailed(f'ClickHouse answered the hours with Claude by week read with a row that does not parse: {error!r}') from error
+    table = 'gold.hours_with_claude_by_day'
+    if built is None:
+        raise ReadFailed(f'{table} holds no row from {since:%a %d %b} to {until:%a %d %b}, so it was never built over those weeks')
+    built_at = dt.datetime.fromtimestamp(built / 1000, dt.UTC)
+    if built_at < dt.datetime.combine(until, dt.time(), HOURS_ZONE):
+        shown = built_at.astimezone(HOURS_ZONE)
+        raise ReadFailed(
+            f'{table} was last built {shown:%a %d %b %H:%M %Z}, before its weeks ended on {until:%a %d %b}, so they would read short'
+        )
+    starts = [since + dt.timedelta(weeks=index) for index in range(weeks)]
+    return {
+        'weeks': [
+            {
+                'starts_on': start.isoformat(),
+                'hours': sum(hours for day, hours in days.items() if start <= day < start + dt.timedelta(weeks=1)),
+                'days': sum(1 for day in days if start <= day < start + dt.timedelta(weeks=1)),
+            }
+            for start in starts
+        ],
+        'as_of': None if built is None else dt.datetime.fromtimestamp(built / 1000, dt.UTC).isoformat(),
     }
 
 

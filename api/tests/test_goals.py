@@ -134,7 +134,7 @@ def test_a_review_is_answered_answered_again_and_left_unreviewed(store):
     assert late.status_code == 409
     unread = 'habit 7 is gone from life, so its completions cannot be counted'
     assert [(period['starts_on'], period['error']) for period in gone] == [('2026-12-28', unread)]
-    assert counted == '1 goal period closed and waits for review: `doit goals periods list`'
+    assert counted == "waits for review · stretch's week of Mon 28 Dec  ·  doit goals periods list"
     assert ended.status_code == 200, ended.text
     assert [(*held, row['note']) for held, row in zip(periods_held(store), store.goal_periods(), strict=True)] == [
         ('stretch', '2026-12-07', 'recalculated', 2.0, None),

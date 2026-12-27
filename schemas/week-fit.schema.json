@@ -1,0 +1,336 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:week-fit:v1",
+  "title": "doit fit",
+  "description": "The week's fit, as GET /api/v1/fit answers it and doit fit --json prints it: every row that asks hours of the week, priced in hours against the tracked week's hours. Each amount=<goal>=<n> query value, which doit fit --amount sends, prices that goal at n in place of its own amount and writes nothing. A row whose hours cannot be found is unpriced and names why. A row whose read failed names the failure and shows no figure. Neither counts in priced_hours.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "week_starts_on",
+    "week_text",
+    "stated_hours",
+    "priced_hours",
+    "free_hours",
+    "over_hours",
+    "hours_outside_pursuits",
+    "forecast_day_minutes",
+    "unpriced_rows",
+    "failed_sources",
+    "proposed",
+    "proposed_text",
+    "groups",
+    "rows",
+    "summary_text",
+    "no_hours_text"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the service read the fit, in its zone."
+    },
+    "week_starts_on": {
+      "type": "string",
+      "format": "date",
+      "description": "The Monday of the week holding now."
+    },
+    "week_text": {
+      "type": "string",
+      "description": "That week in words, such as \"week of Mon 28 Dec\"."
+    },
+    "stated_hours": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "The tracked week's hours. Null where it states none, and every row is still priced."
+    },
+    "priced_hours": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The sum of every priced row."
+    },
+    "free_hours": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "stated_hours less priced_hours, negative where the rows ask more. Null where no hours are stated."
+    },
+    "over_hours": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "How far priced_hours runs past stated_hours, or 0. Null where no hours are stated."
+    },
+    "hours_outside_pursuits": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The sum of every priced row that names no pursuit: the fleet, each taken row holding no pursuit, each habit on its own row, and each goal with no pursuit."
+    },
+    "forecast_day_minutes": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "The forecast's day: stated_hours less hours_outside_pursuits, over 7 days in minutes, and 0 where none are left. The forecast walks every pursuit itself, so a row that names one stays in the day. Null where no hours are stated or a read the fit needs failed, so the forecast keeps budget_minutes."
+    },
+    "unpriced_rows": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many rows are unpriced."
+    },
+    "failed_sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each source whose read failed: clickhouse for the fleet row, life for the habits."
+    },
+    "proposed": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "description": "Each amount given with --amount, by goal."
+    },
+    "proposed_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The proposed amounts in words, saying nothing is written. Null where none is given."
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group",
+          "title",
+          "rows",
+          "priced",
+          "hours",
+          "hours_text",
+          "running_hours",
+          "running_text",
+          "note",
+          "failed"
+        ],
+        "properties": {
+          "group": {
+            "enum": [
+              "taken",
+              "goal",
+              "pursuit",
+              "habit"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The group's heading, such as \"taken, with no goal\"."
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many rows the group holds."
+          },
+          "priced": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of them carry hours."
+          },
+          "hours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The group's subtotal. Null where no row in it is priced."
+          },
+          "hours_text": {
+            "type": "string",
+            "description": "hours as 27.9h, or —."
+          },
+          "running_hours": {
+            "type": "number",
+            "description": "The priced hours of this group and every group before it."
+          },
+          "running_text": {
+            "type": "string",
+            "description": "running_hours against the stated hours, such as \"running 95.4 of 84\", or without the of where none are stated."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the group says beside its rows, such as \"9 current, none with a length yet\" for the habits."
+          },
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the group's own read failed, such as \"failed to read from life: …\" for the habits. The group then holds no rows."
+          }
+        }
+      },
+      "description": "The groups in the order they print: taken, goal where any goal is in force, pursuit, and habit."
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "group",
+          "hours",
+          "hours_text",
+          "basis",
+          "unpriced",
+          "failed",
+          "source",
+          "pursuit",
+          "goal",
+          "habit_id",
+          "amount",
+          "proposed",
+          "per_week",
+          "unit"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The row's name: a taken row's name, a goal's, a pursuit's or a habit's, or \"fleet, hours with Claude\" for the fleet's measured row."
+          },
+          "kind": {
+            "enum": [
+              "taken",
+              "inside fleet",
+              "goal",
+              "pursuit",
+              "habit"
+            ],
+            "description": "taken is the fleet's measured row or a tracked week's taken row. inside fleet is a goal whose measure counts inside a taken row, such as hours with Claude by repo inside the fleet row, so it adds nothing. goal is a goal in force, priced at what its period asks. pursuit is a paced pursuit that no goal covers, at its own pace. habit is a current life habit."
+          },
+          "group": {
+            "enum": [
+              "taken",
+              "goal",
+              "pursuit",
+              "habit"
+            ],
+            "description": "The group the row prints under. An inside fleet row prints under taken."
+          },
+          "hours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The hours a week the row asks. Null where it is unpriced, failed, inside the fleet row, or counted inside a pursuit."
+          },
+          "hours_text": {
+            "type": "string",
+            "description": "hours to one decimal with an h, such as 57.5h, or — where hours is null."
+          },
+          "basis": {
+            "type": "string",
+            "description": "How the hours were found, such as \"measured mean_hours, 4 whole weeks (44 to 87)\", \"declared\", \"8h a week\" or \"1 book a week at an assumed 8h a book\"."
+          },
+          "unpriced": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the row has no hours where it could have had some, such as \"life holds no minutes for it yet\". Null on a priced, failed, inside-fleet or counted-inside row."
+          },
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The failed read's reason, where the row's hours come from a read that failed. A failed row shows no figure, never 0."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The source whose read failed, such as clickhouse. Null where failed is."
+          },
+          "pursuit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pursuit the row prices or sits inside: a pursuit row's own name, a goal's pursuit, a taken row that holds a pursuit of its name, or the pursuit a habit is counted inside."
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The goal a goal or inside fleet row prices."
+          },
+          "habit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The life habit's id, as habits_inside keys it, on a habit row."
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The amount a goal row is priced at: the proposed amount where proposed is true, else the goal's own."
+          },
+          "proposed": {
+            "type": "boolean",
+            "description": "Whether a goal row is priced at an amount given with --amount rather than its own. Nothing is written either way."
+          },
+          "per_week": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What the row asks a week in unit. Null where the row is unpriced, failed, inside the fleet row or counted inside a pursuit."
+          },
+          "unit": {
+            "enum": [
+              "hours",
+              "minutes",
+              "sittings",
+              null
+            ],
+            "description": "per_week's unit: hours on a taken row, minutes for a timed pursuit, a habit or a goal that paces one, sittings for a counted pursuit. Null where per_week is."
+          }
+        }
+      },
+      "description": "Every row, in its group's order."
+    },
+    "summary_text": {
+      "type": "string",
+      "description": "The last line, such as \"priced rows ask 95.4h of 84h: 11.4h over, with 9 rows unpriced\"."
+    },
+    "no_hours_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where the tracked week states no hours, the command that states them. Null otherwise."
+    }
+  }
+}

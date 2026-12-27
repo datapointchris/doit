@@ -148,10 +148,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # A CLI that reads a new field or route must not reach a desk before the
+  # service that answers it, so this waits on the manifests that ship that
+  # service. A run that cut no service version skips the manifests.
   cli-publish:
     name: Publish the Go doit's release
-    needs: [release, cli-version, cli-build]
-    if: always() && needs.release.result == 'success' && needs.cli-build.result == 'success'
+    needs: [release, cli-version, cli-build, manifests]
+    if: always() && needs.release.result == 'success' && needs.cli-build.result == 'success' && (needs.manifests.result == 'success' || needs.manifests.result == 'skipped')
     runs-on: ubuntu-26.04
     defaults:
       run:

@@ -23,6 +23,12 @@ type TrackedWeek struct {
 	BudgetMinutes *int `json:"budget_minutes"`
 	// ForecastDayMinutes is the minutes a day a forecast takes as free.
 	ForecastDayMinutes int `json:"forecast_day_minutes"`
+	// ForecastDaySource is fit, budget_minutes or default, and ForecastDayText
+	// says it in words. ForecastDayFailed names each read the fit needed that
+	// failed, which left the day on the budget.
+	ForecastDaySource string   `json:"forecast_day_source"`
+	ForecastDayFailed []string `json:"forecast_day_failed"`
+	ForecastDayText   string   `json:"forecast_day_text"`
 	// EditedBy and ValidFrom are "" where no tracked week was ever set.
 	EditedBy  string `json:"edited_by"`
 	ValidFrom string `json:"valid_from"`

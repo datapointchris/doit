@@ -24,9 +24,13 @@ func newTrackedWeekCommand() *cobra.Command {
 		Short: "The hours a week you track, the hours no goal carries, and the minutes a day a forecast takes as free",
 		Long: "The tracked week is one record: every hour a week you track, the hours a week that carry\n" +
 			"no goal, such as a job, each life habit whose time a pursuit's own logs already hold, and\n" +
-			"the minutes a day a forecast takes as free.\n\n" +
-			"A forecast takes its day from the budget set here, unless `doit forecast run --budget` names\n" +
-			"one, and from the service's default where neither does.",
+			"the minutes a day a forecast takes as free where no hours are stated.\n\n" +
+			"Where the hours are stated, a forecast's day is what they leave once each `doit fit` row\n" +
+			"that names no pursuit is taken out: the fleet, each taken row holding no pursuit, each\n" +
+			"habit on its own row and each goal with no pursuit, over 7 days. The forecast spends that\n" +
+			"day on the pursuits itself. Where no hours are stated, or a read the fit needs fails, it\n" +
+			"takes the budget set here, and the service's default where none is set. `doit forecast run\n" +
+			"--budget` comes before all of them.",
 		Example: "  doit tracked-week show   what the tracked week holds\n" +
 			"  doit tracked-week set --hours 84 --taken job=10 --habit-inside 7=exercise --budget-minutes 120",
 		GroupID: whatYouDeclared,
@@ -88,7 +92,7 @@ func newTrackedWeekSetCommand() *cobra.Command {
 			"it again on what that set left.",
 		Example: "  doit tracked-week set --hours 84 --taken job=10\n" +
 			"  doit tracked-week set --habit-inside 7=exercise   habit 7's time is in exercise's logs\n" +
-			"  doit tracked-week set --budget-minutes 90         a forecast takes 90 minutes a day as free",
+			"  doit tracked-week set --budget-minutes 90         a forecast's day where no hours are stated",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			change, err := trackedWeekChangeOf(cmd, hours, budget, taken, habitsInside)
@@ -129,7 +133,7 @@ func newTrackedWeekSetCommand() *cobra.Command {
 	cmd.Flags().StringArrayVar(&taken, "taken", nil, "Hours a week that carry no goal, as <name>=<hours>; repeat for each")
 	cmd.Flags().StringArrayVar(&habitsInside, "habit-inside", nil,
 		"A life habit whose time a pursuit's logs hold, as <habit id>=<pursuit>; repeat for each")
-	cmd.Flags().IntVar(&budget, "budget-minutes", 0, "The minutes a day a forecast takes as free; 0 takes the service's default")
+	cmd.Flags().IntVar(&budget, "budget-minutes", 0, "The minutes a day a forecast takes as free where --hours states none or a read the fit needs fails; 0 takes the service's default")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }
@@ -222,4 +226,93 @@ func (c trackedWeekChange) appliedTo(held service.TrackedWeek) service.TrackedWe
 		}
 	}
 	return asked
+}
+
+func newWeekCommand() *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "week",
+		Short: "What each goal has left in its period, against even pace, and the days that held its sittings",
+		Long: "What each goal in force has left in its period holding today: a bar of what is done against\n" +
+			"an even pace, what is done against what the period asks, and what is left. Below it, the\n" +
+			"Monday week as one cell a day, marked on each day that held a sitting.\n\n" +
+			"A goal on an app's count that converts into its pursuit's minutes reads in those minutes,\n" +
+			"with the count beside them. A goal whose period is a month names its month, and marks the\n" +
+			"month's even pace in its bar. With no goal in force, it shows each paced pursuit's week.\n\n" +
+			"The read closes each goal period that has ended, as every goal read does.",
+		Example: "  doit week         each goal's period, and where the sittings fell\n" +
+			"  doit week --json  the same, as data",
+		Args:    cobra.NoArgs,
+		GroupID: whatToDoNow,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			client, err := service.Open(cmd.Context())
+			if err != nil {
+				return err
+			}
+			raw, week, err := client.Week(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return printJSON(cmd.OutOrStdout(), raw)
+			}
+			return screens.Week(cmd.OutOrStdout(), week, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
+	return cmd
+}
+
+func newFitCommand() *cobra.Command {
+	var amounts []string
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "fit",
+		Short: "Every row that asks hours of the week, priced against the hours the tracked week states",
+		Long: "Every row that asks hours of the week, in hours: the fleet's hours with Claude, measured as\n" +
+			"the mean of the last 4 whole weeks; each taken row of the tracked week; each goal in force,\n" +
+			"at what its period asks; each paced pursuit that no goal covers, at its own pace; and each\n" +
+			"current habit in life, at its minutes a day. The last line sets the priced rows against the\n" +
+			"tracked week's hours. A forecast's day is what those hours leave once each row naming no\n" +
+			"pursuit is taken out, over 7 days, because the forecast spends the rest on the pursuits.\n\n" +
+			"A row with no way to find its hours is unpriced and says why, such as a habit with no\n" +
+			"minutes in life. A row whose read failed says so and shows no figure. A taken row named\n" +
+			"for a pursuit holds that pursuit, which then leaves its own row.\n\n" +
+			"--amount <goal>=<n> prices a goal at n a period in place of its own amount, and writes\n" +
+			"nothing. It repeats for each goal.",
+		Example: "  doit fit                                 the week's rows against the tracked hours\n" +
+			"  doit fit --amount read-the-shelf=2       priced with two books a week, writing nothing\n" +
+			"  doit fit --json                          the same, as data",
+		Args:    cobra.NoArgs,
+		GroupID: whatYouDeclared,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			for _, pair := range amounts {
+				name, text, found := strings.Cut(pair, "=")
+				value, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+				if !found || strings.TrimSpace(name) == "" || err != nil || !(value > 0) || math.IsInf(value, 0) {
+					return goclikit.UsageError(fmt.Errorf("--amount %q: give it as <goal>=<n>, an amount above 0 a period, such as read-the-shelf=3", pair))
+				}
+			}
+			client, err := service.Open(cmd.Context())
+			if err != nil {
+				return err
+			}
+			raw, fit, err := client.Fit(cmd.Context(), amounts)
+			// The service refuses an amount naming no goal in force, which is a mistake in what was typed.
+			var refused *service.Refused
+			if errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity {
+				return goclikit.UsageError(err)
+			}
+			if err != nil {
+				return err
+			}
+			if asJSON {
+				return printJSON(cmd.OutOrStdout(), raw)
+			}
+			return screens.Fit(cmd.OutOrStdout(), fit, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
+		},
+	}
+	cmd.Flags().StringArrayVar(&amounts, "amount", nil, "A goal's amount a period to price in place of its own, as <goal>=<n>; repeat for each")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
+	return cmd
 }

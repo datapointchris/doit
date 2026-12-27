@@ -30,10 +30,15 @@ pursuit and printed, because a forecast resting on eight defaults is a different
 claim from one resting on eight measurements, and nothing else on screen would
 say which you are reading.
 
-**What a day holds.** The tracked week's ``budget_minutes``, set with
-``doit tracked-week set --budget-minutes``: the discretionary minutes the
-forecast assumes a day holds, not the length of a day. :func:`day_minutes`
-reads it, and :data:`DEFAULT_BUDGET_MINUTES` where the week states none.
+**What a day holds.** Where the tracked week states its hours, the week less
+each row `doit fit` prices that names no pursuit, over seven days: the fleet,
+each taken row that holds no pursuit, each habit on its own row, and each goal
+with no pursuit. The walk spends the rest on the pursuits, so a pursuit's own
+row stays in the day. It is 0 where those rows ask the whole week or more. Where the week states no
+hours, or a read the fit needs failed, it is the tracked week's
+``budget_minutes``, set with ``doit tracked-week set --budget-minutes``, and
+:data:`DEFAULT_BUDGET_MINUTES` where the week states none. :func:`daily_budget`
+picks it, and the reading records which one it took and each read that failed.
 
 The behavioral model is one rule: walk the offered list from the top, do what
 fits in what is left, stop when nothing left fits. What that order is belongs to
@@ -58,7 +63,9 @@ from collections.abc import Collection
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
+from typing import NamedTuple
 
+from doit import fit
 from doit import focus
 from doit import goals
 from doit import journal
@@ -74,10 +81,48 @@ HORIZONS = (7, 14, 30)
 
 DEFAULT_BUDGET_MINUTES = 120
 
+# Where a forecast's day came from.
+DAY_ASKED = 'asked'
+DAY_FROM_FIT = 'fit'
+DAY_FROM_BUDGET = 'budget_minutes'
+DAY_DEFAULT = 'default'
+DAY_SOURCES = (DAY_ASKED, DAY_FROM_FIT, DAY_FROM_BUDGET, DAY_DEFAULT)
 
-def day_minutes(week: TrackedWeek | None) -> int:
-    """The minutes a day the forecast takes as free: the tracked week's budget, or the default where it states none."""
-    return week.budget_minutes if week is not None and week.budget_minutes is not None else DEFAULT_BUDGET_MINUTES
+
+class DailyBudget(NamedTuple):
+    """The minutes a day a forecast takes as free, where they came from, and each source whose failed read kept them off the fit."""
+
+    minutes: int
+    source: str
+    failed: tuple[str, ...]
+    text: str
+
+
+def daily_budget(week: TrackedWeek | None, found: fit.Fit | None, asked: int | None = None) -> DailyBudget:
+    """The forecast's day: ``asked`` first, then the fit where the week states hours, then the budget.
+
+    ``found`` is the fit, read only where the week states hours. Its day is the
+    week less the priced rows that name no pursuit, because the walk spends the
+    rest on the pursuits itself. A failed read in it leaves the day on the
+    budget, naming the source. Where those rows ask the whole week, the day is
+    0, and its text says that no time is left for the pursuits.
+    """
+    if asked is not None:
+        return DailyBudget(asked, DAY_ASKED, (), 'the budget this forecast was asked for')
+    per_day = None if found is None else found.forecast_day_minutes
+    if week is not None and week.hours is not None and found is not None and per_day is not None:
+        outside = found.hours_outside_pursuits
+        if outside >= week.hours:
+            text = f'the rows naming no pursuit ask {outside:.1f}h of {week.hours:g}h, so no time is left for the pursuits'
+            return DailyBudget(0, DAY_FROM_FIT, (), text)
+        return DailyBudget(
+            round(per_day), DAY_FROM_FIT, (), f'{week.hours:g}h less the {outside:.1f}h that rows naming no pursuit ask, over 7 days'
+        )
+    failed = tuple(failure.source for failure in found.failed) if found is not None and week is not None and week.hours is not None else ()
+    why = f', as the {" and ".join(failed)} read the fit needs failed' if failed else ''
+    if week is not None and week.budget_minutes is not None:
+        return DailyBudget(week.budget_minutes, DAY_FROM_BUDGET, failed, f'the budget the tracked week states{why}')
+    return DailyBudget(DEFAULT_BUDGET_MINUTES, DAY_DEFAULT, failed, f'the default, as the tracked week states no budget{why}')
 
 
 # Walks per reading. Nothing is sampled, so one walk is the whole reading.
@@ -147,6 +192,11 @@ class Reading:
     durations: dict[str, dict] = field(default_factory=dict)
     horizons: dict[str, dict[str, dict]] = field(default_factory=dict)
     unspent_minutes_per_day: float = 0.0
+    # Where the day came from, one of DAY_SOURCES, each source whose failed read kept it off the fit, and why.
+    # A reading taken before the fit holds none of them.
+    day_source: str = ''
+    day_failed: list[str] = field(default_factory=list)
+    day_text: str = ''
 
 
 def durations(register: dict, records: list[dict]) -> dict[str, Duration]:
@@ -273,8 +323,11 @@ def forecast_from(
     focus_in_force: focus.Focus | None = None,
     machine: str = '',
     stretches: Sequence[goals.Stretch] = (),
+    budget_from: DailyBudget | None = None,
 ) -> Reading:
     """One walk of the order, read at each horizon, taken as ``machine``.
+
+    ``budget_from`` says where ``budget`` came from, which the reading keeps.
 
     A pursuit a goal covers at ``now`` is asked for its goal's amount in its own
     unit, at the goal's rate a day, as `goals.readings` reads one: a week's
@@ -352,6 +405,9 @@ def forecast_from(
         durations={name: dc.asdict(value) for name, value in cost.items()},
         horizons=horizons,
         unspent_minutes_per_day=round(budget - spent_per_day, 1),
+        day_source='' if budget_from is None else budget_from.source,
+        day_failed=[] if budget_from is None else list(budget_from.failed),
+        day_text='' if budget_from is None else budget_from.text,
     )
 
 

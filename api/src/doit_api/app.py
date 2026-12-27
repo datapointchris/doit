@@ -787,6 +787,29 @@ def create_app(
             )
         return views.set_tracked_week(body.model_dump(exclude={'version'}), body.version, caller.who)
 
+    @api.get('/fit')
+    def week_fit(
+        caller: Person,
+        amount: Annotated[
+            list[str] | None,
+            Query(description="A goal's amount to price in place of its own, as <goal>=<n>, writing nothing. Repeats."),
+        ] = None,
+    ) -> dict:
+        """Every row that takes time in this Monday week, priced in hours against the tracked week's hours.
+
+        A failed read of the warehouse or of life shows its row with no figure, naming the source.
+        schemas/week-fit.schema.json describes it.
+        """
+        return views.week_fit(amount or [])
+
+    @api.get('/week')
+    def week(caller: Person) -> dict:
+        """What each goal's period and each uncovered pursuit's week has left, with the days that carried it.
+
+        This read first closes each goal period that has ended. schemas/week.schema.json describes it.
+        """
+        return views.week()
+
     def fixed_goal_routes() -> tuple[str, ...]:
         """Each word a fixed route under /goals takes, such as `history`, which `/goals/{name}` would never reach as a goal."""
         prefix = f'{api.prefix}/goals/'

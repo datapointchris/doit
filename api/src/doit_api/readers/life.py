@@ -38,6 +38,14 @@ COMPLETIONS: dict[str, Callable[[App, Bounds], object]] = {
 }
 
 
+def habits(life: App) -> object:
+    """Every current habit, each with its `minutes` a day where life holds them, which `fit.habits_of` reads.
+
+    A life release before habits carried minutes answers none, so each habit then reads as unpriced.
+    """
+    return life.get('/habits', {'current': 'true'})
+
+
 def habit(life: App, habit_id: str) -> object:
     """One habit as life holds it. A goal counting its completions asks first, because a deleted habit's completions read as none."""
     return life.get(f'/habits/{habit_id}')
