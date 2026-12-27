@@ -20,7 +20,7 @@ const TrackedWeekSetUsage = "doit tracked-week set [--hours <hours>] [--taken <n
 
 // TrackedWeek prints the tracked week: its hours, each row of hours that no
 // goal carries, each habit counted inside a pursuit, and the minutes a day a
-// forecast takes as free.
+// forecast takes as free, with where the service found them.
 func TrackedWeek(w io.Writer, week service.TrackedWeek, widths Widths, p gotermstyle.Palette) error {
 	pr := &printer{w: w, p: p, widths: widths}
 	title := line{}.add("Tracked week", gotermstyle.CodeCyan)
@@ -64,11 +64,11 @@ func TrackedWeek(w io.Writer, week service.TrackedWeek, widths Widths, p goterms
 		}
 	}
 	pr.blank()
-	where := "the budget this week states"
-	if week.BudgetMinutes == nil {
-		where = "the default, as no budget is stated"
+	code := codeDim
+	if len(week.ForecastDayFailed) > 0 {
+		code = codeDimYellow
 	}
-	pr.wrap(line{}.add(fmt.Sprintf("  A forecast takes %d minutes a day as free: %s.", week.ForecastDayMinutes, where), codeDim))
+	pr.wrap(line{}.add(fmt.Sprintf("  A forecast takes %d minutes a day as free: %s.", week.ForecastDayMinutes, week.ForecastDayText), code))
 	return pr.written
 }
 

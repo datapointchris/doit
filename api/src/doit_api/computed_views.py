@@ -27,6 +27,7 @@ from doit import dashboard
 from doit import desk_nudge
 from doit import desk_panel
 from doit import evidence
+from doit import fit
 from doit import focus
 from doit import forecast
 from doit import goals
@@ -42,6 +43,7 @@ from doit import sources
 from doit import today
 from doit import tracked_week
 from doit import window
+from doit.tracked_week import TrackedWeek
 from doit.window import Bounds
 
 from . import documents
@@ -61,7 +63,7 @@ from .goal_answers import period_answer
 from .goal_answers import position_answer
 from .goal_answers import reading_rows
 from .goal_answers import span_of
-from .goal_answers import waiting_line
+from .goal_answers import span_text
 from .readers import ingestion
 from .readers import life
 from .readers.apps import AppFailed
@@ -836,7 +838,7 @@ class Views:
             'problems': config.registry.problems,
             'configured': len(config.registry.sources),
             'pursuit_standing': self.pursuit_standing(config, now),
-            'goal_periods_waiting': waiting_line(self.goal_periods_waiting_count(now)),
+            'goal_periods_waiting': dashboard.waiting_line(self.goal_periods_waiting_named(now)),
         }
 
     def pursuit_standing(self, config: documents.Config, now: dt.datetime) -> dict | None:
@@ -984,20 +986,25 @@ class Views:
             raise refusal_of(error) from error
 
     def take_forecast(self, budget: int | None = None) -> dict:
-        """Take a forecast from the register, the focus and the tracked week as they stand, and store it."""
+        """Take a forecast from the register, the focus and the tracked week as they stand, and store it.
+
+        The day is ``budget`` where one is asked, and otherwise `forecast.daily_budget`'s:
+        the fit's free hours where the tracked week states hours, else its budget.
+        """
         config, now = self.registered(), self.now()
-        minutes = budget or forecast.day_minutes(tracked_week.week_of(self.store.tracked_week()))
+        budget_from = self.daily_budget(config, now, budget)
         live = self.state(config, now)
         reading = forecast.forecast_from(
             config.pursuits,
             now,
-            float(minutes),
+            float(budget_from.minutes),
             live,
             self.store.journal_without_state_snapshots(),
             config.cycles,
             self.current_focus(),
             machine=MACHINE,
             stretches=self.goal_stretches(config.pursuits),
+            budget_from=budget_from,
         )
         with self.store.write() as connection:
             self.store.add_reading(connection, dc.asdict(reading), stamp(now))
@@ -1030,12 +1037,123 @@ class Views:
         }
 
     def tracked_week(self) -> dict:
-        """`doit tracked-week show --json`: the tracked week, and the version a set of it names.
+        """`doit tracked-week show --json`: the tracked week, the version a set of it names, and the forecast's day.
 
         schemas/tracked-week.schema.json describes it. With none set, each field
         states nothing, and the version is the one a first set names.
         """
-        return tracked_week_answer(self.store.tracked_week(), self.config().pursuits)
+        config, now = self.config(), self.now()
+        held = self.store.tracked_week()
+        return tracked_week_answer(held, config.pursuits, self.daily_budget(config, now))
+
+    def daily_budget(self, config: documents.Config, now: dt.datetime, asked: int | None = None) -> forecast.DailyBudget:
+        """The forecast's day, from the fit where the tracked week states hours and nothing is ``asked``."""
+        week = tracked_week.week_of(self.store.tracked_week())
+        found = self.fit_of(config, now)[0] if asked is None and week is not None and week.hours is not None else None
+        return forecast.daily_budget(week, found, asked)
+
+    def fleet_hours(self, now: dt.datetime) -> fit.FleetHours | fit.Failed:
+        """The fleet's hours with Claude in each whole Monday week the fit's row is the mean of, or why they could not be read."""
+        try:
+            found = self.readers.hours_with_claude_by_week(now, fit.FLEET_WEEKS)
+        except ReadFailed as error:
+            source_failed('fit-hours-with-claude', fit.FLEET_SOURCE, error.reason)
+            return fit.Failed(fit.FLEET_SOURCE, error.reason)
+        return fit.FleetHours([(dt.date.fromisoformat(week['starts_on']), float(week['hours'])) for week in found['weeks']])
+
+    def current_habits(self) -> list[fit.Habit] | fit.Failed:
+        """Every current habit in life with its minutes a day, or why they could not be read."""
+        try:
+            try:
+                return fit.habits_of(self.readers.habits())
+            except ValueError as error:
+                raise ReadFailed(str(error)) from error
+        except ReadFailed as error:
+            source_failed('fit-habits', fit.HABITS_SOURCE, error.reason)
+            return fit.Failed(fit.HABITS_SOURCE, error.reason)
+
+    def in_force(self, now: dt.datetime, *, freeze: bool = False) -> list[goals.Goal]:
+        """Each goal whose period holds today, the first set first, once due periods are closed."""
+        held, _ = self.goal_rows(now, freeze=freeze)
+        found = [goal_of_row(row) for row in held]
+        return [goal for goal in found if goals.current_span(goal, now.date()) is not None]
+
+    def fit_of(
+        self, config: documents.Config, now: dt.datetime, proposed: dict[str, float] | None = None
+    ) -> tuple[fit.Fit, list[fit.Habit] | fit.Failed]:
+        """The week's fit, and the habits life answered for it, read from the tracked week, the goals, the register, life and the warehouse.
+
+        The two app reads run side by side.
+        """
+        week, covered, sittings = self.fit_inputs(config, now)
+        in_force = self.in_force(now)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fleet_read = pool.submit(self.fleet_hours, now)
+            habits_read = pool.submit(self.current_habits)
+            fleet, habits = fleet_read.result(), habits_read.result()
+        try:
+            found = fit.week_fit(week, config.pursuits, config.cycles, in_force, covered, sittings, habits, fleet, now, proposed)
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        return found, habits
+
+    def fit_inputs(self, config: documents.Config, now: dt.datetime) -> tuple[TrackedWeek, dict[str, str], dict[str, tuple[float, str]]]:
+        """What the fit and the week view price each pursuit from: the tracked week, each covered pursuit's goal, and each sitting."""
+        week = tracked_week.week_of(self.store.tracked_week()) or TrackedWeek()
+        pacing = goals.pursuit_pacing(self.goal_stretches(config.pursuits), config.pursuits, now)
+        sittings = {
+            name: (found.minutes, found.source)
+            for name, found in forecast.durations(config.pursuits, self.store.journal_without_state_snapshots()).items()
+        }
+        return week, {name: ask.goal for name, ask in pacing.asks.items()}, sittings
+
+    def week_fit(self, amounts: list[str]) -> dict:
+        """`doit fit --json`: every row that takes time in this week, priced against the tracked week's hours.
+
+        Each of ``amounts`` names a goal's amount as `<goal>=<n>`, which the fit
+        prices in place of the goal's own, writing nothing.
+        """
+        try:
+            proposed = fit.proposed_amounts(amounts)
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        config, now = self.config(), self.now()
+        found, habits = self.fit_of(config, now, proposed)
+        return fit.answered(found, habits, now)
+
+    def week(self) -> dict:
+        """`doit week --json`: what each goal's period and each uncovered pursuit's week has left, with the days that carried it.
+
+        It reads neither the warehouse nor life's habits, which the fit reads, so neither holds it up.
+        """
+        config, now = self.config(), self.now()
+        in_force = self.in_force(now, freeze=True)
+        week, covered, sittings = self.fit_inputs(config, now)
+        asked = fit.pursuit_rows(week, config.pursuits, config.cycles, covered, sittings, now.date())
+        reads = self.measure_reads(config, now)
+
+        today = now.date()
+        spans = {goal.name: span for goal in in_force if (span := goals.current_span(goal, today)) is not None}
+
+        def position(goal: goals.Goal) -> tuple[fit.Position, fit.Position | None]:
+            bounds = spans[goal.name].bounds()
+            done, error = self.read_done(reads, goal, bounds)
+            minutes = None
+            if goal.measure != measures.PURSUIT and goal.minutes_per_unit is not None and goal.pursuit in config.pursuits:
+                try:
+                    logged = reads.logged_minutes(goal.pursuit, bounds)
+                    minutes = None if logged is None else fit.Position(logged, None)
+                except ReadFailed as failed:
+                    minutes = fit.Position(None, failed.reason)
+            return fit.Position(done, error), minutes
+
+        with ThreadPoolExecutor(max_workers=max(len(in_force), 1)) as pool:
+            positions = dict(zip((goal.name for goal in in_force), pool.map(position, in_force), strict=True))
+        goal_done = {name: found_position for name, (found_position, _) in positions.items()}
+        pursuit_minutes = {name: minutes for name, (_, minutes) in positions.items() if minutes is not None}
+        span_texts = {goal.name: span_text(goal, spans[goal.name]) for goal in in_force}
+        state = reads.state() if config.pursuits else {}
+        return fit.week_view(asked, in_force, goal_done, pursuit_minutes, span_texts, state, config.pursuits, now)
 
     def set_tracked_week(self, body: dict, loaded: str, edited_by: str) -> dict:
         """Replace the tracked week, built on the version `loaded`, which a version another set moved past refuses with 409.
@@ -1045,8 +1163,9 @@ class Views:
         `changed: false`, as a document save is. A `habits_inside` row is
         checked against the register only where the set adds or changes it.
         """
-        declared = self.config().pursuits
-        at = stamp(self.now())
+        config, now = self.config(), self.now()
+        declared = config.pursuits
+        at = stamp(now)
         with self.store.write() as connection:
             held = Store.tracked_week_in(connection)
             week = tracked_week.week_of(held)
@@ -1054,14 +1173,15 @@ class Views:
                 asked = tracked_week.checked(body, declared, week)
             except ValueError as error:
                 raise BadRequest(str(error)) from error
-            if week == asked:
-                return {'tracked_week': tracked_week_answer(held, declared), 'changed': False}
-            holds = documents.NOTHING_SAVED if week is None else documents.week_version(week)
-            if loaded != holds:
-                raise stale_tracked_week(loaded, holds, held)
-            Store.put_tracked_week(connection, {**dc.asdict(asked), 'edited_by': edited_by}, at)
-            stored = Store.tracked_week_in(connection)
-        return {'tracked_week': tracked_week_answer(stored, declared), 'changed': True}
+            changed = week != asked
+            if changed:
+                holds = documents.NOTHING_SAVED if week is None else documents.week_version(week)
+                if loaded != holds:
+                    raise stale_tracked_week(loaded, holds, held)
+                Store.put_tracked_week(connection, {**dc.asdict(asked), 'edited_by': edited_by}, at)
+                held = Store.tracked_week_in(connection)
+        # The day reads the fit, which closes goal periods and asks apps, so it runs once the write lock is let go.
+        return {'tracked_week': tracked_week_answer(held, declared, self.daily_budget(config, now)), 'changed': changed}
 
     def measure_reads(self, config: documents.Config, now: dt.datetime) -> MeasureReads:
         return MeasureReads(self.readers, config.pursuits, lambda: self.state(config, now), now)
@@ -1274,10 +1394,16 @@ class Views:
                     waiting.append(found)
         return waiting
 
-    def goal_periods_waiting_count(self, now: dt.datetime) -> int:
-        """How many goals have a closed period that waits for review, each period the periods list names, closed without a read."""
+    def goal_periods_waiting_named(self, now: dt.datetime) -> list[tuple[str, str]]:
+        """Each goal with a closed period that waits for review, and that period's span, closed without a read."""
         held, periods = self.goal_rows(now, freeze=False)
-        return sum(1 for row in held if goals.waiting(goal_of_row(row), periods.get(row['name'], [])) is not None)
+        named = []
+        for row in held:
+            goal = goal_of_row(row)
+            waiting = goals.waiting(goal, periods.get(row['name'], []))
+            if waiting is not None:
+                named.append((goal.name, span_text(goal, span_of(waiting))))
+        return named
 
     def goal_history(self, name: str | None) -> dict:
         """`doit goals history --json`: every change to each goal and its periods, by name, oldest first."""
@@ -1586,11 +1712,12 @@ def no_longer_waits(name: str, period: dict) -> str:
     return f'the period of goal {name} from {period["starts_on"]} no longer waits for review: it was {how} at {period["reviewed_at"]}'
 
 
-def tracked_week_answer(row: dict | None, declared: Collection[str]) -> dict:
+def tracked_week_answer(row: dict | None, declared: Collection[str], day: forecast.DailyBudget) -> dict:
     """The tracked week as the service answers it, from the row the store holds, or None where none was ever set.
 
     ``declared`` is the register's pursuits, which name each `habits_inside` row
-    whose pursuit a save renamed or removed.
+    whose pursuit a save renamed or removed. ``day`` is the forecast's day, as
+    `forecast.daily_budget` picks it.
     """
     week = tracked_week.week_of(row)
     shown = week or tracked_week.TrackedWeek()
@@ -1601,7 +1728,10 @@ def tracked_week_answer(row: dict | None, declared: Collection[str]) -> dict:
         'habits_inside': shown.habits_inside,
         'habits_inside_missing_pursuit': tracked_week.missing_pursuit(week, declared),
         'budget_minutes': shown.budget_minutes,
-        'forecast_day_minutes': forecast.day_minutes(week),
+        'forecast_day_minutes': day.minutes,
+        'forecast_day_source': day.source,
+        'forecast_day_failed': list(day.failed),
+        'forecast_day_text': day.text,
         'edited_by': None if row is None else row['edited_by'],
         'valid_from': None if row is None else row['valid_from'],
         'version': documents.NOTHING_SAVED if week is None else documents.week_version(week),

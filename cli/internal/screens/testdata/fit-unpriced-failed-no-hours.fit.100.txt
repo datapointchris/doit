@@ -1,0 +1,22 @@
+Weekly fit · no hours stated · week of Mon 21 Dec ──────────────────────────────────────────────────
+taken, with no goal
+  fleet, hours with Claude         —   failed to read: ClickHouse answered 403 to the hours with
+  Claude by week read: Code: 497. DB::Exception: doit: Not enough privileges.
+  work                         10.0h   declared, in place of work's own pace
+  subtotal                     10.0h   running 10.0
+goals, at what each period asks
+  read-the-shelf                   —   1 book a week · no minutes a book are set, so read keeps its
+  own pace
+  subtotal                         —   running 10.0
+pursuits at their own pace
+  read 8.0 · exercise 1.6
+  subtotal                      9.6h   running 19.6
+habits
+  pushups 0.6
+  floss — life holds no minutes for it yet
+  stretch — counted inside exercise
+  subtotal                      0.6h   running 20.2
+  3 current, 1 without a length yet, 1 counted inside a pursuit
+priced rows ask 20.2h a week, and the tracked week states no hours to set them against, with 2 rows
+unpriced and the clickhouse read failed
+The tracked week states no hours: `doit tracked-week set --hours <hours>` states them.

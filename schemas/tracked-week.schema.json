@@ -13,6 +13,9 @@
     "habits_inside_missing_pursuit",
     "budget_minutes",
     "forecast_day_minutes",
+    "forecast_day_source",
+    "forecast_day_failed",
+    "forecast_day_text",
     "edited_by",
     "valid_from",
     "version"
@@ -68,8 +71,27 @@
     },
     "forecast_day_minutes": {
       "type": "integer",
-      "exclusiveMinimum": 0,
-      "description": "The minutes a day a forecast takes as free: budget_minutes, or the forecast's default where it is null."
+      "minimum": 0,
+      "description": "The minutes a day a forecast takes as free. Where hours is stated and every read the fit needs answers, it is the fit's free hours spread over 7 days, and 0 where the priced rows ask every hour. Otherwise it is budget_minutes, or the forecast's default where that is null."
+    },
+    "forecast_day_source": {
+      "enum": [
+        "fit",
+        "budget_minutes",
+        "default"
+      ],
+      "description": "Where forecast_day_minutes came from: the fit's free hours, the tracked week's budget_minutes, or the forecast's default."
+    },
+    "forecast_day_failed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Each source the fit reads whose read failed, such as clickhouse for the fleet's hours or life for the habits, which left the day on budget_minutes or the default. Empty where none failed or hours is not stated."
+    },
+    "forecast_day_text": {
+      "type": "string",
+      "description": "Where the day came from, in words: \"the tracked week's 6.2h free of 84h, over 7 days\", \"the priced rows ask 95.4h of 84h, so no time is free\", or \"the budget the tracked week states, as the clickhouse read the fit needs failed\"."
     },
     "edited_by": {
       "type": [

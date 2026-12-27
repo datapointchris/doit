@@ -1,0 +1,377 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:week:v1",
+  "title": "doit week",
+  "description": "What each goal has left in its period, and each paced pursuit that no goal covers in the Monday week, as GET /api/v1/week answers it and doit week --json prints it. The read closes each goal period that has ended, as every goal read does. It reads no warehouse and no habit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "week_starts_on",
+    "week_text",
+    "read_text",
+    "today",
+    "days",
+    "even_pace",
+    "goals",
+    "pursuits",
+    "no_goals_text"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the service read the week, in its zone."
+    },
+    "week_starts_on": {
+      "type": "string",
+      "format": "date",
+      "description": "The Monday of the week holding now."
+    },
+    "week_text": {
+      "type": "string",
+      "description": "That week in words, such as \"week of Mon 07 Dec\"."
+    },
+    "read_text": {
+      "type": "string",
+      "description": "When it was read, such as \"read Sat 12 Dec evening\"."
+    },
+    "today": {
+      "type": "string",
+      "format": "date"
+    },
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      },
+      "minItems": 7,
+      "maxItems": 7,
+      "description": "The week's days, Monday first."
+    },
+    "even_pace": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "The share of the Monday week gone by now."
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "goal",
+          "pursuit",
+          "unit",
+          "starts_on",
+          "ends_on",
+          "span_text",
+          "period_text",
+          "amount",
+          "done",
+          "left",
+          "share_done",
+          "even_pace",
+          "done_text",
+          "left_text",
+          "count_text",
+          "days_done",
+          "failed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The row's name: the goal's pursuit where it names one, else the goal's name, or the pursuit's."
+          },
+          "kind": {
+            "enum": [
+              "goal",
+              "pursuit"
+            ]
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The goal the row shows. Null on a pursuit row."
+          },
+          "pursuit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pursuit the row's days come from. Null on a goal with no pursuit."
+          },
+          "unit": {
+            "enum": [
+              "minutes",
+              "count"
+            ],
+            "description": "amount, done and left's unit: minutes, or a count of sittings or of the measure's unit."
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The row's period's first day: the goal's period holding today, or the Monday week for a pursuit."
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The row's period's last day."
+          },
+          "span_text": {
+            "type": "string",
+            "description": "The period in words, such as \"week of Mon 07 Dec\" or \"December\"."
+          },
+          "period_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "span_text where the period is not the Monday week holding today, as a monthly goal's, else null. Such a row's even pace is its own."
+          },
+          "amount": {
+            "type": "number",
+            "description": "What the period asks: a goal's amount, in its pursuit's minutes where an app goal converts into them, or a pursuit's week at its own pace."
+          },
+          "done": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What the period holds done so far, in unit. Null where the read failed."
+          },
+          "left": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "amount less done, below 0 where done runs past it. Null where done is."
+          },
+          "share_done": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "done over amount, at most 1. Null where done is, or amount is 0."
+          },
+          "even_pace": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "The share of the row's period gone by now, where an even pace would stand."
+          },
+          "done_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "done against amount, such as \"1h 00m of 8h\" or \"0 of 1 book\". Null where the read failed."
+          },
+          "left_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is left, such as \"7h 00m left\", \"met\" or \"met, 0h 30m over\". Null where the read failed."
+          },
+          "count_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where an app goal reads in its pursuit's minutes, the goal's own count beside them, such as \"0 of 1 book\". Null otherwise."
+          },
+          "days_done": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Each day of the Monday week that holds a log of the row's pursuit or its app's evidence. Null where the row names no registered pursuit."
+          },
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the row's done could not be read. Null where it was."
+          }
+        }
+      },
+      "description": "Each goal in force with a period holding today, in the order the goals are held."
+    },
+    "pursuits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "goal",
+          "pursuit",
+          "unit",
+          "starts_on",
+          "ends_on",
+          "span_text",
+          "period_text",
+          "amount",
+          "done",
+          "left",
+          "share_done",
+          "even_pace",
+          "done_text",
+          "left_text",
+          "count_text",
+          "days_done",
+          "failed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The row's name: the goal's pursuit where it names one, else the goal's name, or the pursuit's."
+          },
+          "kind": {
+            "enum": [
+              "goal",
+              "pursuit"
+            ]
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The goal the row shows. Null on a pursuit row."
+          },
+          "pursuit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pursuit the row's days come from. Null on a goal with no pursuit."
+          },
+          "unit": {
+            "enum": [
+              "minutes",
+              "count"
+            ],
+            "description": "amount, done and left's unit: minutes, or a count of sittings or of the measure's unit."
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The row's period's first day: the goal's period holding today, or the Monday week for a pursuit."
+          },
+          "ends_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The row's period's last day."
+          },
+          "span_text": {
+            "type": "string",
+            "description": "The period in words, such as \"week of Mon 07 Dec\" or \"December\"."
+          },
+          "period_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "span_text where the period is not the Monday week holding today, as a monthly goal's, else null. Such a row's even pace is its own."
+          },
+          "amount": {
+            "type": "number",
+            "description": "What the period asks: a goal's amount, in its pursuit's minutes where an app goal converts into them, or a pursuit's week at its own pace."
+          },
+          "done": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What the period holds done so far, in unit. Null where the read failed."
+          },
+          "left": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "amount less done, below 0 where done runs past it. Null where done is."
+          },
+          "share_done": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "done over amount, at most 1. Null where done is, or amount is 0."
+          },
+          "even_pace": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "The share of the row's period gone by now, where an even pace would stand."
+          },
+          "done_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "done against amount, such as \"1h 00m of 8h\" or \"0 of 1 book\". Null where the read failed."
+          },
+          "left_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is left, such as \"7h 00m left\", \"met\" or \"met, 0h 30m over\". Null where the read failed."
+          },
+          "count_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where an app goal reads in its pursuit's minutes, the goal's own count beside them, such as \"0 of 1 book\". Null otherwise."
+          },
+          "days_done": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Each day of the Monday week that holds a log of the row's pursuit or its app's evidence. Null where the row names no registered pursuit."
+          },
+          "failed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the row's done could not be read. Null where it was."
+          }
+        }
+      },
+      "description": "Each paced pursuit that no goal covers and the tracked week's taken rows do not hold, as the fit prices it, most hours first."
+    },
+    "no_goals_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where no goal is in force, the command that sets one. Null otherwise."
+    }
+  }
+}

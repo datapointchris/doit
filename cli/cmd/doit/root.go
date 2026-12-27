@@ -76,6 +76,7 @@ func newRootCommand() *cobra.Command {
 			"  doit dashboard                       everything outstanding, every lane at a glance\n" +
 			"  doit next                            what to do now, from your pursuits\n" +
 			"  doit today                           what today still owes, above what it has had\n" +
+			"  doit week                            what each goal has left in its period, against even pace\n" +
 			"  doit happened --since 7d             what your apps and logs recorded this past week\n" +
 			"  doit review due                      every review item due, where the dashboard shows the first few\n" +
 			"  doit pursuits log read --minutes 40  record a 40-minute sitting of a timed pursuit",
@@ -100,9 +101,10 @@ func newRootCommand() *cobra.Command {
 	// own --version flag, which then stands aside.
 	root.Flags().BoolP("version", "V", false, "Show the installed version and exit")
 	root.AddCommand(
-		newNextCommand(), newTodayCommand(), newDashboardCommand(), newIngestionCommand(), tui,
+		newNextCommand(), newTodayCommand(), newWeekCommand(), newDashboardCommand(), newIngestionCommand(), tui,
 		newHappenedCommand(), newForecastCommand(),
-		newPursuitsCommand(), newGoalsCommand(), newFocusCommand(), newTrackedWeekCommand(), newReviewCommand(), newSourcesCommand(),
+		newPursuitsCommand(), newGoalsCommand(), newFocusCommand(), newTrackedWeekCommand(), newFitCommand(), newReviewCommand(),
+		newSourcesCommand(),
 		newAuthCommand(), newConfigCommand(), newShellCommand(), newUpdateCommand(), newDeskNudgeCommand(),
 	)
 	return root

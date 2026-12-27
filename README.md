@@ -111,7 +111,9 @@ naming the flag that would have answered.
 | What happened over a window, and who did it | `happened` | every `completions:` entry, the journal and the evidence cache, the review completions |
 | Is each goal getting what it asked for | `pursuits drift` | the journal and how often each pursuit was offered each day |
 | Would this register fit in my days | `forecast run`, `forecast trend` | the register and the journal run through the real draw, then each stored forecast against the journal |
-| How many hours does my week hold, and what does a forecast take as free | `tracked-week show`, `tracked-week set` | the tracked week |
+| How many hours does my week hold, and what does a forecast take as free | `tracked-week show`, `tracked-week set` | the tracked week, and the fit where it states hours |
+| Does what I ask of a week fit in the hours I track | `fit`, `fit --amount <goal>=<n>` | the tracked week, the fleet's hours with Claude in the warehouse, each goal, the pursuits, the journal, and life's current habits |
+| What does each goal have left this week, and where did the sittings fall | `week` | each goal in force, its measure's count in its period, and the journal |
 | What does each goal ask a period, and when does it meet its target | `goals list`, `goals show`, `goals periods list` | each goal, its closed periods, and the count of its measure |
 | What is due to revisit or practice | `review due` | the review register and its completions |
 | Where does each item that ingestion holds for me go | `dashboard --lane ingestion-review`, then `ingestion items place` or `drop` | ingestion's review queue, read and decided through the service |
@@ -148,6 +150,9 @@ doit forecast trend                           # what earlier forecasts predicted
 doit tracked-week set --budget-minutes 120    # the minutes a day a forecast takes as free
 doit tracked-week set --hours 84 --taken job=10
                                               # the hours a week you track, and those no goal carries
+doit fit                                      # every row that asks hours of the week, against those hours
+doit fit --amount read-the-shelf=2            # the same, priced with two books a week, writing nothing
+doit week                                     # what each goal has left in its period, against even pace
 ```
 
 A pursuit is a strand of life you want to spend attention on. It declares two separate things:
@@ -345,7 +350,8 @@ its amount.
 
 Each `doit goals` read and write first closes each period that has ended. `today`, `next` and
 `dashboard` close them too, and read no measure to do it, so a slow app never holds them up. A
-closed period waits for your review. The dashboard's last line counts the periods waiting, and
+closed period waits for your review. The dashboard's last line names each goal whose period waits,
+as `waits for review · read-weekly's week of Mon 07 Dec  ·  doit goals periods list`, and
 `doit goals periods list` names each one with its answers:
 
 ```text
@@ -372,6 +378,69 @@ unreviewed. Nothing a period left undone carries into the next, which opens at t
 `doit goals end <goal> --reason <why>` ends a goal now. An end freezes each period still open. One
 whose measure cannot be read, such as a habit deleted in life, freezes with no done and a note
 saying why. So a goal whose measure is gone still ends.
+
+### `doit fit` prices the week in hours, and `doit week` shows what each goal has left
+
+`doit fit` sets every row that asks hours of a week against the hours the tracked week states.
+These rows come from invented records shaped like 2026-12-26's:
+
+```text
+Weekly fit · 84h stated · week of Mon 21 Dec ─────────────────────────────────
+taken, with no goal
+  fleet, hours with Claude     57.5h   measured mean_hours, 4 whole weeks (44 to 87)
+  job                          10.0h   declared
+  subtotal                     67.5h   running 67.5 of 84
+pursuits at their own pace
+  read 8.0 · study 8.0 · learn-the-fleet 5.2 · tasks 1.8 · exercise 1.6
+  journal 1.0 · art 0.8 · project 0.8 · chore 0.6 · socialize 0.2
+  subtotal                     27.9h   running 95.4 of 84
+habits                             —   9 current, none with a length yet
+priced rows ask 95.4h of 84h: 11.4h over, with 9 rows unpriced
+```
+
+- **The fleet's row is measured.** It is the mean `mean_hours` of the 4 whole Monday weeks before
+  this one, from the warehouse's `gold.hours_with_claude_by_day`. Where the read fails, the row
+  says so and shows no figure.
+- **Each `taken` row of the tracked week is declared.** A taken row named for a pursuit holds that
+  pursuit, which then leaves its own row. So `--taken work=10` prices `work` once, at 10 hours.
+- **Each goal in force is priced at what its period asks.** A goal on its pursuit's own count
+  prices at the pursuit's sitting, as the forecast measures it. A goal on an app's count prices at
+  its `minutes_per_unit`. A goal whose amount converts into nothing paces nothing: its pursuit keeps
+  its own row, and the goal's row is unpriced and says why.
+- **Each paced pursuit that no goal covers is priced at its own pace**: a timed one at its minutes
+  a week, a counted one at its sittings a week times its measured sitting.
+- **Each current habit in life is priced at its minutes a day.** A habit with no minutes in life is
+  unpriced. A habit in the tracked week's `habits_inside` counts inside its pursuit, unless the
+  register no longer holds that pursuit.
+
+`--amount <goal>=<n>` prices a goal at `n` a period in place of its own, and writes nothing. With no
+hours stated, `doit fit` prices every row and names `doit tracked-week set --hours`.
+
+`doit week` draws each goal's period holding today as a bar against even pace, then the Monday
+week as one cell a day:
+
+```text
+What each goal has left · week of Mon 21 Dec, read Sat 26 Dec evening ────────
+                                        ▼ even pace today
+read             ████░░░░░░░░░░░░░░░░░░░░░░░░   1h 00m of 7h 56m   6h 56m left · 0 of 1 book
+study            ░░░░░░░░░░░░░░░░░░░░░░░░░░░░       0h 00m of 8h   8h 00m left
+chore            ██████████████░░░░░░░░░░░░░░             2 of 4   2 left
+exercise         ░░░░░░░░░░░░░░░░░░░░░░░░░░░░             0 of 2   2 left
+art              ███████░░░░░░░░░░░░░░░░│░░░░             1 of 4   3 left      · month of Dec 2026
+                 │ even pace in a row's own period
+
+Where the sittings fell
+                 M  T  W  T  F  S  S
+read             ·  ·  ·  ·  ■  ■       1h 00m of 7h 56m · 0 of 1 book
+study            ·  ·  ·  ·  ·  ·       0h 00m of 8h
+chore            ·  ·  ·  ·  ·  ■       2 of 4
+exercise         ·  ·  ·  ·  ·  ·       0 of 2
+art              ·  ·  ·  ·  ·  ·       1 of 4
+```
+
+A books goal that converts into read's minutes reads in those minutes, with its count beside them.
+A monthly goal names its month and marks the month's even pace in its bar. With no goal in force,
+`doit week` draws each paced pursuit's week the same way, and names `doit goals set`.
 
 ### `doit next` offers one item of a heading, from its stalest group
 
@@ -494,8 +563,11 @@ focus in force that day, so a focus lapses inside the walk. Each day also applie
 that day. A pursuit that a goal paces is asked a day's share of the goal's amount, at 52 weeks and
 12 months a year, as `doit goals show` reads it. Once the goal ends inside the walk, the pursuit
 asks its own pace again, and so does each horizon's `asked`. A day's budget is `--budget` on the
-command, or the tracked week's `budget_minutes`, which `doit tracked-week set --budget-minutes`
-sets, or 120 minutes where neither says. A register saved with a `forecast:` block still reads,
+command. Where the tracked week states its hours, it is the fit's free hours over 7 days, as
+`doit fit` prices them, and 0 where the priced rows ask every hour. Where no hours are stated, or a
+read the fit needs fails, it is the tracked week's `budget_minutes`, which
+`doit tracked-week set --budget-minutes` sets, or 120 minutes where that is unset. A reading keeps
+where its day came from, which `doit forecast run` prints after `day:`. A register saved with a `forecast:` block still reads,
 and its next save is refused naming the block's lines, because the tracked week holds the day.
 The forecast simulates the competition for that budget, because whether a register's goals fit in its
 days cannot be read off the page.
@@ -1006,8 +1078,13 @@ is one copy of each.
   sends the rest as it read them. A set refuses a `habits_inside` row it adds or changes whose
   pursuit the register lacks. A held row whose pursuit a register save renamed or removed rides
   along unrefused, counts its habit on its own, and is named in `habits_inside_missing_pursuit`.
-  `GET /api/v1/history/tracked_week` is every version it held.
-  `schemas/tracked-week.schema.json` is the shape of the read.
+  `GET /api/v1/history/tracked_week` is every version it held. Its `forecast_day_minutes` is the
+  forecast's day, and `forecast_day_source`, `forecast_day_failed` and `forecast_day_text` say
+  where it came from. `schemas/tracked-week.schema.json` is the shape of the read.
+- **The fit and the week are computed views.** `GET /api/v1/fit` prices the week, and each
+  `?amount=<goal>=<n>` prices a goal at `n` without writing it. `GET /api/v1/week` answers each
+  goal's period and each uncovered pursuit's week, and closes each period that has ended. The
+  shapes are `schemas/week-fit.schema.json` and `schemas/week.schema.json`.
 - **Goals and their periods are records, written on the version they were read at.**
   `GET /api/v1/goals` answers every goal with its `version`, the period it stands in now, and its
   period that waits. `GET /api/v1/goals/{name}` adds the readings, and `?amount=` repeats to add a

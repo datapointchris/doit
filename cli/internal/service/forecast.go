@@ -16,6 +16,11 @@ type Reading struct {
 	Machine              string  `json:"machine"`
 	BudgetMinutes        int     `json:"budget_minutes"`
 	UnspentMinutesPerDay float64 `json:"unspent_minutes_per_day"`
+	// DayText says where BudgetMinutes came from, and is "" on a reading taken
+	// before readings kept it. DayFailed names each read the fit needed that
+	// failed, which left the day on the tracked week's budget.
+	DayText   string   `json:"day_text"`
+	DayFailed []string `json:"day_failed"`
 	// Rows are each pursuit's, doing most over the month first.
 	Rows []ReadingRow `json:"rows"`
 	// Estimates says how many durations were measured and how many assumed.

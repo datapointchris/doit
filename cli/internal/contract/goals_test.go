@@ -91,6 +91,22 @@ func TestGoalVerbsSetShowAndReviewAPeriodThroughTheService(t *testing.T) {
 	if shown := run(0, "goals", "show", "read-weekly"); !strings.Contains(shown, "1h 00m of 8h") {
 		t.Errorf("doit goals show read-weekly on Saturday evening does not read 1h 00m of 8h:\n%s", shown)
 	}
+	var week serviceclient.Week
+	read("urn:doit:week:v1", &week, "week")
+	if printed := run(0, "week"); len(week.Goals) != 1 || !strings.Contains(printed, "1h 00m of 8h   7h 00m left") {
+		t.Errorf("doit week on Saturday evening does not read 1h 00m of 8h for read-weekly:\n%s", printed)
+	}
+	// This service has no warehouse, and its life answers no habits, so both rows show their failure.
+	var fit serviceclient.Fit
+	read("urn:doit:week-fit:v1", &fit, "fit", "--amount", "read-weekly=240")
+	if fit.ProposedText == nil || fit.NoHoursText == nil {
+		t.Errorf("doit fit --amount read-weekly=240 names no proposed amount or no stated hours: %+v", fit)
+	}
+	if printed := run(0, "fit"); !strings.Contains(printed, "doit tracked-week set --hours") || !strings.Contains(printed, "failed to read") {
+		t.Errorf("doit fit with no hours and no warehouse printed:\n%s", printed)
+	}
+	run(2, "fit", "--amount", "read-weekly")
+	run(2, "fit", "--amount", "no-such-goal=1")
 	run(0, "goals", "set", "read-weekly", "--amount", "360")
 	var shown serviceclient.GoalReadings
 	read("urn:doit:goal-readings:v1", &shown, "goals", "show", "read-weekly")

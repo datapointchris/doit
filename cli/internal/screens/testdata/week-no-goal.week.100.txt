@@ -1,0 +1,28 @@
+What each paced pursuit has left · week of Mon 21 Dec, read Sat 26 Dec evening ─────────────────────
+                                               ▼ even pace today
+read                    ░░░░░░░░░░░░░░░░░░░░░░░░░░░░       0h 00m of 8h   8h 00m left
+study                   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░       0h 00m of 8h   8h 00m left
+learn-the-fleet         ░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0h 00m of 5h 10m   5h 10m left
+tasks                   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░             0 of 7   7 left
+exercise                ░░░░░░░░░░░░░░░░░░░░░░░░░░░░          0 of 2.33   2.33 left
+journal                 ░░░░░░░░░░░░░░░░░░░░░░░░░░░░           0 of 3.5   3.5 left
+art                     ░░░░░░░░░░░░░░░░░░░░░░░░░░░░             0 of 1   1 left
+project                 ░░░░░░░░░░░░░░░░░░░░░░░░░░░░             0 of 1   1 left
+chore                   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░             0 of 1   1 left
+socialize               ░░░░░░░░░░░░░░░░░░░░░░░░░░░░           0 of 0.5   0.5 left
+
+Where the sittings fell
+                        M  T  W  T  F  S  S
+read                    ·  ·  ·  ·  ·  ·       0h 00m of 8h
+study                   ·  ·  ·  ·  ·  ·       0h 00m of 8h
+learn-the-fleet         ·  ·  ·  ·  ·  ·       0h 00m of 5h 10m
+tasks                   ·  ·  ·  ·  ·  ·       0 of 7
+exercise                ·  ·  ·  ·  ·  ·       0 of 2.33
+journal                 ·  ·  ·  ·  ·  ·       0 of 3.5
+art                     ·  ·  ·  ·  ·  ·       0 of 1
+project                 ·  ·  ·  ·  ·  ·       0 of 1
+chore                   ·  ·  ·  ·  ·  ·       0 of 1
+socialize               ·  ·  ·  ·  ·  ·       0 of 0.5
+
+No goal is in force. `doit goals set <goal> --statement <words> --measure <measure> --period
+<1w|2w|1mo> --amount <n>` sets one.

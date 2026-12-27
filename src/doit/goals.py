@@ -531,6 +531,15 @@ def amount_text(amount: float, unit: str) -> str:
     return text.removesuffix(' 00m')
 
 
+def asks_text(goal: Goal, amount: float) -> str:
+    """What each period asks, as a person says it: `8h a week`, `4.3 books a month`, `1 sitting every 2 weeks`."""
+    said = amount_text(amount, goal.unit)
+    if goal.unit != 'minutes':
+        said += ' ' + (measures.one_of(goal.measure, goal.unit) if said == '1' else goal.unit)
+    period = goal.period
+    return f'{said} a {period.unit}' if period.length == 1 else f'{said} every {period.words()}'
+
+
 def rate_line(goal: Goal, amount: float, sitting: tuple[float, str] | None = None) -> str | None:
     """What ``amount`` a period asks of the paced pursuit a week, in its minutes, as one sentence.
 

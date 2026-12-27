@@ -1,7 +1,9 @@
 """The tracked week: every hour a week the person tracks, the hours that carry no goal, and each habit a pursuit already counts.
 
-One record holds it, and `doit tracked-week set` writes it. The forecast takes
-its day from `budget_minutes`, through :func:`doit.forecast.day_minutes`.
+One record holds it, and `doit tracked-week set` writes it. `doit.fit` prices
+the week's rows against `hours`. The forecast takes its day from the fit's free
+hours where `hours` is stated, and from `budget_minutes` otherwise, through
+:func:`doit.forecast.daily_budget`.
 
 `taken` names hours a week spent on something no goal paces, such as a job, by
 a name of the person's own. `habits_inside` names each life habit, by its id,
