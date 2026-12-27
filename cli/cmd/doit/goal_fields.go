@@ -34,7 +34,7 @@ var goalFields = []recordField{
 	},
 	{
 		key: "period", kind: textField, form: "",
-		help: "How long each period runs: 1w, 2w or 1mo, in Monday weeks or calendar months.",
+		help: "How long each period runs: a whole number of Monday weeks or calendar months, such as `1w`, `2w` or `1mo`.",
 	},
 	{
 		key: "amount", kind: costField, form: "",

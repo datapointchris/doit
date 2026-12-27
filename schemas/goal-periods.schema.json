@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:goal-periods:v1",
   "title": "GET /api/v1/goals/periods",
-  "description": "Each closed period that waits for review, oldest first, of goals still running. A period's done is read live until its review freezes it, so a mark logged late counts by when it happened. POST /api/v1/goals/{goal}/periods/{starts_on} takes {answer, amount, note, version} and answers {goal, period, changed}. An answer to a period that no longer waits is refused with 409, and the same answer sent again answers `changed: false`.",
+  "description": "Each closed period that waits for review, one for each goal not ended, in the order the goals were first set. A period's done is read live until its review freezes it, so a mark logged late counts by when it happened. POST /api/v1/goals/{goal}/periods/{starts_on} takes {answer, amount, note, version} and answers {goal, period, changed}. An answer to a period that no longer waits is refused with 409, and the same answer sent again answers `changed: false`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -75,7 +75,7 @@
             "number",
             "null"
           ],
-          "description": "What the period did: frozen once reviewed, read live before, and null where that read failed."
+          "description": "What the period did: frozen once reviewed, read live before, and null where that read failed. An end freezes it null where its measure cannot be read, and its note says why."
         },
         "frozen": {
           "type": "boolean"
@@ -98,7 +98,7 @@
             "ended",
             "renewed_unreviewed"
           ],
-          "description": "pending while it waits. renewed_unreviewed where the next period closed before an answer came."
+          "description": "pending while it waits. renewed_unreviewed where the next period closed before an answer came, once a goal read froze its done."
         },
         "reviewed_at": {
           "type": [
@@ -110,7 +110,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "Words given with the answer, and why an end froze no done."
         },
         "floor": {
           "type": [

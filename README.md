@@ -258,8 +258,8 @@ for a while is a focus, set with `doit focus set`, rather than a cycle.
 
 ### A goal asks an amount each period, and each period closes for review
 
-A goal counts a measure over periods of `1w`, `2w` or `1mo`, in Monday weeks or calendar months.
-It asks an amount each period. Where it names a target and an end, the amount derives from them:
+A goal counts a measure over periods of a whole number of Monday weeks or calendar months, such as
+`1w`, `2w` or `1mo`. It asks an amount each period. Where it names a target and an end, the amount derives from them:
 what is left of the target, over the periods left. A measure is one of these:
 
 - `pursuit`, the minutes or sittings logged on the pursuit that `--measure-of` names
@@ -295,15 +295,21 @@ at an assumed 8h a book, 4.3 a month asks 7h 56m a week
 prices one unit in its minutes. `--minutes-per-unit measured` takes the rate instead: the minutes
 logged on the pursuit over the closed periods, for each unit finished in them. Each pursuit takes
 one goal at a time. While a goal paces a pursuit, a delete or a rename of that pursuit is refused,
-in a verb or in `doit pursuits edit`. The pursuit's own pace still orders `next` and `today`.
+in a verb or in `doit pursuits edit`. So is one while a goal counts the pursuit and a period of it
+has not frozen. A goal counts in the unit it was set in, so adding or removing a counted pursuit's
+`weekly_minutes` is refused too. The pursuit's own pace still orders `next` and `today`.
 
-Every goals, `today`, `next` and `dashboard` read first closes each period that has ended. A
-closed period waits for your review, and the dashboard's last line counts the periods waiting:
+Each `doit goals` read and write first closes each period that has ended. `today`, `next` and
+`dashboard` close them too, and read no measure to do it, so a slow app never holds them up. A
+closed period waits for your review. The dashboard's last line counts the periods waiting, and
+`doit goals periods list` names each one with its answers:
 
 ```text
 1 period closed and waits for review
 read     week of Mon 07 Dec   1h 00m of 8h · 7h 00m short · nothing carried
          renew at 8h · change the amount · end the goal
+
+Answer one with `doit goals periods renew <goal>`, `recalculate <goal>`, `change <goal> --amount <n>` or `end <goal>`.
 ```
 
 Until the review, the period's done is read live. So a mark logged late still counts in the period
@@ -316,10 +322,12 @@ doit goals periods change read --amount 360
 doit goals periods end read         # end the goal at this review
 ```
 
-Where the next period closes before an answer, the waiting one is renewed unreviewed. Nothing a
-period left undone carries into the next, which opens at the amount in force. `doit goals history`
-names every change to each goal and its periods, and `doit goals end <goal> --reason <why>` ends a
-goal now.
+Where the next period closes before an answer, the next goals read renews the waiting one
+unreviewed. Nothing a period left undone carries into the next, which opens at the amount in force.
+`doit goals history` names every change to each goal and its periods, and
+`doit goals end <goal> --reason <why>` ends a goal now. An end freezes each period still open. One
+whose measure cannot be read, such as a habit deleted in life, freezes with no done and a note
+saying why. So a goal whose measure is gone still ends.
 
 ### `doit next` offers one item of a heading, from its stalest group
 

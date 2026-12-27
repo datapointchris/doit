@@ -20,8 +20,9 @@ func newGoalsCommand() *cobra.Command {
 	cmd := goclikit.AsNamespace(&cobra.Command{
 		Use:   "goals",
 		Short: "Goals above your pursuits: an amount each period, or a target by a date that derives one",
-		Long: "A goal counts a measure over periods of 1w, 2w or 1mo, and may pace one pursuit. It asks an\n" +
-			"amount each period, or a target by an end date, which divides into an amount a period.\n\n" +
+		Long: "A goal counts a measure over periods of a whole number of Monday weeks or calendar months,\n" +
+			"such as 1w, 2w or 1mo, and may pace one pursuit. It asks an amount each period, or a target\n" +
+			"by an end date, which divides into an amount a period.\n\n" +
 			"Each period closes as it ends and waits for your review: renew it, recalculate it from the\n" +
 			"target, change the amount, or end the goal. Until the review, a mark logged late still\n" +
 			"counts in the period it happened in. Nothing a period left undone carries into the next.",
@@ -196,9 +197,11 @@ func newGoalsEndCommand() *cobra.Command {
 	var reason string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:     "end <goal>",
-		Short:   "End a goal now, keeping its periods and its history",
-		Long:    "End a goal now. Its period that waits for review is answered ended, and its pursuit is free\nto take another goal.",
+		Use:   "end <goal>",
+		Short: "End a goal now, keeping its periods and its history",
+		Long: "End a goal now. Its period that waits for review is answered ended, and an older one still\n" +
+			"open is renewed unreviewed. A period whose measure cannot be read, such as a habit deleted in\n" +
+			"life, freezes with no done and a note saying why. The goal's pursuit is free to take another goal.",
 		Example: "  doit goals end paint-weekly --reason 'painting moved to the weekend'",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

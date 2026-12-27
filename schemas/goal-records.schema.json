@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:goal-records:v1",
   "title": "GET /api/v1/goals",
-  "description": "Every goal in the order it was first set, each with the period it stands in now and its period that waits for review. PUT /api/v1/goals/{name} takes {settings, version}, the settings whole, and answers {goal, changed}. POST /api/v1/goals/{name}/end takes {reason, version}. A version that another write moved past is refused with 409, and none with 428. A write of what is already held answers 200 with `changed: false`. Every goals read and write first closes each period that has ended.",
+  "description": "Every goal in the order it was first set, each with the period it stands in now and its period that waits for review. PUT /api/v1/goals/{name} takes {settings, version}, the settings whole, and answers {goal, changed}. POST /api/v1/goals/{name}/end takes {reason, version}. A version that another write moved past is refused with 409, and none with 428. A write of what is already held answers 200 with `changed: false`. Each read and write here first closes each period that has ended.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -23,7 +23,7 @@
     "waiting": {
       "type": "integer",
       "minimum": 0,
-      "description": "How many closed periods of goals still running wait for review."
+      "description": "How many goals have a closed period that waits for review, one at most for each goal."
     }
   },
   "definitions": {
@@ -169,7 +169,7 @@
         },
         "period": {
           "type": "string",
-          "description": "How long each period runs: 1w, 2w or 1mo, in Monday weeks or calendar months."
+          "description": "How long each period runs: a whole number of Monday weeks or calendar months, such as `1w`, `2w` or `1mo`."
         },
         "amount": {
           "type": "number",

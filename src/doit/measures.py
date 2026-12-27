@@ -3,8 +3,8 @@
 A measure names one thing a goal counts. `measure` is an open string on the
 wire, so a later release adds a measure without changing a goal's shape. Each
 measure this release counts is in `MEASURES`, with the completions adapter that
-reads it. A goal on a measure no reader counts is refused when it is set,
-naming the release that is still to come.
+reads it. A goal on a measure in `WITHOUT_READER` is refused when it is set,
+saying this release has no reader for it.
 
 | Measure | `measure_of` | Unit | Read from |
 | --- | --- | --- | --- |
