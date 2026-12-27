@@ -67,6 +67,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from pybrowserlogin.sqlitestore import SCHEMA as PYBROWSERLOGIN_SCHEMA
 from pybrowserlogin.sqlitestore import SqliteStore
 
 from doit import journal
@@ -375,8 +376,9 @@ DROP TABLE nudge;
 
 # The page's login attempts and browser sessions, as pybrowserlogin 0.2.0's
 # `sqlitestore.SCHEMA` declares them. It is copied rather than imported, so a
-# release of the library that changes its tables earns a migration of its own,
-# and test_browser_login fails until one is added.
+# release of the library that changes its tables earns a migration of its own.
+# `SqliteStore` probes each column it binds when `browser_logins` builds it, so
+# every login test fails until that migration is added.
 BROWSER_LOGIN_SCHEMA = """
 CREATE TABLE IF NOT EXISTS browser_login_attempts (
     state_sha256  BLOB PRIMARY KEY,
@@ -440,6 +442,22 @@ MIGRATIONS = (
     BROWSER_LOGIN_SCHEMA,
 )
 
+
+def tables_created_by(schema: str) -> tuple[str, ...]:
+    """The name of each table that `schema` creates, read back from a scratch database that ran it."""
+    connection = sqlite3.connect(':memory:')
+    try:
+        connection.executescript(schema)
+        return tuple(row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"))
+    finally:
+        connection.close()
+
+
+# Each table the pinned pybrowserlogin declares, named by the library's own
+# schema rather than doit's copy of it. A release that adds a table therefore
+# keeps that table out of the warehouse before any migration of doit's creates it.
+BROWSER_LOGIN_TABLES = tables_created_by(PYBROWSERLOGIN_SCHEMA)
+
 # Each table whose changes stay out of the warehouse, and why. Every other table
 # ships, except the outbox and the `_history` tables, whose versions each ship as
 # they are written.
@@ -448,8 +466,7 @@ NOT_SHIPPED = {
     'evidence_cache': "the apps' last answers, rewritten at each read",
     'offer_counts': 'the lifetime total, which offer_counts_by_day holds day by day',
     'imports': 'nothing writes it',
-    'browser_login_attempts': 'a login a browser has started, holding its PKCE verifier and nonce',
-    'browser_sessions': "each browser's live login, keyed by its cookie's hash, with the person it names",
+    **dict.fromkeys(BROWSER_LOGIN_TABLES, "the page's login state: each started login's PKCE verifier and nonce, and each live session"),
 }
 
 # The column naming the login that made a row, in the order a table is asked.

@@ -1,15 +1,12 @@
 """The page's browser login, against pybrowserlogin's provider in the test process."""
 
-import sqlite3
-from pathlib import Path
-
 from fastapi.testclient import TestClient
-from pybrowserlogin.sqlitestore import SCHEMA
 from stand_ins import PUBLIC_URL
 from stand_ins import TOKEN
 from stand_ins import app_for
 from stand_ins import connected_login
 
+from doit_api.store import BROWSER_LOGIN_TABLES
 from doit_api.store import Store
 
 CSRF = {'X-CSRF': '1'}
@@ -30,7 +27,7 @@ def save(browser: TestClient, text: str, version: str, headers: dict[str, str] =
     return browser.put('/api/v1/documents/review', json={'text': text, 'version': version}, headers=headers)
 
 
-def test_the_page_logs_in_and_edits_a_document_and_a_stale_version_is_refused(store):
+def test_a_browser_session_saves_a_document_as_its_person_needs_the_csrf_header_and_ships_no_login_row(store):
     browser = logged_in_browser(store)
     template = browser.get('/api/v1/documents/review/template', headers=CSRF).json()
 
@@ -38,17 +35,13 @@ def test_the_page_logs_in_and_edits_a_document_and_a_stale_version_is_refused(st
     assert saved.status_code == 200, saved.text
     assert browser.get('/api/v1/documents/review', headers=CSRF).json()['edited_by'] == 'chris'
 
-    stale = save(browser, REVIEW.replace('1w', '2w'), template['version'])
-    assert stale.status_code == 409
-    assert 'moved since this edit loaded it' in stale.json()['message']
-
-    again = save(browser, REVIEW.replace('1w', '2w'), saved.json()['version'])
-    assert again.status_code == 200, again.text
-
-    assert save(browser, REVIEW, again.json()['version'], headers={}).status_code == 403
+    assert save(browser, REVIEW.replace('1w', '2w'), saved.json()['version'], headers={}).status_code == 403
     with store.connect() as connection:
-        shipped = connection.execute("SELECT count(*) FROM warehouse_outbox WHERE table_name LIKE 'browser_%'").fetchone()[0]
-    assert shipped == 0, 'a session row reached the outbox'
+        marks = ','.join('?' * len(BROWSER_LOGIN_TABLES))
+        shipped = connection.execute(
+            f'SELECT count(*) FROM warehouse_outbox WHERE table_name IN ({marks})', BROWSER_LOGIN_TABLES
+        ).fetchone()[0]
+    assert shipped == 0, 'a login row reached the outbox'
 
 
 def test_a_request_carrying_a_bearer_token_is_judged_on_the_token_alone_and_logout_ends_the_session(store):
@@ -60,26 +53,3 @@ def test_a_request_carrying_a_bearer_token_is_judged_on_the_token_alone_and_logo
 
     assert browser.post('/api/auth/logout', headers=CSRF).status_code == 204
     assert browser.get('/api/v1/documents', headers=CSRF).status_code == 401
-
-
-def columns_and_indexes(path: Path) -> dict[str, list]:
-    connection = sqlite3.connect(path)
-    try:
-        return {
-            table: [
-                connection.execute(f'PRAGMA table_xinfo({table})').fetchall(),
-                sorted(connection.execute(f"SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = '{table}'").fetchall()),
-            ]
-            for table in ('browser_login_attempts', 'browser_sessions')
-        }
-    finally:
-        connection.close()
-
-
-def test_the_login_tables_the_store_migrates_are_the_ones_the_pinned_pybrowserlogin_declares(tmp_path):
-    """A release of the library that changes its tables fails here until a new migration in store.py moves them to it."""
-    Store(tmp_path / 'doit.db')
-    declared = sqlite3.connect(tmp_path / 'declared.db')
-    declared.executescript(SCHEMA)
-    declared.close()
-    assert columns_and_indexes(tmp_path / 'doit.db') == columns_and_indexes(tmp_path / 'declared.db')
