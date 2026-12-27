@@ -8,7 +8,7 @@ saying this release has no reader for it.
 
 | Measure | `measure_of` | Unit | Read from |
 | --- | --- | --- | --- |
-| `pursuit` | a pursuit's name | the pursuit's: minutes or sittings | the journal and app evidence |
+| `pursuit` | a pursuit's name | the pursuit's: minutes or sittings | the journal and app evidence, through `pursuits.done_within` |
 | `life.habit_completions` | a habit's id | completions | the `life-habits` completions adapter |
 | `life.books_finished` | none | books | the `life-books` adapter, by `read_finish_date` |
 | `learning.items_done` | a track, or none | items | the `learning-completed` adapter, by `completed_at` |
@@ -26,7 +26,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from doit import happened
-from doit import journal
 from doit import pursuits
 from doit.window import Bounds
 
@@ -127,16 +126,3 @@ def counted(measure: str, measure_of: str | None, rows: object, bounds: Bounds, 
     if found.subject_field is None or measure_of is None:
         return float(len(within))
     return float(sum(1 for row in within if str(row.get(found.subject_field)) == str(measure_of)))
-
-
-def pursuit_done(records: list[dict], app_days: list[dt.date], bounds: Bounds, minutes: float | None, now: dt.datetime) -> float:
-    """What a pursuit's own records hold as done inside ``bounds``, in its unit: minutes, or sittings.
-
-    This is the same count as the pursuit's standing, cut to the window. So a
-    late mark counts in the window its `occurred_at` falls in, and a day an app
-    reports beside a typed entry counts once.
-    """
-    before = [record for record in records if (when := journal.occurred(record)) is not None and when < bounds.stop]
-    stop_day = bounds.stop.astimezone(now.tzinfo).date()
-    days = [day for day in app_days if day < stop_day]
-    return pursuits.completed_since(before, days, now, bounds.start, minutes)

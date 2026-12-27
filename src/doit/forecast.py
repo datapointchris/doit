@@ -55,10 +55,12 @@ import datetime as dt
 import statistics
 from bisect import bisect_left
 from collections.abc import Collection
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
 
 from doit import focus
+from doit import goals
 from doit import journal
 from doit import pursuits
 from doit.actor import machine_name
@@ -207,6 +209,7 @@ def simulate(
     evidence_days: dict[str, list[dt.date]] | None = None,
     cycles: list[pursuits.Cycle] | None = None,
     focus_in_force: focus.Focus | None = None,
+    held_goals: Sequence[goals.Goal] = (),
 ) -> list[tuple[int, str, float]]:
     """The real order, run forward a day at a time against its own journal.
 
@@ -219,14 +222,23 @@ def simulate(
 
     ``cycles`` and ``focus_in_force`` are read once by the caller and judged
     against each simulated day's date, so a cycle or a focus lapses inside the
-    run on the day it would live.
+    run on the day it would live. ``held_goals`` are judged the same way, so a
+    pursuit a goal covers is asked for its goal's period on each simulated day,
+    and a goal that lapses inside the run hands its pursuit back to its own pace.
     """
     records = list(seed_records)
     done: list[tuple[int, str, float]] = []
     for day in range(days):
         when = start + dt.timedelta(days=day)
         state = pursuits.build_state(
-            register, when, records=records, observed=observed, evidence_days=evidence_days, cycles=cycles, focus_in_force=focus_in_force
+            register,
+            when,
+            records=records,
+            observed=observed,
+            evidence_days=evidence_days,
+            cycles=cycles,
+            focus_in_force=focus_in_force,
+            pacing=goals.pursuit_pacing(held_goals, register, when),
         )
         selection = pursuits.compute_draw(state)
         for name, minutes in spend_a_day(selection['offered'], cost, budget):
@@ -260,8 +272,15 @@ def forecast_from(
     cycles: list[pursuits.Cycle],
     focus_in_force: focus.Focus | None = None,
     machine: str = '',
+    held_goals: Sequence[goals.Goal] = (),
 ) -> Reading:
     """One walk of the order, read at each horizon, taken as ``machine``.
+
+    A pursuit a goal covers at ``now`` is asked for its goal's amount in its own
+    unit, at the goal's rate a day, as `goals.readings` reads one: a week's
+    amount over seven days, and a month's at twelve months to 52 weeks. One
+    whose amount converts into nothing is asked nothing, so its share of its goal
+    reads `—`.
 
     ``records`` is the journal read after ``live`` was built. Building the state
     writes a first sighting for any pursuit the journal has never zeroed. Seeded
@@ -276,7 +295,16 @@ def forecast_from(
     horizon = max(HORIZONS)
     units = {name: 'minutes' if name in live['weekly_minutes'] else 'checkoffs' for name in active}
 
-    runs = [simulate(register, records, live['observed'], cost, now, horizon, budget, live['evidence_days'], cycles, focus_in_force)]
+    runs = [
+        simulate(register, records, live['observed'], cost, now, horizon, budget, live['evidence_days'], cycles, focus_in_force, held_goals)
+    ]
+    covers = goals.pursuit_pacing(held_goals, register, now).covers
+
+    def asked(name: str, days: int) -> float:
+        cover = covers.get(name)
+        if cover is None:
+            return balance(days, live['intervals'][name], live['checkoff_size'][name], 0.0)
+        return 0.0 if cover.amount is None else goals.readings(cover.goal, cover.amount).per_day * days
 
     horizons: dict[str, dict[str, dict]] = {}
     for days in HORIZONS:
@@ -299,7 +327,7 @@ def forecast_from(
                     round(statistics.mean(minutes[name]), 1),
                     percentile(counts[name], 0.1),
                     percentile(counts[name], 0.9),
-                    round(balance(days, live['intervals'][name], live['checkoff_size'][name], 0.0), 1),
+                    round(asked(name, days), 1),
                     units[name],
                 )
             )
@@ -315,7 +343,7 @@ def forecast_from(
         delay_costs={name: live['delay_costs'][name] for name in active},
         emphasis={name: live['emphasis'][name] for name in active},
         focus_id=live['focus_id'],
-        goals={name: pursuits.goal_text(config) for name, config in active.items()},
+        goals={name: pursuits.asks_text(live, name) for name in active},
         durations={name: dc.asdict(value) for name, value in cost.items()},
         horizons=horizons,
         unspent_minutes_per_day=round(budget - spent_per_day, 1),

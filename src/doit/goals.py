@@ -16,6 +16,13 @@ weeks and 12 months, so a day is an average.
 A period's span holds its first and last days, `starts_on` and `ends_on`, in
 the service's zone. It ends at the first instant of the day after `ends_on`.
 
+A goal that paces its pursuit covers it from its first period's first day, and
+the period asks its amount in place of the pursuit's own pace. `covering` names
+the goal, `in_pursuit_unit` converts its amount into the pursuit's unit, and
+`pursuit_pacing` hands both to `pursuits.build_state`. `latest_goal_end` is
+where the pursuit's own pace counts from once the goal ends. `pace_conflict`
+names a pause, a term or a cycle that would leave a period asking nothing.
+
 Nothing here reads a store, an app or a clock. The service hands each function
 what it read.
 """
@@ -32,6 +39,7 @@ from typing import Any
 from typing import NamedTuple
 
 from doit import measures
+from doit import pursuits
 from doit import window
 from doit.window import Bounds
 from doit.window import Period
@@ -184,6 +192,181 @@ def current_span(goal: Goal, today: dt.date) -> Span | None:
 def holds_its_pursuit(goal: Goal, today: dt.date) -> bool:
     """Whether the goal still paces its pursuit: not ended, and not past its last day."""
     return goal.pursuit is not None and goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
+
+
+def covering(name: str, held: Sequence[Goal], today: dt.date) -> Goal | None:
+    """The goal that paces pursuit ``name`` on ``today``, or None where none does.
+
+    The goal holds its pursuit, as `holds_its_pursuit` says, and a period of it
+    holds today. A goal starting later asks nothing yet, so its pursuit keeps
+    its own pace until the goal's first period starts.
+    """
+    return next(
+        (goal for goal in held if goal.pursuit == name and holds_its_pursuit(goal, today) and current_span(goal, today) is not None),
+        None,
+    )
+
+
+def latest_goal_end(name: str, held: Sequence[Goal], now: dt.datetime) -> dt.datetime | None:
+    """When the latest goal to pace pursuit ``name`` stopped pacing it, or None where none has.
+
+    A goal stops at its `ended_at`, or at the end of its `ends_on`, whichever
+    comes first. So a goal that lapses and a goal that is ended behave alike.
+    The pursuit's own pace counts again from there. A goal ended before its
+    first period started paced nothing, so it moves nothing.
+    """
+    found: list[dt.datetime] = []
+    for goal in held:
+        if goal.pursuit != name:
+            continue
+        stops = [goal.ended_at] if goal.ended_at is not None else []
+        if goal.ends_on is not None:
+            stops.append(window.first_instant(goal.ends_on + dt.timedelta(days=1)))
+        if stops and window.first_instant(goal.starts_on) < min(stops) <= now:
+            found.append(min(stops))
+    return max(found, default=None)
+
+
+def in_pursuit_unit(goal: Goal, amount: float, timed: bool) -> float | None:
+    """``amount`` of the goal as its pursuit counts it, or None where nothing converts it.
+
+    A goal on the pursuit measure already counts in its pursuit's unit. An app
+    measure converts into a timed pursuit's minutes at `minutes_per_unit`. It
+    converts into nothing where no rate is set, or where the pursuit counts
+    sittings, because a unit of the app's has no length in sittings.
+    """
+    if goal.measure == measures.PURSUIT:
+        return amount
+    if timed and goal.minutes_per_unit is not None:
+        return amount * goal.minutes_per_unit
+    return None
+
+
+class Cover(NamedTuple):
+    """A goal pacing its pursuit today: the goal, its period holding today, and what that period asks of the pursuit.
+
+    ``amount`` is in the pursuit's own unit, or None where `in_pursuit_unit`
+    converts nothing.
+    """
+
+    goal: Goal
+    span: Span
+    amount: float | None
+    timed: bool
+
+    def position(self, done: float, now: dt.datetime) -> Position | None:
+        """``done``, in the pursuit's unit, against the period's amount and even pace, or None where the amount is unpriced."""
+        return None if self.amount is None else position(self.goal, self.span, done, now, self.amount)
+
+    def asks_text(self) -> str:
+        """What the period asks, as `7h 56m a week`: in the pursuit's unit where it converts, and in the goal's own where not."""
+        if self.amount is None:
+            return f'{amount_text(self.goal.amount, self.goal.unit)} {self.goal.unit} a {self.goal.period.words()}'
+        shown = amount_text(self.amount, 'minutes' if self.timed else 'sittings')
+        return (
+            f'{shown} a {self.goal.period.words()}'
+            if self.timed
+            else f'{shown} {"sitting" if shown == "1" else "sittings"} a {self.goal.period.words()}'
+        )
+
+    def unpriced(self) -> str | None:
+        """Why the period asks nothing of the pursuit in its own unit, or None where it asks an amount."""
+        if self.amount is not None:
+            return None
+        if not self.timed:
+            return f'{self.goal.pursuit} counts sittings, and a {measures.one_of(self.goal.measure, self.goal.unit)} has no length in them'
+        return f'no minutes a {measures.one_of(self.goal.measure, self.goal.unit)} are set on goal {self.goal.name}'
+
+
+class PursuitPacing(NamedTuple):
+    """What the goals ask of the pursuits they pace at one moment.
+
+    ``covers`` holds each pursuit a goal covers, and ``ends`` each pursuit's
+    latest goal end, which its own pace counts from again.
+    """
+
+    covers: dict[str, Cover]
+    ends: dict[str, dt.datetime]
+
+
+def pursuit_pacing(held: Sequence[Goal], register: Mapping[str, dict], now: dt.datetime) -> PursuitPacing:
+    """Each registered pursuit's cover at ``now``, and each one's latest goal end, from the goals ``held``."""
+    today = now.date()
+    covers: dict[str, Cover] = {}
+    ends: dict[str, dt.datetime] = {}
+    for name, config in register.items():
+        goal = covering(name, held, today)
+        span = None if goal is None else current_span(goal, today)
+        if goal is not None and span is not None:
+            timed = pursuits.is_timed(config)
+            covers[name] = Cover(goal, span, in_pursuit_unit(goal, goal.amount, timed), timed)
+        end = latest_goal_end(name, held, now)
+        if end is not None:
+            ends[name] = end
+    return PursuitPacing(covers, ends)
+
+
+class CoveredSpan(NamedTuple):
+    """One stretch of a period that a goal paced its pursuit over, and what it asked there in the pursuit's unit."""
+
+    goal: str
+    span: Span
+    start: dt.datetime
+    stop: dt.datetime
+    amount: float | None
+
+
+def covered_spans(
+    held: Sequence[Goal], rows: Mapping[str, Sequence[Mapping[str, Any]]], register: Mapping[str, dict], now: dt.datetime
+) -> dict[str, list[CoveredSpan]]:
+    """Each period that a goal paced each pursuit over, up to ``now``, oldest first.
+
+    A closed period asks the amount its row keeps, and an open one the amount
+    in force. A goal ended mid-period paced only up to its end. ``rows`` are
+    each goal's period rows, by goal.
+    """
+    found: dict[str, list[CoveredSpan]] = {}
+    for goal in held:
+        if goal.pursuit is None or goal.pursuit not in register:
+            continue
+        timed = pursuits.is_timed(register[goal.pursuit])
+        amounts = {str(row['starts_on']): float(row['amount']) for row in rows.get(goal.name, [])}
+        last = now if goal.ended_at is None else min(now, goal.ended_at)
+        for span in periods_of(goal, last.astimezone().date()):
+            bounds = span.bounds()
+            stop = min(bounds.stop, last)
+            if stop <= bounds.start:
+                continue
+            amount = in_pursuit_unit(goal, amounts.get(span.starts_on.isoformat(), goal.amount), timed)
+            found.setdefault(goal.pursuit, []).append(CoveredSpan(goal.name, span, bounds.start, stop, amount))
+    for spans in found.values():
+        spans.sort(key=lambda covered: covered.start)
+    return found
+
+
+def pace_conflict(goal: Goal, config: Mapping[str, Any], cycles: Sequence[pursuits.Cycle], today: dt.date) -> str | None:
+    """What in the register keeps ``goal`` from pacing its pursuit, or None where nothing does.
+
+    A pause takes the pursuit out of the order, a term ending before the
+    goal's end does the same partway, and a cycle in force holds the pursuit
+    to a cadence of its own. ``config`` is the pursuit's settings, and
+    ``cycles`` the register's.
+    """
+    name = goal.pursuit
+    if name is None:
+        return None
+    if config.get('paused'):
+        return f'{name} is paused'
+    until = config.get('until')
+    if isinstance(until, str):
+        until = dt.date.fromisoformat(until)
+    if until is not None and (goal.ends_on is None or until < goal.ends_on):
+        ending = 'has no end' if goal.ends_on is None else f'ends on {goal.ends_on}'
+        return f"{name}'s term ends on {until}, and goal {goal.name} {ending}"
+    holding = next((cycle for cycle in pursuits.running_cycles(list(cycles), today) if name in cycle.cadence), None)
+    if holding is not None:
+        return f'cycle {holding.name} holds {name} to {holding.cadence[name]} through {holding.until}'
+    return None
 
 
 def periods_of(goal: Goal, through: dt.date) -> list[Span]:

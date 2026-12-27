@@ -266,7 +266,7 @@
         {
           "label": "novel",
           "text": "Read the novel on the nightstand",
-          "note": "due today",
+          "note": "3h 15m left this week",
           "urgency": "overdue",
           "handle": "doit pursuits log novel",
           "completes": {
@@ -569,7 +569,20 @@
         "unavailable": "the register would not load"
       }
     ],
-    "unavailable": ""
+    "unavailable": "",
+    "periods": [
+      {
+        "name": "novel",
+        "goal": "novel-weekly",
+        "unit": "minutes",
+        "amount": 240.0,
+        "done": 45.0,
+        "left": 195.0,
+        "starts_on": "2026-11-02",
+        "ends_on": "2026-11-08",
+        "text": "novel 3h 15m left of 4h this week · novel-weekly"
+      }
+    ]
   },
   "problems": [
     "weather declares no adapter"

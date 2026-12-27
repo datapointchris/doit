@@ -43,7 +43,7 @@
           },
           "goal": {
             "type": "string",
-            "description": "Its pace as the screen says it, like `every 7d` or `8h a week`."
+            "description": "Its pace as the screen says it, like `every 7d` or `8h a week`. A goal that covers it supplies it, with the goal named, like `7h 56m a week · read-the-shelf`."
           },
           "last": {
             "type": "string",

@@ -64,8 +64,9 @@ func Today(w io.Writer, answer service.Today, widths Widths, p gotermstyle.Palet
 	return pr.written
 }
 
-// quotaLines are today's ask, the checklists, what is behind, and each
-// catch-up the service marks shown. A figure is green once today has paid it.
+// quotaLines are today's ask, the checklists, each covered pursuit's goal
+// period, what is behind, and each catch-up the service marks shown. A figure
+// is green once today has paid it.
 func quotaLines(figures service.Quota) []line {
 	var lines []line
 	for _, parts := range [][]line{askedParts(figures), checklistParts(figures)} {
@@ -79,6 +80,9 @@ func quotaLines(figures service.Quota) []line {
 			}
 			lines = append(lines, joined)
 		}
+	}
+	for _, period := range figures.Periods {
+		lines = append(lines, line{}.add(groupIndent+period.Text, ""))
 	}
 	return append(lines, behindLines(figures)...)
 }

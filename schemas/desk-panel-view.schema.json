@@ -209,7 +209,27 @@
             }
           }
         },
-        "unavailable": {"type": "string", "description": "Why the pursuits could not be read. Empty where they were."}
+        "unavailable": {"type": "string", "description": "Why the pursuits could not be read. Empty where they were."},
+        "periods": {
+          "type": "array",
+          "description": "Each pursuit a goal covers, which `pursuits`, the units and `catch_up` leave out, because its goal's period asks of it rather than any day. Each says what the period has left, in the pursuit's own unit.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "goal", "unit", "amount", "done", "left", "starts_on", "ends_on", "text"],
+            "properties": {
+              "name": {"type": "string", "description": "The pursuit."},
+              "goal": {"type": "string", "description": "The goal that covers it."},
+              "unit": {"enum": ["minutes", "checkoffs"], "description": "The pursuit's own unit, which every figure here counts in."},
+              "amount": {"type": ["number", "null"], "description": "What the period asks: the goal's amount, converted into the pursuit's unit through `minutes_per_unit` where the goal counts an app's measure. Null where nothing converts it."},
+              "done": {"type": "number", "description": "What the pursuit's logs and app days hold inside the period."},
+              "left": {"type": ["number", "null"], "description": "The amount less the done, at least 0. Null where the amount is."},
+              "starts_on": {"type": "string", "format": "date", "description": "The period's first day."},
+              "ends_on": {"type": "string", "format": "date", "description": "The period's last day."},
+              "text": {"type": "string", "description": "The line `doit today` prints, like `read 6h 56m left of 7h 56m this week · read-the-shelf`."}
+            }
+          }
+        }
       }
     },
     "pursuits": {

@@ -171,6 +171,17 @@ every text save passes. So a rename typed in `doit pursuits edit` meets it too. 
 pursuit while it paces it, and while it counts the pursuit and a period has not frozen. Without the
 refusal, the goal would price a pursuit that no longer exists. The same check refuses adding or
 removing a counted pursuit's `weekly_minutes`, because the goal counts in the unit it was set in.
+It also refuses a pause, or a term ending before the goal does, on a pursuit a goal paces. The
+goal's period asks in place of the pursuit's own pace, so either would hide a pursuit the period
+still asks of. `goals.pace_conflict` names each one, and `doit goals set` asks it too, with a cycle
+in force beside them. A register write is refused only where it brings a conflict the register
+did not already hold, so an edit elsewhere in the register never meets it.
+
+**Write no pace record while a goal covers a pursuit, and write nothing when the goal ends.**
+`goals.pursuit_pacing` hands `build_state` each covering goal and each pursuit's latest goal end.
+A covered pursuit's zero point is that end once the goal stops covering it, and the first build
+after writes the register's pace, taking effect at the end. So a pace edited while the goal ran
+is never billed over the goal's span or the hours before that build.
 
 ## The service runs no command, and the CLI's own code starts the processes below
 

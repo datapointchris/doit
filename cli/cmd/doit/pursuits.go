@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -491,6 +492,9 @@ func newPursuitsSkipCommand() *cobra.Command {
 			if passed.Kind == "pile" {
 				meanwhile = "Its rows keep waiting."
 			}
+			if passed.PeriodStillAsks != "" {
+				meanwhile = "Its " + terminalcontrol.Strip(passed.PeriodStillAsks) + "."
+			}
 			_, _ = fmt.Fprintf(out, "%s %s — out of the draw for %dd, until %s. %s\n",
 				palette.Paint(gotermstyle.CodeYellow, "Passed"), matched, passed.Days, until, meanwhile)
 			_, _ = fmt.Fprintf(out, "  Back sooner:  %s\n", palette.Paint(gotermstyle.CodeCyan, "doit pursuits resume "+matched))
@@ -604,8 +608,14 @@ func newPursuitsResetCommand() *cobra.Command {
 				balances = "each balance"
 			}
 			palette := gotermstyle.PaletteFor(os.Stdout)
-			_, _ = fmt.Fprintf(out, "%s %s — %s starts again from now.\n", palette.Paint(gotermstyle.CodeGreen, "Reset"),
-				terminalcontrol.Strip(strings.Join(reset.Reset, ", ")), balances)
+			if len(reset.Reset) > 0 {
+				_, _ = fmt.Fprintf(out, "%s %s — %s starts again from now.\n", palette.Paint(gotermstyle.CodeGreen, "Reset"),
+					terminalcontrol.Strip(strings.Join(reset.Reset, ", ")), balances)
+			}
+			for _, name := range slices.Sorted(maps.Keys(reset.PacedByGoals)) {
+				_, _ = fmt.Fprintf(out, "Left %s, which goal %s paces: its period asks of it, and `doit goals periods list` shows them.\n",
+					terminalcontrol.Strip(name), terminalcontrol.Strip(reset.PacedByGoals[name]))
+			}
 			return nil
 		},
 	}

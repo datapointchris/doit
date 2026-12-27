@@ -141,7 +141,7 @@ class MeasureReads:
             raise ReadFailed(f'pursuit {name} has evidence that failed to read, so what it did cannot be counted: {"; ".join(failed)}')
         own = [record for record in state['records'] if record.get('pursuit') == name]
         minutes = float(declared['weekly_minutes']) if pursuits.is_timed(declared) else None
-        return measures.pursuit_done(own, (state.get('evidence_days') or {}).get(name, []), bounds, minutes, self.now)
+        return pursuits.done_within(own, (state.get('evidence_days') or {}).get(name, []), bounds, minutes, self.now)
 
     def logged_minutes(self, name: str | None, bounds: Bounds) -> float | None:
         """The minutes a timed pursuit logged inside ``bounds``, or None where the goal paces no timed pursuit."""

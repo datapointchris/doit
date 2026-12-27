@@ -72,8 +72,10 @@ type Skipped struct {
 	Days  int    `json:"days"`
 	Until string `json:"until"`
 	// Kind is `pile` where the skip passed a pile, whose rows keep waiting through it.
-	Kind  string `json:"kind,omitempty"`
-	Entry struct {
+	Kind string `json:"kind,omitempty"`
+	// PeriodStillAsks says what a covered pursuit's goal period still asks, which a skip leaves as it is.
+	PeriodStillAsks string `json:"period_still_asks,omitempty"`
+	Entry           struct {
 		Pursuit string `json:"pursuit"`
 	} `json:"entry"`
 }
@@ -101,6 +103,9 @@ func (c *Client) Resume(ctx context.Context, body map[string]any) (Resumed, erro
 // BalancesReset is POST /journal/reset's answer: every pursuit whose balance starts again from now.
 type BalancesReset struct {
 	Reset []string `json:"reset"`
+	// PacedByGoals names each pursuit a reset of every one left, with the goal
+	// whose period asks of it in place of a balance.
+	PacedByGoals map[string]string `json:"paced_by_goals,omitempty"`
 }
 
 // ResetBalances starts the balance of each pursuit body names again from now, or of every one.

@@ -1,6 +1,7 @@
 Today · Mon 02 Nov ───────────────────────────────
   52m of 45m across 2 pursuits · 1 of 3 checkoffs
   habits 2 of 5 · review 1 of 6 · practice unavai…
+  novel 3h 15m left of 4h this week · novel-weekly
   1h 35m and 2 checkoffs behind
   14m and 1 checkoff more a day catches up in 1 w…
   7m and 1 checkoff more a day catches up in 2 we…
@@ -23,7 +24,7 @@ STILL DUE
             ↳ doit pursuits log stretch
     piano   Practise scales and one pi… 5d overdue
             ↳ doit pursuits log piano
-    novel   Read the novel on the nigh… due today
+    novel   Read the novel on the nigh… 3h 15m le…
             ↳ doit pursuits log novel
     bike    Ride the long loop          2w overdue
             ↳ doit pursuits log bike
