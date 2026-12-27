@@ -33,6 +33,10 @@ def test_the_history_names_each_goal_pursuit_and_tracked_week_change(store):
     client.post('/api/v1/pursuits', json={'name': 'read', 'settings': {'description': 'Read', 'weekly_minutes': 300}}).raise_for_status()
     held = client.get('/api/v1/pursuits').json()['records'][0]
     client.put('/api/v1/pursuits/read', json={'settings': {'description': 'Read', 'weekly_minutes': 480}, 'version': held['version']})
+    study = {'description': 'Study', 'weekly_minutes': 300}
+    added = client.post('/api/v1/pursuits', json={'name': 'study', 'settings': study}).json()
+    client.delete('/api/v1/pursuits/study', params={'version': added['record']['version']}).raise_for_status()
+    client.post('/api/v1/pursuits', json={'name': 'study', 'settings': {**study, 'weekly_minutes': 480}}).raise_for_status()
     week = {'hours': 84, 'taken': {'job': 10}, 'habits_inside': {}, 'budget_minutes': None}
     client.put('/api/v1/tracked-week', json={**week, 'version': ''}).raise_for_status()
     loaded = client.get('/api/v1/tracked-week').json()['version']
@@ -55,16 +59,20 @@ def test_the_history_names_each_goal_pursuit_and_tracked_week_change(store):
 
     assert answered.status_code == 200, answered.text
     Draft7Validator(json.loads((SCHEMAS / 'change-history.schema.json').read_text())).validate(history)
+    # The goal paces read from its first period's first day. A delete closes its version on the store's own clock, after the test's.
     assert [(change['kind'], change['name'], change['change']) for change in history['changes']] == [
+        ('pursuit', 'read', 'paced by goal read-weekly'),
         ('pursuit', 'read', 'added: 5h a week'),
         ('pursuit', 'read', 'weekly_minutes 5h → 8h'),
+        ('pursuit', 'study', 'added: 5h a week'),
+        ('pursuit', 'study', 'added: 8h a week'),
         ('tracked week', None, 'hours 84, taken job 10'),
         ('tracked week', None, 'hours 84 → 80'),
         ('goal', 'read-weekly', 'set: 8h a week'),
-        ('pursuit', 'read', 'paced by goal read-weekly'),
         ('goal', 'read-weekly', 'period from 2026-11-30 closed, asking 8h'),
         ('goal', 'read-weekly', 'amount 8h → 7h'),
         ('goal', 'read-weekly', 'period from 2026-11-30 changed, 0h 00m of 8h'),
+        ('pursuit', 'study', 'removed'),
     ]
     assert [version['settings']['amount'] for version in versions] == [480, 420]
 

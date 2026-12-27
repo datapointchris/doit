@@ -317,7 +317,8 @@
         },
         "unit": {
           "type": "string",
-          "description": "The measure's unit, which the service fills from the measure."
+          "readOnly": true,
+          "description": "The measure's unit, which the service fills from the measure. A write may leave it out, and one naming another unit is refused."
         },
         "target": {
           "type": "number",

@@ -8,7 +8,9 @@ table or a key. A goal's own changes and its periods' arrive already worded, as
 
 from __future__ import annotations
 
+import datetime as dt
 import json
+from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Mapping
 from typing import Any
@@ -70,6 +72,10 @@ def pursuit_changes(versions: Iterable[Mapping[str, Any]]) -> list[dict]:
         name = version['name']
         settings = json.loads(version['settings'])
         before = last.get(name)
+        # An update closes a version where the next begins, and a delete leaves a gap before the name is added again.
+        if before is not None and before['valid_to'] != version['valid_from']:
+            changes.append(row(before['valid_to'], PURSUIT, name, 'removed', None))
+            before = None
         if before is None:
             pace = pace_of(settings)
             change = f'added: {pace}' if pace else 'added'
@@ -112,38 +118,61 @@ def tracked_week_changes(versions: Iterable[Mapping[str, Any]]) -> list[dict]:
     return changes
 
 
-def pacing_changes(goal_versions: Iterable[Mapping[str, Any]]) -> list[dict]:
-    """Each time a goal began or stopped pacing a pursuit, named on the pursuit, from the goals' versions oldest first."""
-    changes = []
-    held: dict[str, tuple[str | None, bool]] = {}
+def instant_of(text: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(text.replace('Z', '+00:00'))
+
+
+def pacing_changes(
+    stretches: Iterable[goals.Stretch],
+    goal_versions: Iterable[Mapping[str, Any]],
+    now: dt.datetime,
+    stamp: Callable[[dt.datetime], str],
+) -> list[dict]:
+    """Each start and stop of a stretch `goals.stretches` read, up to ``now``, named on the pursuit it paced.
+
+    A row takes the login of the goal's version that began or stopped the
+    stretch. A stop that no version made is the goal's last day passing, which
+    no login made. ``stamp`` writes an instant as the store writes one.
+    """
+    held: dict[str, list[tuple[dt.datetime, Mapping[str, Any]]]] = {}
     for version in goal_versions:
-        goal = version['name']
-        pursuit = json.loads(version['settings']).get('pursuit')
-        ended = version['ended_at'] is not None
-        was, was_ended = held.get(goal, (None, False))
-        at, by = version['valid_from'], version['set_by']
-        if was is not None and not was_ended and (pursuit != was or ended):
-            stopped = f'no longer paced by goal {goal}, which ended' if ended and pursuit == was else f'no longer paced by goal {goal}'
-            changes.append(row(at, PURSUIT, was, stopped, by))
-        if pursuit is not None and not ended and (pursuit != was or was_ended):
-            changes.append(row(at, PURSUIT, pursuit, f'paced by goal {goal}', by))
-        held[goal] = (pursuit, ended)
+        held.setdefault(version['name'], []).append((instant_of(version['valid_from']), version))
+    changes = []
+    for stretch in stretches:
+        name = stretch.goal.name
+        versions = sorted(held.get(name, []), key=lambda found: found[0])
+        if stretch.start <= now:
+            # A goal's first stretch starts on its first period's first day, which may come before the version was set.
+            began = [version for set_at, version in versions if set_at <= stretch.start] or [version for _, version in versions[:1]]
+            by = began[-1]['set_by'] if began else None
+            changes.append(row(stamp(stretch.start), PURSUIT, stretch.pursuit, f'paced by goal {name}', by))
+        if stretch.stop is None or stretch.stop > now:
+            continue
+        stopper = next((version for set_at, version in versions if set_at == stretch.stop), None)
+        if stopper is None:
+            change, by = f'no longer paced by goal {name}, whose last day passed', None
+        elif stopper['ended_at'] is not None:
+            change, by = f'no longer paced by goal {name}, which ended', stopper['set_by']
+        else:
+            change, by = f'no longer paced by goal {name}', stopper['set_by']
+        changes.append(row(stamp(stretch.stop), PURSUIT, stretch.pursuit, change, by))
     return changes
 
 
 def changes(
     goal_changes: Iterable[Mapping[str, Any]],
-    goal_versions: Iterable[Mapping[str, Any]],
+    pacing: Iterable[dict],
     pursuit_versions: Iterable[Mapping[str, Any]],
     week_versions: Iterable[Mapping[str, Any]],
 ) -> list[dict]:
     """Every change to the goals and their periods, the pursuits and the tracked week, oldest first.
 
     ``goal_changes`` are the goals' and periods' changes as `doit goals history`
-    words them, each with its `at`, `goal`, `change` and `by`.
+    words them, each with its `at`, `goal`, `change` and `by`. ``pacing`` is
+    what `pacing_changes` answers.
     """
     joined = [row(change['at'], GOAL, change['goal'], change['change'], change['by']) for change in goal_changes]
-    joined += pacing_changes(goal_versions)
+    joined += pacing
     joined += pursuit_changes(pursuit_versions)
     joined += tracked_week_changes(week_versions)
     order = {GOAL: 0, PURSUIT: 1, TRACKED_WEEK: 2}

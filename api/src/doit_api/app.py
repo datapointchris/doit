@@ -841,7 +841,7 @@ def create_app(
 
     @api.get('/goals/periods')
     def goal_periods(caller: Person) -> dict:
-        """Each closed period that waits for review, with its done read live, and what recalculate would set."""
+        """Each closed period that waits for review, with its done read live, what recalculate would set, and the goal's version."""
         return views.goal_periods_waiting()
 
     @api.get('/goals/{name}')

@@ -1053,7 +1053,7 @@ The goals tab is `doit goals list` and `doit goals show`:
 - **Each goal shows its readings both ways, its long run and its periods**, beside a form of its
   settings and its saved versions. Each field's help is its description in
   `schemas/goal-records.schema.json`, and the measures it offers are that schema's examples. The
-  service fills the unit, so the form never sends it.
+  schema marks the unit `readOnly`, because the service fills it, so the form never sends it.
 - **A save names the version it loaded.** A stale one is refused, and the tab shows the stored
   goal against your edit.
 
@@ -1153,8 +1153,8 @@ is one copy of each.
   `GET /api/v1/goals` answers every goal with its `version`, the period it stands in now, and its
   period that waits. `GET /api/v1/goals/{name}` adds the readings, and `?amount=` repeats to add a
   row. `GET /api/v1/goals/periods` answers each period that waits, with the amount `recalculate`
-  would set, `GET /api/v1/goals/history` every change, and `GET /api/v1/goals/{name}/versions`
-  each saved version of one goal. `PUT /api/v1/goals/{name}` takes the
+  would set and its goal's `goal_version`. `GET /api/v1/goals/history` answers every change, and
+  `GET /api/v1/goals/{name}/versions` each saved version of one goal. `PUT /api/v1/goals/{name}` takes the
   settings whole, `POST /api/v1/goals/{name}/end` ends a goal, and
   `POST /api/v1/goals/{name}/periods/{starts_on}` answers a review. A period's answer and the
   goal's new amount land in one transaction. Each write sends the goal's `version` back, refused
@@ -1164,7 +1164,9 @@ is one copy of each.
   `goal-readings`, `goal-periods` and `goal-history` are the shapes of the reads.
 - **`GET /api/v1/history` is how the goals and their periods, the pursuits and the tracked week
   moved**, oldest first. Each row names a goal or a pursuit by its name, or the tracked week, and
-  says the change in words. `schemas/change-history.schema.json` is its shape.
+  says the change in words. A pursuit's row says when a goal began or stopped pacing it, at the
+  start and stop of the goal's stretch, so a goal's first stretch starts on its first period's first
+  day. `schemas/change-history.schema.json` is its shape.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a
