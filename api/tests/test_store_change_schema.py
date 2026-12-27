@@ -5,6 +5,7 @@ from pathlib import Path
 
 import jsonschema
 from stand_ins import client_for
+from stand_ins import save_document
 
 from doit_api.store import Store
 from doit_api.store import shipped_tables
@@ -16,7 +17,7 @@ SCHEMA = json.loads((Path(__file__).parents[2] / 'schemas' / 'store-change-recor
 
 def test_each_shipped_change_matches_the_schema_and_a_taken_back_completion_keeps_its_own_key(store):
     client = client_for(store)
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    description: Walk\n    cadence: 1d\n'})
+    save_document(client, 'pursuits', 'pursuits:\n  walk:\n    description: Walk\n    cadence: 1d\n')
     client.post('/api/v1/journal/done', json={'pursuit': 'walk', 'machine': 'Desk.local', 'duration_minutes': 30})
     at = '2026-12-26T12:00:00.000Z'
     with store.write() as connection:

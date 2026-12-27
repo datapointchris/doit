@@ -103,11 +103,23 @@ func (s service) write(t *testing.T, name, path string) {
 	s.writeText(t, name, string(text))
 }
 
-// writeText stores text as a document.
+// writeText stores text as a document, on the version an edit that loaded it just now names.
 func (s service) writeText(t *testing.T, name, text string) {
 	t.Helper()
-	body, _ := json.Marshal(map[string]string{"text": text})
-	response := s.send(t, http.MethodPut, "/api/v1/documents/"+name, bytes.NewReader(body))
+	var loaded struct {
+		Version string `json:"version"`
+	}
+	response := s.send(t, http.MethodGet, "/api/v1/documents/"+name, http.NoBody)
+	if response.StatusCode == http.StatusNotFound {
+		_ = response.Body.Close()
+		response = s.send(t, http.MethodGet, "/api/v1/documents/"+name+"/template", http.NoBody)
+	}
+	if err := json.NewDecoder(response.Body).Decode(&loaded); err != nil {
+		t.Fatalf("GET %s answered %d: %v", name, response.StatusCode, err)
+	}
+	_ = response.Body.Close()
+	body, _ := json.Marshal(map[string]string{"text": text, "version": loaded.Version})
+	response = s.send(t, http.MethodPut, "/api/v1/documents/"+name, bytes.NewReader(body))
 	_ = response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("PUT %s answered %d: %s", name, response.StatusCode, s.stderr)

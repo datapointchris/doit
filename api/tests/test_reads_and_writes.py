@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from jsonschema import Draft7Validator
 from stand_ins import NOW
 from stand_ins import client_for
+from stand_ins import save_document
 from stand_ins import served
 from stand_ins import stand_in
 
@@ -79,7 +80,7 @@ def test_the_focus_is_the_highest_ranked_active_project_split_into_next_and_bloc
 
 def test_a_source_whose_read_fails_degrades_only_its_lanes_and_logs_the_source(store, caplog):
     client = client_for(store, apps={'life': stand_in('life', {'/overview': lambda request: LIFE_OVERVIEW})})
-    client.put('/api/v1/documents/sources', json={'text': 'sources:\n  life:\n    adapter: life\n  learning:\n    adapter: learning\n'})
+    save_document(client, 'sources', 'sources:\n  life:\n    adapter: life\n  learning:\n    adapter: learning\n')
 
     with caplog.at_level(logging.ERROR, logger='doit_api'):
         lanes = {lane['name']: lane for lane in client.get('/api/v1/dashboard').json()['lanes']}
@@ -125,7 +126,7 @@ def test_open_pull_requests_come_from_one_search_per_installation_and_are_kept_f
     clock = iter([1000.0, 1000.0, 1100.0, 1100.0])
     github = GitHub(GitHubSettings('Iv1.client', pem), client=served(github_routes(calls)), clock=lambda: next(clock))
     client = client_for(store, github=github)
-    client.put('/api/v1/documents/sources', json={'text': SOURCES})
+    save_document(client, 'sources', SOURCES)
 
     first = {lane['name']: lane for lane in client.get('/api/v1/dashboard').json()['lanes']}['prs']
     client.get('/api/v1/dashboard')
@@ -138,7 +139,7 @@ def test_a_logged_pursuit_counts_toward_its_standing_and_names_who_logged_it(sto
     client = client_for(store)
     register = 'pursuits:\n  walk:\n    description: Walk\n    cadence: 1d\n'
     register += '  run:\n    description: Run\n    weekly_minutes: 60\n'
-    client.put('/api/v1/documents/pursuits', json={'text': register})
+    save_document(client, 'pursuits', register)
 
     logged = client.post('/api/v1/journal/done', json={'pursuit': 'wa', 'note': 'around the block', 'machine': 'Desk.local'})
     unmeasured = client.post('/api/v1/journal/done', json={'pursuit': 'run'})
@@ -165,7 +166,7 @@ def test_the_standing_draw_retries_a_failed_resolve_and_drops_each_logged_pursui
     client = client_for(store, apps={'life': tasks})
     register = 'pursuits:\n  chores:\n    cadence: 1d\n    resolve: {app: life, path: /tasks}\n    label: name\n    id: id\n'
     register += '  walk:\n    cadence: 1d\n'
-    client.put('/api/v1/documents/pursuits', json={'text': register})
+    save_document(client, 'pursuits', register)
 
     first = client.get('/api/v1/next').json()
     down[0] = False
@@ -197,7 +198,7 @@ def test_a_log_check_resolves_again_past_a_draw_whose_read_failed(store):
     client = client_for(store, apps={'life': stand_in('life', {'/tasks': tasks})})
     register = 'pursuits:\n  chores:\n    cadence: 3d\n    resolve: {app: life, path: /tasks}\n'
     register += '    label: name\n    id: id\n    on_log: tick {id}\n'
-    client.put('/api/v1/documents/pursuits', json={'text': register}).raise_for_status()
+    save_document(client, 'pursuits', register).raise_for_status()
     client.get('/api/v1/next').raise_for_status()
     down[0] = False
 
@@ -209,9 +210,7 @@ def test_a_log_check_resolves_again_past_a_draw_whose_read_failed(store):
 
 def test_a_review_completion_taken_back_stays_in_history(store):
     client = client_for(store)
-    client.put(
-        '/api/v1/documents/review', json={'text': 'items:\n  stretch:\n    description: Stretch\n    cadence: 1w\n'}
-    ).raise_for_status()
+    save_document(client, 'review', 'items:\n  stretch:\n    description: Stretch\n    cadence: 1w\n').raise_for_status()
     for day in ('2026-10-20', '2026-10-30'):
         client.post('/api/v1/review/stretch/completions', json={'day': day}).raise_for_status()
         client.delete(f'/api/v1/review/stretch/completions/{day}').raise_for_status()
@@ -224,7 +223,7 @@ def test_a_review_completion_taken_back_stays_in_history(store):
 def test_a_reason_reaches_every_read_of_a_pursuit_and_a_tracked_one_has_no_delay_cost_or_due_date(api):
     reason = 'It keeps the [house] standing, per chores.md'
     register = f'pursuits:\n  build:\n    description: Engineering\n  chores:\n    cadence: 3d\n    reason: {reason}\n'
-    api.put('/api/v1/documents/pursuits', json={'text': register}).raise_for_status()
+    save_document(api, 'pursuits', register).raise_for_status()
 
     rows = {row['name']: row for row in api.get('/api/v1/pursuits').json()['rows']}
     assert (rows['chores']['reason'], rows['build']['reason']) == (reason, '')
@@ -240,9 +239,9 @@ def test_an_offer_count_whose_pursuit_left_the_register_is_stranded_until_it_age
     """Counts are keyed by name, so a rename strands counts that drift, which walks the register, never shows again."""
     moments = [NOW]
     client = client_for(store, clock=lambda: moments[0])
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    cadence: 1d\n'})
+    save_document(client, 'pursuits', 'pursuits:\n  walk:\n    cadence: 1d\n')
     client.get('/api/v1/next', params={'machine': 'desk'})
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  run:\n    cadence: 1d\n'})
+    save_document(client, 'pursuits', 'pursuits:\n  run:\n    cadence: 1d\n')
 
     offers = client.get('/api/v1/pursuits/offers').json()
     assert (offers['counts'], offers['recent'], offers['stranded']) == ({'desk': {'walk': 1}}, {'desk': {'walk': 1}}, ['walk'])
@@ -255,7 +254,7 @@ def test_an_offer_count_whose_pursuit_left_the_register_is_stranded_until_it_age
 def test_drift_counts_only_the_offers_inside_its_window(store):
     moments = [NOW - dt.timedelta(days=30)]
     client = client_for(store, clock=lambda: moments[0])
-    client.put('/api/v1/documents/pursuits', json={'text': 'pursuits:\n  walk:\n    cadence: 1d\n'})
+    save_document(client, 'pursuits', 'pursuits:\n  walk:\n    cadence: 1d\n')
     client.get('/api/v1/next', params={'machine': 'desk'})
     moments[0] = NOW - dt.timedelta(days=1)
     client.get('/api/v1/next', params={'machine': 'laptop'})
@@ -278,7 +277,7 @@ def test_only_happened_asks_for_closed_issues(store):
         return {'items': [{'kind': 'issue', 'name': 'slate/records/7', 'spec': {'title': 'closed it'}, 'status': status}]}
 
     client = client_for(store, {'slate': stand_in('slate', {'/issues': closed})})
-    client.put('/api/v1/documents/sources', json={'text': 'completions:\n  slate-issues:\n    adapter: slate-issues\n'}).raise_for_status()
+    save_document(client, 'sources', 'completions:\n  slate-issues:\n    adapter: slate-issues\n').raise_for_status()
 
     day = client.get('/api/v1/today').json()
     assert 'issues' not in [lane['name'] for lane in day['done']]
@@ -294,7 +293,7 @@ def test_a_tracked_pursuit_cannot_be_passed_or_returned_to_and_a_paced_one_can(s
     """A skip on a pursuit with no pace would read in drift as `passed 1` against a draw it never had."""
     client = client_for(store)
     register = 'pursuits:\n  build:\n    description: Engineering\n  chores:\n    cadence: 3d\n'
-    client.put('/api/v1/documents/pursuits', json={'text': register}).raise_for_status()
+    save_document(client, 'pursuits', register).raise_for_status()
 
     refused = [client.post(f'/api/v1/journal/{verb}', json={'pursuit': 'build'}).status_code for verb in ('skip', 'resume')]
     passed = client.post('/api/v1/journal/skip', json={'pursuit': 'chores'})
@@ -328,7 +327,7 @@ FOCUS_REGISTER = 'pursuits:\n  work:\n    cadence: 1d\n  exercise:\n    cadence:
 def test_setting_a_focus_ends_the_one_before(store):
     """One focus is in force. A set ends it as replaced, the same set again writes nothing, and every focus stays listed."""
     client = client_for(store)
-    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
     first = {'statement': 'Work first', 'until': '2026-11-30', 'emphasis': {'work': 1.5}}
 
     once = client.put('/api/v1/focus', json=first).json()
@@ -359,7 +358,7 @@ def test_next_read_again_inside_the_draws_lifetime_follows_a_focus_set_or_ended_
     """`doit next`, then `doit focus set`, `focus end` or `pursuits edit`, then `doit next` within the draw's lifetime."""
     days = [NOW]
     client = client_for(store, clock=lambda: days[0])
-    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
 
     def leading() -> str:
         return client.get('/api/v1/next').json()['offered'][0]
@@ -374,7 +373,7 @@ def test_next_read_again_inside_the_draws_lifetime_follows_a_focus_set_or_ended_
     client.post('/api/v1/focus/end', json={'reason': 'back to normal'}).raise_for_status()
     ended = leading()
     costlier = FOCUS_REGISTER.replace('cadence: 3d', 'cadence: 3d\n    delay_cost: 10')
-    client.put('/api/v1/documents/pursuits', json={'text': costlier}).raise_for_status()
+    save_document(client, 'pursuits', costlier).raise_for_status()
 
     assert (before, focused, ended, leading()) == ('work', 'exercise', 'work', 'exercise')
 
@@ -386,7 +385,7 @@ def test_focus_show_and_list_with_none_in_force_and_one_lapsed(store):
     """
     days = [NOW]
     client = client_for(store, clock=lambda: days[0])
-    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
 
     empty = (client.get('/api/v1/focus').json(), client.get('/api/v1/focus/history').json())
     client.put('/api/v1/focus', json={'statement': 'Work first', 'until': '2026-11-03', 'emphasis': {'work': 4}}).raise_for_status()
@@ -453,7 +452,7 @@ def test_a_request_from_another_release_is_refused_with_a_code_that_a_mistake_la
 def test_forecasts_are_listed_whole_unless_summaries_are_asked_for(store):
     """A released CLI refuses a listed forecast that lacks its rows."""
     client = client_for(store)
-    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
     taken = client.post('/api/v1/forecasts', json={'budget_minutes': 45}).json()
 
     assert client.get('/api/v1/forecasts').json() == [taken]
@@ -483,7 +482,7 @@ def test_next_shows_hours_with_claude_above_the_order(store, caplog):
         return httpx2.Response(200, text='\n'.join(lines) + '\n')
 
     client = client_for(store, clickhouse=served({'/': answer}))
-    client.put('/api/v1/documents/pursuits', json={'text': FOCUS_REGISTER}).raise_for_status()
+    save_document(client, 'pursuits', FOCUS_REGISTER).raise_for_status()
 
     read = client.get('/api/v1/next').json()
     refused[0] = True
@@ -532,7 +531,7 @@ piles:
 def pile_client(store, fleet, clock=lambda: PILE_NOW):
     ingestion = stand_in('ingestion', {'/review': lambda request: INGESTION_REVIEW})
     client = client_for(store, apps={'fleet': stand_in('fleet', {'/inbox/status-counts': fleet}), 'ingestion': ingestion}, clock=clock)
-    client.put('/api/v1/documents/pursuits', json={'text': PILES_REGISTER}).raise_for_status()
+    save_document(client, 'pursuits', PILES_REGISTER).raise_for_status()
     return client
 
 
@@ -684,7 +683,7 @@ def heading_client(store, retro_answer: dict, asked: list[dict] | None = None):
 
     fleet = stand_in('fleet', {'/quiz/answers/': lambda request: QUIZ_ANSWERS, '/warehouse/skill-runs': skill_runs})
     client = client_for(store, apps={'fleet': fleet}, clock=lambda: HEADING_NOW)
-    client.put('/api/v1/documents/pursuits', json={'text': HEADING_REGISTER}).raise_for_status()
+    save_document(client, 'pursuits', HEADING_REGISTER).raise_for_status()
     return client
 
 

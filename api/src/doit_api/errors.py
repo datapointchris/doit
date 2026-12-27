@@ -50,6 +50,12 @@ class Conflict(RequestFailed):
     status = 409
 
 
+class PreconditionRequired(RequestFailed):
+    """A write names no version it was built on, which RFC 6585 answers 428."""
+
+    status = 428
+
+
 class Unavailable(RequestFailed):
     """An app is down, slow or broken, which clears with nobody acting."""
 

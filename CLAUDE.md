@@ -71,6 +71,12 @@ date either carries evidence or does not, whichever app was asked. Standing coun
 pursuit's zero point, so a date dropped is a payment the balance no longer sees, and the pursuit
 reads as owing it forever.
 
+**Answer a document save of the text already held with 200, whatever version it names.** The client
+retries a `PUT` whose answer was lost, and the retry names the version from before its own save. A
+409 there would refuse a save that landed. Two writers who saved the same text lost nothing. A
+document's version is a hash of its text rather than its `valid_from`, because two saves in one
+millisecond, or on a test's fixed clock, share a `valid_from`.
+
 **Keep the desk nudge's clock blind to input.** A short absence comes every few minutes at a desk,
 so a clock that pauses or resets on one rarely reaches its interval, and the nudge never fires.
 Only a nudge ending restarts it. An idle hint may gate a background read, never the count.
@@ -187,6 +193,8 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
 - **Documents** — the pursuits, the review register and the sources. The service stores each as its
   text, so comments and layout survive, and `editDocument` in `cli/cmd/doit/document_edit.go`
   round-trips it through the editor. Never in the repo: it is personal, and the repo is public.
+  A save names the version it loaded, and an edit kept on a desk keeps that version beside it in
+  `$XDG_STATE_HOME/doit/<name>-unsaved.version`.
 - **Records** — the journal, review completions, offered counts, forecast readings and the nudge's
   last showing, in the service's store. A Go verb reaches them only through `cli/internal/service`.
   Each change to them ships to the warehouse as it commits, except in the tables
