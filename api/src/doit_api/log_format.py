@@ -47,8 +47,10 @@ def config(level: str = 'INFO') -> dict:
             'uvicorn.error': quiet,
             'uvicorn.access': quiet,
             'doit_api': quiet,
-            # The bearer check, so a missing, rejected or refused bearer is logged.
+            # The bearer and session checks, so a missing, rejected or refused caller is logged.
             'pyapiauth': quiet,
+            # The page's login, so `browser login ready` is logged beside each failure to connect.
+            'pybrowserlogin': quiet,
         },
         'root': {'handlers': ['stdout'], 'level': 'WARNING'},
     }

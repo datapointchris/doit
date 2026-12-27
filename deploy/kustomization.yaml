@@ -1,8 +1,9 @@
-# doit's service, as the release publishes it with the image pinned by digest.
+# doit's service and its page, as the release publishes them with each image pinned by digest.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - api.yaml
+  - web.yaml
 # What every object and pod here holds alike. The release adds
 # app.kubernetes.io/version to its own copy. Each selector is written out in
 # its object instead, because a workload's selector cannot change once applied.
@@ -18,4 +19,6 @@ labels:
 # kube-linter accepts.
 images:
   - name: doit-api
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  - name: doit-web
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

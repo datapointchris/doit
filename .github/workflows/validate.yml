@@ -35,7 +35,7 @@ jobs:
       id-token: write
     with:
       stacks: '["python","vue"]'
-      components: '{"python":[{"dir":"."},{"dir":"api"}],"vue":[{"dir":"cli/web"}]}'
+      components: '{"python":[{"dir":"."},{"dir":"api"}],"vue":[{"dir":"cli/web"},{"dir":"web"}]}'
       uv-python: "3.13"
       runs-on: '["ubuntu-26.04"]'
 
@@ -161,6 +161,49 @@ jobs:
       # lifecycle is not a dependency's, so Nuxt's postinstall still runs.
       - name: npm ci in cli/web
         working-directory: "cli/web"
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --strict-allow-scripts
+          else
+            cd "$GITHUB_WORKSPACE" && npm ci --strict-allow-scripts
+          fi
+
+      # Shared by the vue job and the hooks job, whose vue-eslint, vue-prettier
+      # and vue-typecheck hooks run npm scripts in the component.
+      - name: Install the Node .nvmrc names
+        uses: actions/setup-node@v7
+        with:
+          # The repo's own file, at the workspace root, because the Node major
+          # also lives in each Dockerfile's FROM line and a pin here would be a
+          # third copy. The ci die refuses to write this job without the file,
+          # since setup-node fails before installing anything.
+          node-version-file: .nvmrc
+          cache: npm
+          # A glob rather than web/package-lock.json, because the two
+          # layouts in use keep the lock in different places: one lock per
+          # component beside its package.json, or an npm workspace with a
+          # single lock at the repo root. setup-node fails outright when a
+          # named path does not resolve, so a workspace component with no lock
+          # of its own kills the job before npm ci.
+          #
+          # Action inputs resolve from the workspace root, not the job's
+          # working-directory, so this is not relative to the component.
+          cache-dependency-path: "**/package-lock.json"
+
+      # An npm workspace has to install from the root: the lock covers every
+      # workspace, and npm ci inside one refuses to run without a lock beside
+      # it. Falling back keeps the per-component layout installing in place.
+      #
+      # The directory is named on the step because the hooks job has no
+      # working-directory of its own, and installs for every component.
+      #
+      # A dependency runs its install scripts only where allowScripts in the
+      # package.json that owns the lock approves it. The strict flag fails the
+      # install on a dependency with scripts that the field does not name, so
+      # a new one is approved or denied before it runs. The package's own
+      # lifecycle is not a dependency's, so Nuxt's postinstall still runs.
+      - name: npm ci in web
+        working-directory: "web"
         run: |
           if [ -f package-lock.json ]; then
             npm ci --strict-allow-scripts
@@ -560,17 +603,29 @@ jobs:
         if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
         run: bash "$RUNNER_TEMP/run-hook" go-mod-tidy-repo
 
-      - name: pre-commit run vue-eslint
+      - name: pre-commit run vue-eslint-cli-web
         if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
-        run: bash "$RUNNER_TEMP/run-hook" vue-eslint
+        run: bash "$RUNNER_TEMP/run-hook" vue-eslint-cli-web
 
-      - name: pre-commit run vue-prettier
+      - name: pre-commit run vue-prettier-cli-web
         if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
-        run: bash "$RUNNER_TEMP/run-hook" vue-prettier
+        run: bash "$RUNNER_TEMP/run-hook" vue-prettier-cli-web
 
-      - name: pre-commit run vue-typecheck
+      - name: pre-commit run vue-typecheck-cli-web
         if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
-        run: bash "$RUNNER_TEMP/run-hook" vue-typecheck
+        run: bash "$RUNNER_TEMP/run-hook" vue-typecheck-cli-web
+
+      - name: pre-commit run vue-eslint-web
+        if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
+        run: bash "$RUNNER_TEMP/run-hook" vue-eslint-web
+
+      - name: pre-commit run vue-prettier-web
+        if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
+        run: bash "$RUNNER_TEMP/run-hook" vue-prettier-web
+
+      - name: pre-commit run vue-typecheck-web
+        if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
+        run: bash "$RUNNER_TEMP/run-hook" vue-typecheck-web
 
       - name: pre-commit run jactionlint
         if: ${{ !cancelled() && steps.hook-scope.outcome == 'success' }}
@@ -614,3 +669,43 @@ jobs:
           -H "Authorization: Bearer $GH_TOKEN"
           -H "Accept: application/vnd.github+json"
           "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+
+# > custom:after:all - the page's image and its smoke
+
+  # Builds both images as the release will, then drives the page through the
+  # stack it ships in: Caddy's routes, the browser login against a stand-in
+  # identity provider, and a document save reaching the service. The vue jobs'
+  # unit tests reach none of those.
+  web-stack:
+    # forge guard: the job's own condition is the last term
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && needs.validate.outputs.passed != 'true' && needs.validate.result == 'success' }}
+    needs: validate
+    name: Web image and its smoke
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --strict-allow-scripts
+
+      - name: Build and start the stack
+        working-directory: .
+        run: docker compose -f docker-compose.dev.yml up --build --wait
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npx playwright test
+
+      - name: Print the stack's logs
+        if: failure()
+        working-directory: .
+        run: docker compose -f docker-compose.dev.yml logs --no-color

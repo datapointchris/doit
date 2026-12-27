@@ -15,8 +15,12 @@ dependencies = [
     "fastapi>=0.133.0",
     "uvicorn>=0.38",
     # Verifies the RFC 9068 access token on every request, with the FastAPI
-    # dependencies each route admits a caller through.
-    "pyapiauth[fastapi]>=0.1.0",
+    # dependencies each route admits a caller through. `browserlogin` admits the
+    # page's session cookie beside a token, and 0.2.0 is its first release.
+    "pyapiauth[fastapi,browserlogin]>=0.2.0",
+    # Logs the page's browser in as the confidential client doit-web, and keeps
+    # the session in the store. 0.2.0 is the first release with `Connecting`.
+    "pybrowserlogin[fastapi]>=0.2.0",
     # The client-credentials token the service presents to each app it reads.
     "pyclilogin>=0.1.1",
     # Every request the service makes.

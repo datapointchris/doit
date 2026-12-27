@@ -8,6 +8,13 @@ returned. Nothing here computes a view, reads an app or opens the store itself.
 register and journal, and its OpenAPI document describes them. A write records
 the caller as `recorded_by`, beside the machine and actor the client names.
 
+A login is a desk's bearer token, or the page's browser session. Where the
+service is handed a `Connecting`, pybrowserlogin's login, callback and logout
+routes answer anyone under `/api/auth`, and `/api/v1` takes either. A request
+carrying a bearer token is judged on the token alone, so a bad token beside a
+good cookie is refused. A session names its person by `preferred_username`, as
+a token does, so a write records the same login from either.
+
 `create_app` takes every collaborator as an argument. Production passes the ones
 `main` builds from the environment. A test passes a temporary store, stand-in
 apps and a verifier that knows one token, and exercises the whole surface with
@@ -15,6 +22,7 @@ no network.
 """
 
 import logging
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from importlib.metadata import version
@@ -26,8 +34,12 @@ from fastapi import Depends
 from fastapi import FastAPI
 from fastapi import Query
 from fastapi import Response
+from pyapiauth import PERSON
 from pyapiauth import Caller
 from pyapiauth.fastapi_dependencies import person_dependency
+from pyapiauth.fastapi_token_or_session import token_or_session
+from pybrowserlogin import Connecting
+from pybrowserlogin.fastapi_routes import router as browser_login_routes
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -182,15 +194,22 @@ def create_app(
     verifier,
     forecast_loop: ForecastLoop | None = None,
     warehouse_relay: WarehouseRelay | None = None,
+    browser_login: Connecting | None = None,
 ) -> FastAPI:
-    """The ASGI app, wired to the collaborators it is handed."""
+    """The ASGI app, wired to the collaborators it is handed. With no `browser_login`, only a token is admitted."""
     loops = [loop for loop in (forecast_loop, warehouse_relay) if loop is not None]
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         for loop in loops:
             loop.start()
+        # The login reads the provider in the background, so the service starts
+        # while the provider is down, and only the login and its callback wait.
+        stop_connecting = threading.Event()
+        if browser_login is not None:
+            threading.Thread(target=browser_login.run, args=(stop_connecting,), daemon=True, name='browser-login').start()
         yield
+        stop_connecting.set()
         for loop in loops:
             loop.stop()
 
@@ -224,17 +243,30 @@ def create_app(
 
     @app.get('/ready', include_in_schema=False)
     def ready(response: Response):
-        """Readiness: the store answers a query. The apps are not asked, because one being down costs its lanes and not the service."""
+        """Readiness: the store answers a query.
+
+        The apps are not asked, because one being down costs its lanes and not the
+        service. The browser login is reported and never waited on, because a
+        provider outage costs a new login and not the desks' tokens or a page
+        already logged in.
+        """
+        login = 'off' if browser_login is None else 'ready' if browser_login.is_ready else 'connecting'
         try:
             store.ping()
         except Exception as error:
             log.error('unready', extra={'dependency': 'store', 'error': str(error)})
             response.status_code = 503
-            return {'status': 'unready', 'failing': ['store']}
-        return {'status': 'ready'}
+            return {'status': 'unready', 'failing': ['store'], 'browser_login': login}
+        return {'status': 'ready', 'browser_login': login}
+
+    if browser_login is not None:
+        app.include_router(browser_login_routes(browser_login))
+        admits = token_or_session(verifier, browser_login, settings.browser_login.client_id, admit=PERSON)
+    else:
+        admits = person_dependency(verifier)
 
     api = APIRouter(prefix='/api/v1')
-    Person = Annotated[Caller, Depends(person_dependency(verifier))]
+    Person = Annotated[Caller, Depends(admits)]
 
     @api.get('/openapi.json', include_in_schema=False)
     def openapi_document(caller: Person) -> dict:
@@ -243,9 +275,12 @@ def create_app(
 
     @api.get('/documents')
     def document_list(caller: Person) -> list[dict]:
-        """Each document's name, who last edited it and since when."""
-        held = [store.document(name) for name in documents.NAMES]
-        return [{'name': found.name, 'edited_by': found.edited_by, 'valid_from': found.valid_from} for found in held if found]
+        """Every document a person can edit, with who last edited it and since when, both null where nobody has."""
+        held = {name: store.document(name) for name in documents.NAMES}
+        return [
+            {'name': name, 'edited_by': found.edited_by if found else None, 'valid_from': found.valid_from if found else None}
+            for name, found in held.items()
+        ]
 
     @api.get('/documents/{name}')
     def document_read(name: str, caller: Person) -> dict:

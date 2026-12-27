@@ -8,11 +8,50 @@ tasks:
       - task --list
 
   # A worktree is a clean checkout, so everything gitignored is absent. The
-  # virtualenv comes back from uv.lock.
+  # virtualenv comes back from uv.lock, and each page's packages, which the
+  # commit hooks run, from its lockfile.
   setup:
     desc: Make a fresh checkout runnable
     cmds:
       - uv sync
+      - npm ci --prefix cli/web --no-audit --no-fund
+      - npm ci --prefix web --no-audit --no-fund
+
+  web:stack:start:
+    desc: Build and start the page's stack from this checkout, and wait until it serves
+    vars:
+      DOIT_PUBLIC_URL: '{{.DOIT_PUBLIC_URL | default "http://localhost:8098"}}'
+    env:
+      DOIT_PUBLIC_URL: '{{.DOIT_PUBLIC_URL}}'
+    cmds:
+      - docker compose -f docker-compose.dev.yml up --build --wait
+      - echo "Serving at http://localhost:8098, and a login returns to {{.DOIT_PUBLIC_URL}}"
+
+  web:stack:stop:
+    desc: Stop the page's stack and delete its store
+    cmds:
+      - docker compose -f docker-compose.dev.yml down -v
+
+  web:dev:
+    desc: Serve the page from source at http://localhost:5173, against the stack
+    deps:
+      - task: web:stack:start
+        vars:
+          DOIT_PUBLIC_URL: http://localhost:5173
+    dir: web
+    cmds:
+      - npm run dev
+
+  # The login, both documents saved, a refused save, a stale one, a diff of two
+  # versions, and the logout, through the stack the image ships in. It deletes
+  # the stack afterwards, pass or fail.
+  web:test:e2e:
+    desc: Run the page's Playwright smoke against a fresh stack, then delete it
+    cmds:
+      - defer: docker compose -f docker-compose.dev.yml down -v
+      - docker compose -f docker-compose.dev.yml down -v
+      - docker compose -f docker-compose.dev.yml up --build --wait
+      - cd web && npx playwright install chromium && npx playwright test
 
   test:
     desc: Run all tests

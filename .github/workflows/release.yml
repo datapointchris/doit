@@ -226,18 +226,21 @@ jobs:
           echo "release-outcome: ${outcome}"
           echo "::notice::release-outcome: ${outcome}"
 
-  # The service's image, built from the repository root because it runs the
-  # root package's view code. It is tagged by the last commit touching anything
-  # it holds, so a release that changed none of it builds nothing.
+  # Two images, each tagged by the last commit touching anything it holds, so
+  # a release that changed none of one builds nothing for it:
   #
-  # After `release`, so the version it bakes in is the tag this push cut rather
-  # than the one before it.
+  # - doit-api, the service, built from the repository root because it runs
+  #   the root package's view code.
+  # - doit-web, the page, built from web/ alone.
   #
-  # A push that cut a release also publishes deploy/ with that image pinned by
+  # After `release`, so the version the service bakes in is the tag this push
+  # cut rather than the one before it.
+  #
+  # A push that cut a release also publishes deploy/ with both images pinned by
   # digest, as manifests:<version>. A cluster following the manifests by semver
   # deploys the release with no other step.
-  api-image-plan:
-    name: Find whether the service's image is already published
+  image-plan:
+    name: Find whether each image is already published
     needs: [validate, release]
     runs-on: ubuntu-26.04
     # A named bash runs with pipefail.
@@ -249,30 +252,46 @@ jobs:
       packages: read
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/doit-api
+      WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/doit-web
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
+      api_tag: ${{ steps.tag.outputs.api_tag }}
+      web_tag: ${{ steps.tag.outputs.web_tag }}
       version: ${{ steps.tag.outputs.version }}
-      exists: ${{ steps.published.outputs.exists }}
+      api_exists: ${{ steps.published.outputs.api_exists }}
+      web_exists: ${{ steps.published.outputs.web_exists }}
+      latest: ${{ steps.tag.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
         with:
-          # The tag and the version are properties of the history, which a
+          # The tags and the version are properties of the history, which a
           # one-commit clone does not hold.
           fetch-depth: 0
 
-      - name: Name the image by the last commit touching what it holds
+      # :latest moves only forward, so only a run whose commit is still the
+      # branch's tip moves it. A re-run of an older push builds its tags and
+      # leaves :latest on the newer push's image.
+      - name: Name each image by the last commit touching what it holds
         id: tag
         env:
           RELEASED: ${{ needs.release.outputs.released }}
           RELEASED_TAG: ${{ needs.release.outputs.tag }}
         run: |
-          echo "tag=sha-$(git log -1 --format=%H -- api/ src/ pyproject.toml uv.lock | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "api_tag=sha-$(git log -1 --format=%H -- api/ src/ pyproject.toml uv.lock | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "web_tag=sha-$(git log -1 --format=%H -- web/ | cut -c1-12)" >> "$GITHUB_OUTPUT"
           if [ "$RELEASED" = true ]; then
             version=$RELEASED_TAG
           else
             version=$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)
           fi
           echo "version=${version#v}" >> "$GITHUB_OUTPUT"
+          tip=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+          [ -n "$tip" ] || { echo "origin names no commit for $GITHUB_REF" >&2; exit 1; }
+          if [ "$tip" = "$GITHUB_SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$GITHUB_REF is at ${tip}, past ${GITHUB_SHA}, so :latest stays on the newer push's image"
+          fi
 
       # The token reaches docker on stdin, never on its command line.
       - name: Log in to ghcr.io
@@ -280,22 +299,33 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
-      - name: Check whether that image is already published
+      # Only "not found" builds. Any other error fails the step, so a registry
+      # error never pushes a published tag anew under another digest.
+      - name: Check whether each image is already published
         id: published
         env:
-          TAG: ${{ steps.tag.outputs.tag }}
+          API_TAG: ${{ steps.tag.outputs.api_tag }}
+          WEB_TAG: ${{ steps.tag.outputs.web_tag }}
         run: |
-          if docker manifest inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::$IMAGE:$TAG is already published; nothing it holds changed"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+          published() {
+            local answer
+            if answer=$(docker buildx imagetools inspect "$2" 2>&1 >/dev/null); then
+              echo "${1}_exists=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::$2 is already published; nothing it holds changed"
+            elif grep -q ': not found$' <<<"$answer"; then
+              echo "${1}_exists=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "$answer" >&2
+              exit 1
+            fi
+          }
+          published api "$IMAGE:$API_TAG"
+          published web "$WEB_IMAGE:$WEB_TAG"
 
   api-image-build:
     name: Build and push the service's image
-    needs: [api-image-plan]
-    if: needs.api-image-plan.outputs.exists == 'false'
+    needs: [image-plan]
+    if: needs.image-plan.outputs.api_exists == 'false'
     uses: datapointchris/reusable-workflows/.github/workflows/image-build.yml@v1
     permissions:
       contents: read
@@ -303,19 +333,36 @@ jobs:
     with:
       image: ghcr.io/${{ github.repository_owner }}/doit-api
       tags: |
-        type=raw,value=${{ needs.api-image-plan.outputs.tag }}
-        type=raw,value=latest
+        type=raw,value=${{ needs.image-plan.outputs.api_tag }}
+        type=raw,value=latest,enable=${{ needs.image-plan.outputs.latest == 'true' }}
       file: api/Dockerfile
-      build-args: DOIT_VERSION=${{ needs.api-image-plan.outputs.version }}
+      build-args: DOIT_VERSION=${{ needs.image-plan.outputs.version }}
+      push: true
+      runs-on: '"ubuntu-26.04"'
+
+  web-image-build:
+    name: Build and push the page's image
+    needs: [image-plan]
+    if: needs.image-plan.outputs.web_exists == 'false'
+    uses: datapointchris/reusable-workflows/.github/workflows/image-build.yml@v1
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image: ghcr.io/${{ github.repository_owner }}/doit-web
+      tags: |
+        type=raw,value=${{ needs.image-plan.outputs.web_tag }}
+        type=raw,value=latest,enable=${{ needs.image-plan.outputs.latest == 'true' }}
+      context: web
       push: true
       runs-on: '"ubuntu-26.04"'
 
   # Only a push that cut a release publishes manifests, whether or not this run
-  # built the image.
-  api-image:
+  # built either image.
+  manifests:
     name: Publish the manifests
-    needs: [release, api-image-plan, api-image-build]
-    if: ${{ !cancelled() && needs.release.outputs.released == 'true' && needs.api-image-plan.result == 'success' && (needs.api-image-build.result == 'success' || needs.api-image-build.result == 'skipped') }}
+    needs: [release, image-plan, api-image-build, web-image-build]
+    if: ${{ !cancelled() && needs.release.outputs.released == 'true' && needs.image-plan.result == 'success' && (needs.api-image-build.result == 'success' || needs.api-image-build.result == 'skipped') && (needs.web-image-build.result == 'success' || needs.web-image-build.result == 'skipped') }}
     runs-on: ubuntu-26.04
     # A named bash runs with pipefail.
     defaults:
@@ -328,7 +375,9 @@ jobs:
       id-token: write
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/doit-api
+      WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/doit-web
       MANIFESTS: ghcr.io/${{ github.repository }}/manifests
+      VERSION: ${{ needs.image-plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -339,20 +388,32 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
-      # A release that built nothing reads the published image's digest.
-      - name: Name the image by its digest
+      # An image this release did not build is read by its published tag.
+      - name: Name each image by its digest
         id: image
         env:
           BUILT: ${{ needs.api-image-build.outputs.digest }}
-          TAG: ${{ needs.api-image-plan.outputs.tag }}
+          WEB_BUILT: ${{ needs.web-image-build.outputs.digest }}
+          API_TAG: ${{ needs.image-plan.outputs.api_tag }}
+          WEB_TAG: ${{ needs.image-plan.outputs.web_tag }}
         run: |
-          pinned=$BUILT
-          if [ -z "$pinned" ]; then
-            pinned=$(docker buildx imagetools inspect "$IMAGE:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
-          fi
-          [[ $pinned == sha256:* ]] || { echo "no digest for $IMAGE:$TAG: '$pinned'" >&2; exit 1; }
-          echo "ref=$IMAGE@$pinned" >>"$GITHUB_OUTPUT"
-          echo "Image \`$IMAGE@$pinned\`" >>"$GITHUB_STEP_SUMMARY"
+          pin() {
+            local pinned=$3
+            if [ -z "$pinned" ]; then
+              pinned=$(docker buildx imagetools inspect "$1:$2" --format '{{json .Manifest}}' | jq -r .digest)
+            fi
+            [[ $pinned == sha256:* ]] || { echo "no digest for $1:$2: '$pinned'" >&2; exit 1; }
+            echo "$1@$pinned"
+          }
+          api=$(pin "$IMAGE" "$API_TAG" "$BUILT")
+          web=$(pin "$WEB_IMAGE" "$WEB_TAG" "$WEB_BUILT")
+          echo "ref=$api" >>"$GITHUB_OUTPUT"
+          echo "web_ref=$web" >>"$GITHUB_OUTPUT"
+          {
+            echo "Service image \`$api\`"
+            echo
+            echo "Page image \`$web\`"
+          } >>"$GITHUB_STEP_SUMMARY"
 
       - name: Install flux, kustomize and cosign
         run: |
@@ -368,10 +429,10 @@ jobs:
         id: manifests
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
-          VERSION: ${{ needs.api-image-plan.outputs.version }}
+          WEB_IMAGE_REF: ${{ steps.image.outputs.web_ref }}
         run: |
           work=$RUNNER_TEMP/manifests
-          release/pin-manifests --image "$IMAGE_REF" --version "$VERSION" --out "$work"
+          release/pin-manifests --image "$IMAGE_REF" --web-image "$WEB_IMAGE_REF" --version "$VERSION" --out "$work"
           pushed=$(flux push artifact "oci://$MANIFESTS:unsigned-$VERSION" --path="$work" \
             --source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --revision="$VERSION@sha1:$GITHUB_SHA" \
             --reproducible --output=json | jq -r .digest)
@@ -383,23 +444,23 @@ jobs:
       # no key exists to keep. A deployment verifies the artifact against that
       # identity before applying it. A re-run signs again, and either signature
       # verifies.
-      - name: Sign the image and the manifests
+      - name: Sign the images and the manifests
         env:
           IMAGE_REF: ${{ steps.image.outputs.ref }}
+          WEB_IMAGE_REF: ${{ steps.image.outputs.web_ref }}
           MANIFESTS_REF: ${{ steps.manifests.outputs.ref }}
         run: |
           cosign sign --yes "$IMAGE_REF"
+          cosign sign --yes "$WEB_IMAGE_REF"
           cosign sign --yes "$MANIFESTS_REF"
           cosign verify --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_WORKFLOW_REF" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-            "$IMAGE_REF" "$MANIFESTS_REF" >/dev/null
+            "$IMAGE_REF" "$WEB_IMAGE_REF" "$MANIFESTS_REF" >/dev/null
 
       # A signature belongs to the digest, so the version tag added here points
       # at an artifact that already verifies. A deployment following the range
       # sees the version only once it can apply it.
       - name: Tag the signed manifests with the version
-        env:
-          VERSION: ${{ needs.api-image-plan.outputs.version }}
         run: |
           flux tag artifact "oci://$MANIFESTS:unsigned-$VERSION" --tag="$VERSION"
           echo "Manifests tagged \`$MANIFESTS:$VERSION\`" >>"$GITHUB_STEP_SUMMARY"

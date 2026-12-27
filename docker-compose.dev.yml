@@ -1,0 +1,63 @@
+# The page's development stack, built from this checkout: the service on a fresh
+# store, the page's image, and a stand-in identity provider. The browser reaches
+# only the page, at http://localhost:8098, as it reaches doit's host in
+# production. Nothing here holds real data.
+#
+#   docker compose -f docker-compose.dev.yml up --build --wait
+#
+# `task web:stack:start` runs it, `task web:dev` serves the page from source
+# against it, and `task web:test:e2e` runs the smoke through a fresh one.
+
+name: doit-web-dev
+
+services:
+  # Named as the cluster's Service is, because the page's Caddyfile proxies to it.
+  doit-api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    environment:
+      # The browser and the service have to name the provider by one URL, and
+      # the login takes http only on a loopback host. So the provider shares
+      # this container's network, where localhost reaches it, and its port is
+      # published here, where localhost reaches it from the browser.
+      DOIT_API_ISSUER: http://localhost:8097/doit
+      # The login returns the browser here. `task web:dev` names Vite's address
+      # instead, so a login started from source lands back on it.
+      DOIT_API_PUBLIC_URL: ${DOIT_PUBLIC_URL:-http://localhost:8098}
+      DOIT_API_WEB_CLIENT_SECRET: doit-web-dev-secret
+      TZ: UTC
+    ports:
+      - '127.0.0.1:8097:8097'
+    # The image's own check waits 30 seconds between tries, which `up --wait` would sit through.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/ready', timeout=2).status == 200 else 1)",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # It grants a code to any login with no page to fill in, and puts the claims
+  # below on every token, so every login is the same person.
+  identity-provider:
+    image: ghcr.io/navikt/mock-oauth2-server:6.1.4@sha256:647dd8c78a54f0e6fcd58d79c884e612f8f998a0662276f3e1db22e464a50192
+    network_mode: service:doit-api
+    environment:
+      SERVER_PORT: '8097'
+      JSON_CONFIG: >-
+        {"interactiveLogin": false, "tokenCallbacks": [{"issuerId": "doit", "requestMappings": [{"requestParam": "grant_type", "match": "*",
+        "claims": {"sub": "doit-dev-person", "preferred_username": "dev", "name": "Dev Person"}}]}]}
+
+  doit-web:
+    build:
+      context: web
+    ports:
+      - '127.0.0.1:8098:8080'
+    depends_on:
+      doit-api:
+        condition: service_healthy

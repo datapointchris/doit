@@ -276,10 +276,20 @@ Shapes that look wrong and are not:
 
 - **The image's build context is the repository root**, with `api/Dockerfile.dockerignore`
   admitting only the root package and `api/`. A context of `api/` cannot reach the view code.
-- **`deploy/` names the image `doit-api` with a digest of zeros.** `release/pin-manifests` sets the
-  real image and digest in the copy the release pushes, and builds that copy. `validate.yml`'s
+- **`deploy/` names the images `doit-api` and `doit-web` with a digest of zeros.**
+  `release/pin-manifests` sets each real image and digest in the copy the release pushes, and
+  builds that copy. It refuses a copy that still holds a zero digest. `validate.yml`'s
   `kubernetes-manifests` hook builds and lints the committed `deploy/`. The zero digest is what
   lets kube-linter accept that base.
+- **`store.BROWSER_LOGIN_SCHEMA` copies pybrowserlogin's `sqlitestore.SCHEMA` rather than
+  importing it.** A migration a store has run never changes, so a library release that moves its
+  tables earns a new migration. `SqliteStore` probes each column it binds, so every login test
+  fails until one is added. `NOT_SHIPPED` names the login tables from the library's own `SCHEMA`,
+  so a table that a release adds never ships. pybrowserlogin writes those tables through
+  `Store.write`, so its writes queue with doit's under one lock. A store refuses to open where it
+  has run more migrations than the release holds. So backing the page's login out keeps
+  `BROWSER_LOGIN_SCHEMA` in `MIGRATIONS` and the login tables in `NOT_SHIPPED`, rather than
+  reverting the change that added them.
 - **The store keeps an `imports` table nothing writes.** It is the only record of what each desk's
   files added when they moved onto the service.
 - **`readers/projects.py` picks the focus project itself.** projects serves its items and which

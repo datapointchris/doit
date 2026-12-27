@@ -30,6 +30,11 @@ from doit import window
 CLIENT_ID_PREFIX = 'doit-cli-'
 SERVICE_CLIENT_ID_PREFIX = 'doit-svc-'
 
+# The page's own client at the provider, and the path under `public_url` the
+# provider sends a browser back to, where pybrowserlogin serves the callback.
+WEB_CLIENT_ID = 'doit-web'
+BROWSER_LOGIN_CALLBACK_PATH = '/api/auth/callback'
+
 # Sent on every request the service makes: discovery and keys at the identity
 # provider, each app it reads, GitHub and ClickHouse.
 USER_AGENT = 'doit-api (+https://github.com/datapointchris/doit)'
@@ -163,6 +168,22 @@ FLEET_SCOPES = ('fleet.inbox.counts.read', 'fleet.quiz-answers.read', 'fleet.war
 
 
 @dataclass(frozen=True)
+class BrowserLoginSettings:
+    """The page's login: the provider's confidential client doit-web, which pybrowserlogin logs a browser in as.
+
+    It is off where no secret is set, so the service starts before the provider
+    registers the client. Off, no login route is mounted and only a token is admitted.
+    """
+
+    client_id: str = WEB_CLIENT_ID
+    client_secret: str = ''
+
+    @property
+    def on(self) -> bool:
+        return bool(self.client_secret)
+
+
+@dataclass(frozen=True)
 class Settings:
     """Everything the service reads, resolved once at startup.
 
@@ -181,8 +202,13 @@ class Settings:
     clickhouse: ClickHouseSettings = ClickHouseSettings()
     # The warehouse relay ships to this OTLP logs URL. Empty keeps every change in the outbox.
     warehouse_logs_url: str = ''
+    browser_login: BrowserLoginSettings = BrowserLoginSettings()
     client_id_prefix: str = CLIENT_ID_PREFIX
     service_client_id_prefix: str = SERVICE_CLIENT_ID_PREFIX
+
+    @property
+    def browser_login_redirect_url(self) -> str:
+        return self.public_url + BROWSER_LOGIN_CALLBACK_PATH
 
     @classmethod
     def from_environment(cls) -> Settings:
@@ -213,6 +239,10 @@ class Settings:
                 password=optional_env('DOIT_API_CLICKHOUSE_PASSWORD'),
             ),
             warehouse_logs_url=optional_env('DOIT_API_WAREHOUSE_LOGS_URL'),
+            browser_login=BrowserLoginSettings(
+                client_id=optional_env('DOIT_API_WEB_CLIENT_ID') or WEB_CLIENT_ID,
+                client_secret=optional_env('DOIT_API_WEB_CLIENT_SECRET'),
+            ),
         )
 
 

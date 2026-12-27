@@ -111,6 +111,8 @@ naming the flag that would have answered.
 | What is this machine set to, and who set it | `config show` | the config file, the environment and the defaults, asking no service |
 | How long have I been at the desk | `desk-nudge status` | this desk's clock, asking no service |
 | What can I mark done from here | `desk-nudge panel open` to click them done in a window, `desk-nudge panel show`, or `tui` | the rows that the desk nudge's watch last read from `today` and `pursuits`, asking no service |
+| What does a document say | `doit <name> edit`, or the page's documents tab | the document |
+| What changed between two of a document's versions | the page's documents tab | the document's stored versions |
 
 The service answers every row except those marked asking no service, reading what the row names.
 
@@ -763,6 +765,28 @@ reads what a person reads. A snapshot follows what its tab draws. A program that
 rows reads `doit desk-nudge panel show --json`, whose shape `schemas/desk-nudge-panel.schema.json`
 defines. With no terminal and neither flag, `doit tui` refuses with exit 2 and names both.
 
+## The page — the documents in a browser, behind the service's login
+
+doit's host serves a page beside the desks' CLI. Opening it with no session sends the browser
+through the identity provider's login and back to the page it asked for. The service holds the
+session, so the browser keeps one HttpOnly cookie and no token. `log out` ends that session. The
+provider keeps its own, so a later login may not ask for anything.
+
+The documents tab shows the review, sources and pursuits documents as their text, as
+`doit <name> edit` opens them:
+
+- **A save names the version it loaded.** One that another save moved past is refused with the
+  service's sentence. The tab then shows the stored text against your edit, and you start from
+  either.
+- **A refused save keeps your edit**, with the service's sentence beside the save button.
+- **Each document keeps its edit while you look at another**, and the page asks before a logout
+  or a reload drops one.
+- **Any two versions diff**, from the list beside the editor.
+
+The page is a Vue app in `web/`. Its image is Caddy serving the build. `task web:test:e2e` drives
+it against the service and a stand-in provider, through `docker-compose.dev.yml`, and
+`task web:dev` serves it from source against the same stack.
+
 ## The service — one store, and every view computed behind it
 
 `api/` is doit as a service: a FastAPI app over one SQLite database. It holds the three
@@ -817,6 +841,17 @@ is one copy of each.
 Every `/api/v1` route answers a person's login, verified as an RFC 9068 access token from the
 issuer. `/health`, `/ready` and `/.well-known/oauth-protected-resource` answer anyone.
 
+Where `DOIT_API_WEB_CLIENT_SECRET` is set, the service also logs a browser in for the page, as the
+issuer's confidential client `doit-web`, through
+[pybrowserlogin](https://github.com/datapointchris/pybrowserlogin). It serves
+`GET /api/auth/login`, the callback at `/api/auth/callback` and `POST /api/auth/logout`, and keeps
+each session in its store. `/api/v1` then takes the session's cookie with an `X-CSRF: 1` header
+beside a token. A request carrying a token is judged on the token alone. The login reads the
+issuer in the background, so the service starts while the issuer is down. Only a login and its
+callback wait for it. `/ready` reports it as `browser_login`: `ready`, `connecting` or `off`.
+`GET /api/v1/documents` lists every document a person can edit, with `edited_by` and
+`valid_from` null for one nobody has saved, and the page builds its links from that list.
+
 The image is built from the repository root, because the service runs the root package:
 
 ```bash
@@ -837,16 +872,19 @@ It reads its configuration from the environment and nowhere else:
 | `DOIT_API_GITHUB_CLIENT_ID`, `DOIT_API_GITHUB_PRIVATE_KEY` | The GitHub App the pull request lane reads through. |
 | `DOIT_API_CLICKHOUSE_URL`, `_USER`, `_PASSWORD` | The account that reads desk check results. |
 | `DOIT_API_WAREHOUSE_LOGS_URL` | The OTLP logs URL that each change to the store ships to. Unset, the store keeps every change. |
+| `DOIT_API_WEB_CLIENT_SECRET` | The page's client secret at the issuer. Unset, no login route is mounted and only a token is admitted. |
+| `DOIT_API_WEB_CLIENT_ID` | The page's client at the issuer. `doit-web` when unset. |
 
 An app, GitHub or ClickHouse left unset is not an error at startup. Its lanes say which variable
 is missing, so the service runs while a credential is on its way.
 
 ### On Kubernetes
 
-Each release pushes `deploy/` to `oci://ghcr.io/datapointchris/doit/manifests:<version>`, with the
-image named by digest. It runs the API as a StatefulSet of one behind the Service `doit-api`,
+Each release pushes `deploy/` to `oci://ghcr.io/datapointchris/doit/manifests:<version>`, with
+each image named by digest. It runs the API as a StatefulSet of one behind the Service `doit-api`,
 because a SQLite file takes one writer. Its claim `state-doit-api-0` asks the cluster's default
-storage class for 1 GiB.
+storage class for 1 GiB. The page runs as the Deployment `doit-web` behind the Service of the
+same name, from the image `ghcr.io/datapointchris/doit-web`.
 
 The cluster supplies what the base leaves out:
 
@@ -854,15 +892,28 @@ The cluster supplies what the base leaves out:
   credential goes in the Secret.
 - A Secret named `doit-api-github-app`, holding the two `DOIT_API_GITHUB_*` variables. It is
   optional. A pod started before it exists reads it once restarted.
-- A route to `doit-api` reaching `/.well-known/oauth-protected-resource` as well as `/api/v1`, at
-  the address `DOIT_API_PUBLIC_URL` names.
-- Each NetworkPolicy the pod needs to reach the issuer and its sources.
+- A route on the address `DOIT_API_PUBLIC_URL` names. It sends `/api` and
+  `/.well-known/oauth-protected-resource` to `doit-api`, and every other path to `doit-web`.
+- Where a forward-auth portal stands in front of that address, it lets two kinds of request
+  through unasked: `/.well-known/oauth-protected-resource`, and each `/api/v1` request carrying a
+  bearer token. A desk's `doit auth login` reads that document before it holds any token, and no
+  CLI request carries the portal's cookie. Every other request meets the portal first, the page's
+  login among them. Where the portal and the issuer are one provider, the service's login then
+  completes without asking again.
+  The page reads a 401 by its status alone, so a 401 from the portal sends a read to log in, as
+  the service's does.
+- Each NetworkPolicy the API's pod needs to reach the issuer and its sources. The page's pod
+  reaches only the cluster's DNS.
 
-The pod runs as uid 10024 under the restricted Pod Security profile, on a read-only root
-filesystem.
+The API's pod runs as uid 10024, and the page's as uid 10050. Each runs under the restricted Pod
+Security profile, on a read-only root filesystem.
 
-The release signs the image and the manifests with Sigstore, as this repository's release workflow
-on `main`. Check a version before applying it:
+Each image is tagged `sha-<commit>`, by the first 12 characters of the last commit touching what
+it holds, and `latest`. A release that changed nothing an image holds builds nothing for it, and
+pins the one already published.
+
+The release signs both images and the manifests with Sigstore, as this repository's release
+workflow on `main`. Check a version before applying it:
 
 ```bash
 cosign verify \
