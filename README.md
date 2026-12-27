@@ -112,6 +112,7 @@ naming the flag that would have answered.
 | Is each goal getting what it asked for | `pursuits drift` | the journal and how often each pursuit was offered each day |
 | Would this register fit in my days | `forecast run`, `forecast trend` | the register and the journal run through the real draw, then each stored forecast against the journal |
 | How many hours does my week hold, and what does a forecast take as free | `tracked-week show`, `tracked-week set` | the tracked week |
+| What does each goal ask a period, and when does it meet its target | `goals list`, `goals show`, `goals periods list` | each goal, its closed periods, and the count of its measure |
 | What is due to revisit or practice | `review due` | the review register and its completions |
 | Where does each item that ingestion holds for me go | `dashboard --lane ingestion-review`, then `ingestion items place` or `drop` | ingestion's review queue, read and decided through the service |
 | Which apps does doit ask | `sources list` | the sources, each read once by the service |
@@ -254,6 +255,71 @@ cycles:
 `cadence` maps each pursuit to its pace for the stretch. It is a floor, so where two running cycles
 hold one pursuit, the shorter cadence wins. A cycle sets no target and keeps no count. What matters
 for a while is a focus, set with `doit focus set`, rather than a cycle.
+
+### A goal asks an amount each period, and each period closes for review
+
+A goal counts a measure over periods of `1w`, `2w` or `1mo`, in Monday weeks or calendar months.
+It asks an amount each period. Where it names a target and an end, the amount derives from them:
+what is left of the target, over the periods left. A measure is one of these:
+
+- `pursuit`, the minutes or sittings logged on the pursuit that `--measure-of` names
+- `life.habit_completions`, the completions of the habit whose id `--measure-of` names
+- `life.books_finished`, every book life marks finished
+- `learning.items_done`, the items done in the track `--measure-of` names, or in every track
+
+```sh
+doit goals set paint-weekly --statement 'Paint once a week' --measure pursuit \
+  --measure-of paint --period 1w --amount 1
+doit goals set read-the-shelf --statement 'Read the books I own within five years' \
+  --measure life.books_finished --pursuit read --period 1mo --starts-on 2027-01-01 \
+  --target 258 --ends-on 2031-12-31 --minutes-per-unit 480
+doit goals show read-the-shelf --amount 1.7
+```
+
+`doit goals show` reads one goal both ways. Its rows are the rate the last year went, each amount
+that `--amount` names, the line through the target, and the amount in force. Each row reads a
+year, a month and a week, at 52 weeks and 12 months a year, and says when the target is met:
+
+```text
+read-the-shelf · Read the books I own within five years
+measure books finished, from life · paces read · 1mo from 2027-01-01
+
+scenario               books a year  a month  a week  258 books by
+as the last year went            16      1.3    0.31          2043
+1.7 a month                      20      1.7    0.39          2039
+258 by 2031-12-31                52      4.3    0.99          2031  ← in force
+at an assumed 8h a book, 4.3 a month asks 7h 56m a week
+```
+
+`--pursuit` names the pursuit that a goal on an app's measure paces, and `--minutes-per-unit`
+prices one unit in its minutes. `--minutes-per-unit measured` takes the rate instead: the minutes
+logged on the pursuit over the closed periods, for each unit finished in them. Each pursuit takes
+one goal at a time. While a goal paces a pursuit, a delete or a rename of that pursuit is refused,
+in a verb or in `doit pursuits edit`. The pursuit's own pace still orders `next` and `today`.
+
+Every goals, `today`, `next` and `dashboard` read first closes each period that has ended. A
+closed period waits for your review, and the dashboard's last line counts the periods waiting:
+
+```text
+1 period closed and waits for review
+read     week of Mon 07 Dec   1h 00m of 8h · 7h 00m short · nothing carried
+         renew at 8h · change the amount · end the goal
+```
+
+Until the review, the period's done is read live. So a mark logged late still counts in the period
+it happened in. The answer freezes what the period did:
+
+```sh
+doit goals periods renew read       # keep the amount
+doit goals periods recalculate read-the-shelf   # what is left of the target, over the periods left
+doit goals periods change read --amount 360
+doit goals periods end read         # end the goal at this review
+```
+
+Where the next period closes before an answer, the waiting one is renewed unreviewed. Nothing a
+period left undone carries into the next, which opens at the amount in force. `doit goals history`
+names every change to each goal and its periods, and `doit goals end <goal> --reason <why>` ends a
+goal now.
 
 ### `doit next` offers one item of a heading, from its stalest group
 
@@ -866,6 +932,18 @@ is one copy of each.
   along unrefused, counts its habit on its own, and is named in `habits_inside_missing_pursuit`.
   `GET /api/v1/history/tracked_week` is every version it held.
   `schemas/tracked-week.schema.json` is the shape of the read.
+- **Goals and their periods are records, written on the version they were read at.**
+  `GET /api/v1/goals` answers every goal with its `version`, the period it stands in now, and its
+  period that waits. `GET /api/v1/goals/{name}` adds the readings, and `?amount=` repeats to add a
+  row. `GET /api/v1/goals/periods` answers each period that waits, with the amount `recalculate`
+  would set, and `GET /api/v1/goals/history` every change. `PUT /api/v1/goals/{name}` takes the
+  settings whole, `POST /api/v1/goals/{name}/end` ends a goal, and
+  `POST /api/v1/goals/{name}/periods/{starts_on}` answers a review. A period's answer and the
+  goal's new amount land in one transaction. Each write sends the goal's `version` back, refused
+  with 409 and 428 as a document save is. An answer to a period that no longer waits is refused
+  with 409. `history` and `periods` are routes under `/api/v1/goals`, so no goal takes either name.
+  `schemas/goal-records.schema.json`,
+  `goal-readings`, `goal-periods` and `goal-history` are the shapes of the reads.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a
