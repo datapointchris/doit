@@ -216,17 +216,18 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "goal", "unit", "amount", "done", "left", "starts_on", "ends_on", "text"],
+            "required": ["name", "goal", "unit", "amount", "done", "left", "starts_on", "ends_on", "text", "note"],
             "properties": {
               "name": {"type": "string", "description": "The pursuit."},
               "goal": {"type": "string", "description": "The goal that covers it."},
               "unit": {"enum": ["minutes", "checkoffs"], "description": "The pursuit's own unit, which every figure here counts in."},
-              "amount": {"type": ["number", "null"], "description": "What the period asks: the goal's amount, converted into the pursuit's unit through `minutes_per_unit` where the goal counts an app's measure. Null where nothing converts it."},
+              "amount": {"type": "number", "description": "What the period asks: the goal's amount, converted into the pursuit's unit through `minutes_per_unit` where the goal counts an app's measure. A goal that moved here inside the period asks the period's share from the move on."},
               "done": {"type": "number", "description": "What the pursuit's logs and app days hold inside the period."},
-              "left": {"type": ["number", "null"], "description": "The amount less the done, at least 0. Null where the amount is."},
+              "left": {"type": "number", "description": "The amount less the done, at least 0."},
               "starts_on": {"type": "string", "format": "date", "description": "The period's first day."},
               "ends_on": {"type": "string", "format": "date", "description": "The period's last day."},
-              "text": {"type": "string", "description": "The line `doit today` prints, like `read 6h 56m left of 7h 56m this week · read-the-shelf`."}
+              "text": {"type": "string", "description": "The line `doit today` prints, like `read 6h 56m left of 7h 56m this week · read-the-shelf`."},
+              "note": {"type": "string", "description": "What the period has left, as the pursuit's row in `pursuits` says it, like `6h 56m left this week`."}
             }
           }
         }
@@ -241,7 +242,7 @@
         "reason": {"type": ["string", "null"]},
         "rows": {
           "type": "array",
-          "description": "Each pursuit on today's due list, furthest behind first, then each other one that today's figures count.",
+          "description": "Each pursuit on today's due list, furthest behind first, then each other one that today's figures count or a goal's period asks of.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -254,10 +255,10 @@
               "description": {"type": "string"},
               "unit": {"enum": ["minutes", "checkoffs"]},
               "owed": {"type": "boolean", "description": "Whether today's due list holds it: it owes a whole checkoff and was not done today."},
-              "note": {"type": ["string", "null"], "description": "How late it is, such as `3w overdue`. Null where it is not owed."},
-              "need": {"$ref": "#/definitions/nullable_number", "description": "What today asks of it, in its unit."},
-              "done": {"$ref": "#/definitions/nullable_number", "description": "What today paid toward that."},
-              "behind": {"$ref": "#/definitions/nullable_number", "description": "What its pace asked before today and nothing paid."},
+              "note": {"type": ["string", "null"], "description": "How late it is, such as `3w overdue`, or what its goal's period has left, such as `6h 56m left this week`. Null where it is not owed and no goal paces it."},
+              "need": {"$ref": "#/definitions/nullable_number", "description": "What today asks of it, in its unit, or what its goal's period asks where a goal paces it."},
+              "done": {"$ref": "#/definitions/nullable_number", "description": "What today paid toward that, or what the goal's period holds done."},
+              "behind": {"$ref": "#/definitions/nullable_number", "description": "What its pace asked before today and nothing paid. Null where a goal paces it."},
               "writes_through": {"type": "boolean"},
               "usual_minutes": {"$ref": "#/definitions/nullable_number"},
               "key": {"$ref": "#/definitions/key", "description": "What its log picks. Null on a pursuit that writes through, whose log is an item's."},

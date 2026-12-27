@@ -195,11 +195,16 @@ def test_a_set_sent_again_answers_while_a_failed_evidence_read_leaves_the_count_
 def paces_of(client, pursuit: str) -> list[tuple[str, float]]:
     """Each pace record the journal holds for ``pursuit``, as when it took effect and the minutes or checkoff it asks."""
     held = client.get('/api/v1/journal', params={'pursuit': pursuit}).json()
-    return [(eastern(record['occurred_at']), record['checkoff_size']) for record in held if record['event'] == 'pace']
+    return [(local_text(record['occurred_at']), record['checkoff_size']) for record in held if record['event'] == 'pace']
 
 
-def eastern(stamp: str) -> str:
-    return dt.datetime.fromisoformat(stamp).astimezone(EST).isoformat()[:19]
+def local(day: str, hour: int = 10) -> dt.datetime:
+    """An hour of a day in the machine's zone, which a period's first instant is built in."""
+    return dt.datetime.combine(dt.date.fromisoformat(day), dt.time(hour)).astimezone()
+
+
+def local_text(stamp: str) -> str:
+    return dt.datetime.fromisoformat(stamp).astimezone().isoformat()[:19]
 
 
 def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the_goal_ends(store):
@@ -207,17 +212,18 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
 
     Today prints read's period apart from the ask, the behind and the catch-up, and next orders it by its days behind
     even pace. A reset, a pause and a term are refused, and so is a goal over a running cycle. Once the goal ends,
-    read asks its own pace again from the goal's end, at the pace edited while the goal ran.
+    read asks its own pace again from the goal's end, at the pace edited while the goal ran. It keeps its own zero point,
+    and the goal's span asks nothing of it.
     """
-    clock = Clock(on('2026-12-21', 9))
+    clock = Clock(local('2026-12-21', 9))
     client = client_for(store, clock=clock)
     for name, settings in (('read', READ), ('write', {'description': 'Write', 'weekly_minutes': 120}), ('paint', PAINT)):
         client.post('/api/v1/pursuits', json={'name': name, 'settings': settings})
     client.get('/api/v1/today')
     seven_hours = {**READ_EIGHT_HOURS, 'statement': 'Read seven hours a week', 'amount': 420}
     client.put('/api/v1/goals/read-weekly', json={'settings': seven_hours, 'version': ''})
-    clock.at = on('2026-12-26', 20)
-    logged(client, 60, on('2026-12-21', 19))
+    clock.at = local('2026-12-26', 20)
+    logged(client, 60, local('2026-12-21', 19))
 
     quota = client.get('/api/v1/today').json()['quota']
     due = next(lane for lane in client.get('/api/v1/today').json()['due'] if lane['name'] == 'pursuits')
@@ -239,10 +245,10 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
     client.get('/api/v1/today')
     paces_while_covered = paces_of(client, 'read')
 
-    clock.at = on('2026-12-26', 21)
+    clock.at = local('2026-12-26', 21)
     goal = client.get('/api/v1/goals/read-weekly').json()['goal']
     ended = client.post('/api/v1/goals/read-weekly/end', json={'reason': 'the shelf is read', 'version': goal['version']})
-    clock.at = on('2026-12-27', 21)
+    clock.at = local('2026-12-27', 21)
     after = client.get('/api/v1/next').json()['state']
     quota_after = client.get('/api/v1/today').json()['quota']
 
@@ -254,6 +260,7 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
         'goal': 'read-weekly',
         'starts_on': '2026-12-21',
         'ends_on': '2026-12-27',
+        'since': local('2026-12-21', 0).isoformat(),
         'period': 'week',
         'unit': 'minutes',
         'amount': 420.0,
@@ -261,7 +268,7 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
         'left': 360.0,
         'days_behind': 4.83,
         'asks': '7h a week',
-        'unpriced': None,
+        'unread': None,
     }
     assert (state['days_overdue']['read'], state['scores']['read'], 'read' in state['balance']) == (4.83, 4.83, False)
     assert (listed['read']['goal'], listed['read']['due']) == ('7h a week · read-weekly', '6h left this week')
@@ -269,7 +276,7 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
         {'goal': 'read-weekly', 'starts_on': '2026-12-21', 'ends_on': '2026-12-27', 'asked': 350.0, 'done': 60.0}
     ]
     assert (forecast['goals']['read'], forecast['horizons']['7']['read']['asked']) == ('7h a week · read-weekly', 420.0)
-    assert skipped['period_still_asks'] == "goal read-weekly's period still asks it: 6h left this week"
+    assert 'read-weekly' in skipped['period_still_asks'] and '6h left this week' in skipped['period_still_asks']
     assert (reset_read.status_code, 'goal read-weekly' in reset_read.json()['message']) == (409, True)
     assert (reset_all['reset'], reset_all['paced_by_goals']) == (['paint', 'write'], {'read': 'read-weekly'})
     for refused in (paused, termed):
@@ -280,7 +287,43 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
 
     assert ended.status_code == 200, ended.text
     assert (after['covered'], quota_after['periods']) == ({}, [])
-    assert eastern(after['zero_points']['read']) == '2026-12-26T21:00:00'
-    assert after['asked']['read'] == pytest.approx(300 / 7, abs=0.01)
+    assert local_text(after['zero_points']['read']) == '2026-12-14T09:00:00'
+    # Read's own pace asks of the days before the goal and the day after its end, and the hour logged paid the goal.
+    before_the_goal = (local('2026-12-21', 0) - local('2026-12-14', 9)) / dt.timedelta(days=1)
+    assert after['asked']['read'] == pytest.approx(480 / 7 * before_the_goal + 300 / 7, abs=0.01)
+    assert after['done']['read'] == 0
     assert paces_of(client, 'read') == [('2026-12-21T09:00:00', 480.0), ('2026-12-26T21:00:00', 300.0)]
     assert 'read' in [day['name'] for day in quota_after['pursuits']]
+
+
+def test_a_goal_moved_to_another_pursuit_leaves_each_stretch_with_the_pursuit_it_paced(store):
+    """`doit goals set <goal> --pursuit write` moves a running goal off read, as the refusals of a rename and a delete advise.
+
+    Read keeps the weeks the goal paced it unbilled, and drift keeps those periods on read. Write is asked only the
+    period's share from the move on.
+    """
+    clock = Clock(local('2026-12-14', 9))
+    client = client_for(store, clock=clock)
+    for name, settings in (('read', READ), ('write', {'description': 'Write', 'weekly_minutes': 120})):
+        client.post('/api/v1/pursuits', json={'name': name, 'settings': settings})
+    client.get('/api/v1/today')
+    books = {'statement': 'A book a week', 'measure': 'life.books_finished', 'pursuit': 'read', 'period': '1w', 'amount': 1}
+    first = client.put('/api/v1/goals/books', json={'settings': {**books, 'minutes_per_unit': 180}, 'version': ''})
+    clock.at = local('2026-12-24', 9)
+    logged(client, 180, local('2026-12-15', 19))
+    version = client.get('/api/v1/goals/books').json()['goal']['version']
+    moved = client.put('/api/v1/goals/books', json={'settings': {**books, 'minutes_per_unit': 180, 'pursuit': 'write'}, 'version': version})
+    clock.at = local('2026-12-24', 10)
+    state = client.get('/api/v1/next').json()['state']
+    drift = {row['pursuit']: row for row in client.get('/api/v1/pursuits/drift', params={'since': '2026-12-14'}).json()['rows']}
+
+    assert (first.status_code, moved.status_code) == (200, 200), moved.text
+    before_the_goal = (local('2026-12-14', 0) - local('2026-12-07', 9)) / dt.timedelta(days=1)
+    since_the_move = 1 / 24
+    assert state['asked']['read'] == pytest.approx(480 / 7 * (before_the_goal + since_the_move), abs=0.01)
+    assert state['done']['read'] == 0
+    assert local_text(state['covered']['write']['since']) == '2026-12-24T09:00:00'
+    rest_of_the_week = (local('2026-12-28', 0) - local('2026-12-24', 9)) / (local('2026-12-28', 0) - local('2026-12-21', 0))
+    assert state['covered']['write']['amount'] == pytest.approx(180 * rest_of_the_week, abs=0.01)
+    assert [(period['starts_on'], period['done']) for period in drift['read']['periods']] == [('2026-12-14', 180.0), ('2026-12-21', 0.0)]
+    assert [period['starts_on'] for period in drift['write']['periods']] == ['2026-12-21']

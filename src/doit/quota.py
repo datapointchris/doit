@@ -40,8 +40,9 @@ from dataclasses import field
 from typing import NamedTuple
 
 from doit.pursuits import asked_since
-from doit.pursuits import completed_since
+from doit.pursuits import completed_outside
 from doit.pursuits import covered_of
+from doit.pursuits import left_text
 from doit.pursuits import period_line
 from doit.pursuits import records_by_pursuit
 
@@ -95,12 +96,14 @@ class Period(NamedTuple):
     name: str
     goal: str
     unit: str
-    amount: float | None
+    amount: float
     done: float
-    left: float | None
+    left: float
     starts_on: str
     ends_on: str
     text: str
+    # What the period has left, as a due row's note says it.
+    note: str
 
 
 @dataclass(frozen=True)
@@ -140,6 +143,7 @@ def periods(state: dict) -> list[Period]:
             entry['starts_on'],
             entry['ends_on'],
             period_line(name, entry),
+            left_text(entry),
         )
         for name in state['active']
         if (entry := covered.get(name)) is not None
@@ -158,11 +162,12 @@ def pursuit_day(state: dict, name: str, own: list[dict]) -> PursuitDay:
     origin = state['origins'][name]
     pace_of = (state['intervals'][name], state['checkoff_size'][name])
     minutes = state['weekly_minutes'].get(name)
-    asked_by_midnight = asked_since(own, origin, midnight, pace_of) if midnight > origin else 0.0
-    asked_by_tonight = asked_since(own, origin, midnight + dt.timedelta(days=1), pace_of)
+    paced = (state.get('paced_spans') or {}).get(name, ())
+    asked_by_midnight = asked_since(own, origin, midnight, pace_of, without=paced) if midnight > origin else 0.0
+    asked_by_tonight = asked_since(own, origin, midnight + dt.timedelta(days=1), pace_of, without=paced)
     if not minutes:
         asked_by_midnight, asked_by_tonight = turns(asked_by_midnight), turns(asked_by_tonight)
-    paid_today = completed_since(own, state['evidence_days'].get(name, []), now, max(origin, midnight), minutes)
+    paid_today = completed_outside(own, state['evidence_days'].get(name, []), now, max(origin, midnight), minutes, paced)
     owed_at_midnight = asked_by_midnight - (state['done'][name] - paid_today)
     need = max(0.0, asked_by_tonight - asked_by_midnight + min(0.0, owed_at_midnight))
     return PursuitDay(

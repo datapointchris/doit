@@ -138,28 +138,29 @@
     },
     "covered": {
       "type": "object",
-      "description": "Each active pursuit that a goal covers, by name: where it stands in the goal's period that holds today. A covered pursuit keeps no balance, asked, done or zero point, because its goal's period asks of it in place of its own pace. So the goal supplies the `goal` cell each row of doit next, doit pursuits list and doit pursuits drift prints for it, like `7h 56m a week · read-the-shelf`, and its `due` cell says what the period has left. A pursuit a goal set to start later is not covered until the goal's first period starts.",
+      "description": "Each active pursuit that a goal covers, by name: where it stands in the goal's period that holds today. A covered pursuit keeps no balance, asked, done or zero point, because its goal's period asks of it in place of its own pace. So the goal supplies the `goal` cell each row of doit next, doit pursuits list and doit pursuits drift prints for it, like `7h 56m a week · read-the-shelf`, and its `due` cell says what the period has left. A goal covers its pursuit from its first period's first day, and only where its amount converts into the pursuit's unit. Once the goal stops covering it, the pursuit's own balance runs from its own zero point again, and leaves out each stretch the goal paced it over.",
       "additionalProperties": {
         "type": "object",
-        "required": ["goal", "starts_on", "ends_on", "period", "unit", "amount", "done", "left", "days_behind", "asks", "unpriced"],
+        "required": ["goal", "starts_on", "ends_on", "since", "period", "unit", "amount", "done", "left", "days_behind", "asks", "unread"],
         "properties": {
           "goal": {"type": "string", "description": "The goal that covers it."},
           "starts_on": {"type": "string", "format": "date", "description": "The first day of the goal's period that holds today."},
           "ends_on": {"type": "string", "format": "date", "description": "That period's last day."},
+          "since": {"type": "string", "format": "date-time", "description": "When the goal began asking of this pursuit inside the period: the period's first instant, or the later moment the goal moved here from another pursuit. Every figure here runs from it."},
           "period": {"type": "string", "description": "The goal's period as a sentence names it: `week`, `2 weeks` or `month`."},
           "unit": {"enum": ["minutes", "checkoffs"], "description": "The pursuit's own unit, which every figure here counts in."},
           "amount": {
-            "type": ["number", "null"],
-            "description": "What the period asks of the pursuit: the goal's amount where it counts the pursuit, and the amount times `minutes_per_unit` where it counts an app's measure and the pursuit is timed. Null where nothing converts it: no rate is set, or the pursuit counts checkoffs."
+            "type": "number",
+            "description": "What the period asks of the pursuit from `since` on: the goal's amount where it counts the pursuit, and the amount times `minutes_per_unit` where it counts an app's measure and the pursuit is timed. A goal that moved here inside the period asks the period's share from `since`."
           },
           "done": {"type": "number", "description": "What the pursuit's logs and app days hold inside the period, a late mark counted in the period it happened in."},
-          "left": {"type": ["number", "null"], "description": "The amount less the done, at least 0. Null where the amount is."},
+          "left": {"type": "number", "description": "The amount less the done, at least 0."},
           "days_behind": {
-            "type": ["number", "null"],
-            "description": "How many days of the period's amount the done lags even pace, the amount times the share of the period elapsed, below 0 where it is ahead. The pursuit owes once this reaches 1. Null where the amount is."
+            "type": "number",
+            "description": "How many days of the period's amount the done lags even pace, the amount times the share of the period elapsed, below 0 where it is ahead. The pursuit owes once this reaches 1."
           },
-          "asks": {"type": "string", "description": "What the period asks, as the goal cell says it before the goal's name: `7h 56m a week`, or the goal's own amount and unit where nothing converts it."},
-          "unpriced": {"type": ["string", "null"], "description": "Why the period asks nothing in the pursuit's unit, or null where it asks an amount."}
+          "asks": {"type": "string", "description": "What a whole period asks, as the goal cell says it before the goal's name: `7h 56m a week` or `3 checkoffs a week`."},
+          "unread": {"type": ["string", "null"], "description": "Why part of the done went uncounted: the failed read of the pursuit's app, or of an item of its heading. Null where every read answered."}
         },
         "additionalProperties": false
       }

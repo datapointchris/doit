@@ -209,7 +209,7 @@ def simulate(
     evidence_days: dict[str, list[dt.date]] | None = None,
     cycles: list[pursuits.Cycle] | None = None,
     focus_in_force: focus.Focus | None = None,
-    held_goals: Sequence[goals.Goal] = (),
+    stretches: Sequence[goals.Stretch] = (),
 ) -> list[tuple[int, str, float]]:
     """The real order, run forward a day at a time against its own journal.
 
@@ -222,7 +222,7 @@ def simulate(
 
     ``cycles`` and ``focus_in_force`` are read once by the caller and judged
     against each simulated day's date, so a cycle or a focus lapses inside the
-    run on the day it would live. ``held_goals`` are judged the same way, so a
+    run on the day it would live. ``stretches`` are judged the same way, so a
     pursuit a goal covers is asked for its goal's period on each simulated day,
     and a goal that lapses inside the run hands its pursuit back to its own pace.
     """
@@ -238,7 +238,7 @@ def simulate(
             evidence_days=evidence_days,
             cycles=cycles,
             focus_in_force=focus_in_force,
-            pacing=goals.pursuit_pacing(held_goals, register, when),
+            pacing=goals.pursuit_pacing(stretches, register, when),
         )
         selection = pursuits.compute_draw(state)
         for name, minutes in spend_a_day(selection['offered'], cost, budget):
@@ -272,15 +272,15 @@ def forecast_from(
     cycles: list[pursuits.Cycle],
     focus_in_force: focus.Focus | None = None,
     machine: str = '',
-    held_goals: Sequence[goals.Goal] = (),
+    stretches: Sequence[goals.Stretch] = (),
 ) -> Reading:
     """One walk of the order, read at each horizon, taken as ``machine``.
 
     A pursuit a goal covers at ``now`` is asked for its goal's amount in its own
     unit, at the goal's rate a day, as `goals.readings` reads one: a week's
-    amount over seven days, and a month's at twelve months to 52 weeks. One
-    whose amount converts into nothing is asked nothing, so its share of its goal
-    reads `—`.
+    amount over seven days, and a month's at twelve months to 52 weeks. That
+    runs until the goal stops pacing it, and each day after asks the pursuit's
+    own pace, as the walk does.
 
     ``records`` is the journal read after ``live`` was built. Building the state
     writes a first sighting for any pursuit the journal has never zeroed. Seeded
@@ -296,15 +296,20 @@ def forecast_from(
     units = {name: 'minutes' if name in live['weekly_minutes'] else 'checkoffs' for name in active}
 
     runs = [
-        simulate(register, records, live['observed'], cost, now, horizon, budget, live['evidence_days'], cycles, focus_in_force, held_goals)
+        simulate(register, records, live['observed'], cost, now, horizon, budget, live['evidence_days'], cycles, focus_in_force, stretches)
     ]
-    covers = goals.pursuit_pacing(held_goals, register, now).covers
+    covered = pursuits.covered_of(live)
+    running = {stretch.pursuit: stretch for stretch in stretches if stretch.runs_at(now)}
 
     def asked(name: str, days: int) -> float:
-        cover = covers.get(name)
-        if cover is None:
-            return balance(days, live['intervals'][name], live['checkoff_size'][name], 0.0)
-        return 0.0 if cover.amount is None else goals.readings(cover.goal, cover.amount).per_day * days
+        own = live['intervals'][name], live['checkoff_size'][name]
+        stretch = running.get(name)
+        if name not in covered or stretch is None:
+            return balance(days, *own, 0.0)
+        paced = days if stretch.stop is None else min(days, max((stretch.stop - now).total_seconds() / 86400.0, 0.0))
+        rate = goals.in_pursuit_unit(stretch.goal, stretch.goal.amount, pursuits.is_timed(register[name])) or 0.0
+        per_day = goals.readings(stretch.goal, rate).per_day
+        return per_day * paced + balance(days - paced, *own, 0.0)
 
     horizons: dict[str, dict[str, dict]] = {}
     for days in HORIZONS:

@@ -136,7 +136,7 @@ class MeasureReads:
         if declared is None:
             raise ReadFailed(f'pursuit {name} is gone from the register, so what it did cannot be counted')
         state = self.state()
-        failed = [*filter(None, [(state.get('evidence_errors') or {}).get(name)]), *pursuits.heading_failures(state, name)]
+        failed = pursuits.failed_reads(state.get('evidence_errors') or {}, state.get('headings') or {}, name)
         if failed:
             raise ReadFailed(f'pursuit {name} has evidence that failed to read, so what it did cannot be counted: {"; ".join(failed)}')
         own = [record for record in state['records'] if record.get('pursuit') == name]

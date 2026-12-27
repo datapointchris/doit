@@ -210,7 +210,7 @@ class Views:
         """The pursuit state, with any sighting or pace it finds appended to the journal.
 
         Each pursuit a goal covers is asked for its goal's period, as
-        `goals.pursuit_pacing` reads the goals the store holds.
+        `goals.pursuit_pacing` reads the stretches each goal's versions paced.
         """
 
         def append(found: list[dict]) -> None:
@@ -226,12 +226,19 @@ class Views:
             observations=self.observations(config.pursuits, now, force=force, piles=config.piles),
             focus_in_force=self.current_focus(),
             piles=config.piles,
-            pacing=goals.pursuit_pacing(self.held_goals(), config.pursuits, now),
+            pacing=goals.pursuit_pacing(self.goal_stretches(config.pursuits), config.pursuits, now),
         )
 
-    def held_goals(self) -> list[goals.Goal]:
-        """Every goal the store holds, ended ones too, whose ends move their pursuits' zero points."""
-        return [goal_of_row(row) for row in self.store.goals()]
+    def goal_stretches(self, register: dict) -> list[goals.Stretch]:
+        """Every stretch over which a goal paced a pursuit, read from every version of every goal, ended ones too."""
+        versions = [
+            (
+                goal_of_row({**row, 'settings': json.loads(row['settings'])}),
+                dt.datetime.fromisoformat(row['valid_from'].replace('Z', '+00:00')),
+            )
+            for row in self.store.history('goals')
+        ]
+        return goals.stretches(versions, register)
 
     def current_focus(self) -> focus.Focus | None:
         """The latest focus set, where nothing ended it. It holds through its last day, which each reader judges by its own day."""
@@ -630,9 +637,9 @@ class Views:
     def reset(self, body: dict, recorded_by: str) -> dict:
         """Start balances again from now: the pursuits named, or every one when none is.
 
-        A pursuit a goal covers keeps no balance, and its zero point moves to
-        the goal's end anyway, so a reset naming one is refused. A reset of every
-        pursuit leaves each covered one, and names it with its goal.
+        A pursuit a goal covers keeps no balance, so a reset naming one is
+        refused. A reset of every pursuit leaves each covered one, and names it
+        with its goal.
         """
         config, now = self.registered(), self.now()
         named = body.get('pursuits')
@@ -670,8 +677,8 @@ class Views:
         except window.Refused as error:
             raise BadRequest(str(error)) from error
         state = self.state(config, now)
-        held, periods = self.goal_rows(now, freeze=False)
-        spans = goals.covered_spans([goal_of_row(row) for row in held], periods, config.pursuits, now)
+        _, periods = self.goal_rows(now, freeze=False)
+        spans = goals.covered_spans(self.goal_stretches(config.pursuits), periods, config.pursuits, now)
         rows = pursuits.drift_rows(config.pursuits, state, start, end, self.store.offers_by_day(), spans)
         return {
             'since': start and start.isoformat(),
@@ -990,7 +997,7 @@ class Views:
             config.cycles,
             self.current_focus(),
             machine=MACHINE,
-            held_goals=self.held_goals(),
+            stretches=self.goal_stretches(config.pursuits),
         )
         with self.store.write() as connection:
             self.store.add_reading(connection, dc.asdict(reading), stamp(now))
