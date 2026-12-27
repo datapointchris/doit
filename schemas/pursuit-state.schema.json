@@ -138,7 +138,7 @@
     },
     "covered": {
       "type": "object",
-      "description": "Each active pursuit that a goal covers, by name: where it stands in the goal's period that holds today. A covered pursuit keeps no balance, asked, done or zero point, because its goal's period asks of it in place of its own pace. So the goal supplies the `goal` cell each row of doit next, doit pursuits list and doit pursuits drift prints for it, like `7h 56m a week · read-the-shelf`, and its `due` cell says what the period has left. A goal covers its pursuit from its first period's first day, and only where its amount converts into the pursuit's unit. Once the goal stops covering it, the pursuit's own balance runs from its own zero point again, and leaves out each stretch the goal paced it over.",
+      "description": "Each active pursuit that a goal covers, by name: where it stands in the goal's period that holds today. A covered pursuit keeps no balance, asked, done or zero point, because its goal's period asks of it in place of its own pace. So the goal supplies the `goal` cell each row of doit next, doit pursuits list and doit pursuits drift prints for it, like `7h 56m a week · read-the-shelf`, and its `due` cell says what the period has left. A goal covers its pursuit from its first period's first day, and only where its amount converts into the pursuit's unit. Once the goal stops covering it, the pursuit's own balance runs again, from a zero point no earlier than the goal's end.",
       "additionalProperties": {
         "type": "object",
         "required": ["goal", "starts_on", "ends_on", "since", "period", "unit", "amount", "done", "left", "days_behind", "asks", "unread"],

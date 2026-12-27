@@ -181,11 +181,12 @@ did not already hold, so an edit elsewhere in the register never meets it.
 `goals.stretches` reads each stretch a goal paced a pursuit over from the goal's versions in
 `goals_history`. So a set that moves the goal to another pursuit leaves each past stretch where it
 was, with no journal record of its own. `goals.pursuit_pacing` hands `build_state` the stretch
-running now, every stretch up to now, and each pursuit's latest goal end. A pursuit keeps its own
-zero point through all of them, because a reset is the one thing that forgives a debt. Each stretch
-asks nothing of its own pace, and what was done inside it pays no balance. The first build after a
-goal ends writes the register's pace, taking effect at the end. So a pace edited while the goal ran
-is never billed over the goal's span or the hours before that build.
+running now and each pursuit's latest goal end. `pursuits.zero_point_after_goals` puts the
+pursuit's zero point no earlier than that end, and `build_state` and `drift_rows` both read it. So
+a goal's end forgives what was owed before the goal, with no reset written. A reset after the end
+still wins. The first build after a goal ends writes the register's pace, taking effect at the end.
+So a pace edited while the goal ran is never billed over the goal's span or the hours before that
+build.
 
 ## The service runs no command, and the CLI's own code starts the processes below
 

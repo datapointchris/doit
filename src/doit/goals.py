@@ -19,8 +19,9 @@ the service's zone. It ends at the first instant of the day after `ends_on`.
 A goal paces its pursuit over stretches that `stretches` reads from the goal's
 versions, so a goal moved to another pursuit keeps what it paced before. While
 a stretch runs, the goal's period asks its amount in place of the pursuit's own
-pace, converted by `in_pursuit_unit`. `pursuit_pacing` hands that, and every
-stretch up to now, to `pursuits.build_state`. `pace_conflict` names a pause, a
+pace, converted by `in_pursuit_unit`. `pursuit_pacing` hands that, and when
+each pursuit's latest stretch stopped, to `pursuits.build_state`. The pursuit's
+zero point is no earlier than that stop. `pace_conflict` names a pause, a
 term or a cycle that would leave a period asking nothing.
 
 Nothing here reads a store, an app or a clock. The service hands each function
@@ -275,19 +276,17 @@ def pursuit_pacing(held: Sequence[Stretch], register: Mapping[str, dict], now: d
     A stretch running at ``now`` covers its pursuit, and its goal's period
     holding today asks its amount. A stretch begun inside that period, as a
     goal moved from another pursuit begins, asks the period's share from its
-    start on. Every stretch begun by ``now`` is left out of its pursuit's own
-    standing. The latest to stop by ``now`` is where the pursuit's own pace
-    takes effect again.
+    start on. The latest to stop by ``now`` is where the pursuit's own pace
+    takes effect again. Its zero point is no earlier than that stop, so
+    nothing from before it is billed.
     """
     today = now.date()
     asks: dict[str, pursuits.PeriodAsk] = {}
-    spans: dict[str, list[tuple[dt.datetime, dt.datetime]]] = {}
     ends: dict[str, dt.datetime] = {}
     for stretch in held:
         name, goal = stretch.pursuit, stretch.goal
         if name not in register or stretch.start >= now:
             continue
-        spans.setdefault(name, []).append((stretch.start, now if stretch.stop is None else min(stretch.stop, now)))
         if not stretch.runs_at(now):
             stopped = stretch.stop or now
             ends[name] = max(ends.get(name, stopped), stopped)
@@ -301,7 +300,7 @@ def pursuit_pacing(held: Sequence[Stretch], register: Mapping[str, dict], now: d
         start = max(bounds.start, stretch.start)
         share = (bounds.stop - start) / (bounds.stop - bounds.start)
         asks[name] = pursuits.PeriodAsk(goal.name, span.starts_on, span.ends_on, goal.period.words(), amount * share, amount, timed, start)
-    return pursuits.PursuitPacing(asks, spans, ends)
+    return pursuits.PursuitPacing(asks, ends)
 
 
 def covered_spans(

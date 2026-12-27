@@ -319,7 +319,8 @@ read 6h 56m left of 7h 56m this week · read-the-shelf
 times its delay cost and focus. It owes once it is a whole day of the amount behind. Every `goal`
 cell names the goal that supplies it, as `7h 56m a week · read-the-shelf`.
 `doit pursuits drift` gives each of the goal's periods a row under the pursuit's, with what the
-period asked against what got done. A goal whose amount converts into nothing in the pursuit's unit
+period asked against what got done. The pursuit's row adds each period to what its own pace asked
+since its zero point. So once the goal ends, the row holds nothing from before the goal. A goal whose amount converts into nothing in the pursuit's unit
 paces nothing, so the pursuit keeps its own pace. A goal on an app's measure with no
 `--minutes-per-unit` is one such case. A counted pursuit under an app's measure is another, because
 a book has no length in checkoffs.
@@ -331,10 +332,10 @@ the set that moved it off, at its end, or after its `ends_on`. So `doit goals se
 from the move on.
 
 The journal records no pace while a goal paces the pursuit. Ending a goal writes nothing to the
-journal either. The pursuit keeps its own zero point, and each stretch asks nothing of its own pace.
-What was done inside a stretch paid the goal's period and pays nothing into the balance. So the
-goal's span is never billed, and a debt from before the goal still stands. A pace edited while the
-goal ran takes effect at the end.
+journal either. Once the goal stops pacing the pursuit, the pursuit's zero point is no earlier than
+the goal's end, so a goal that lapses and one that is ended behave alike. Neither the goal's span nor
+a debt from before the goal is billed. A reset after the goal's end still moves the zero point past
+it. A pace edited while the goal ran takes effect at the end.
 
 Each act that would leave a period asking less is refused while the goal paces the pursuit:
 
@@ -500,8 +501,8 @@ group, because `--item` names it.
 Standing is one balance in whichever unit applies: what the goal asked for since the pursuit's zero
 point, less what was done since. Three chores in one evening count as three. Twenty minutes of
 reading pays twenty minutes off a week's goal. Nothing ages out. A month away is owed in full for as
-long as it goes unpaid, and a burst stays credited the same way. A reset is the one thing that
-forgives a debt.
+long as it goes unpaid, and a burst stays credited the same way. A reset forgives a debt, and so
+does the end of a goal that paced the pursuit.
 
 Each day is asked for at the pace in force that day. doit journals a pursuit's pace whenever the
 register says something the journal has not recorded, so editing one never reprices the days before
@@ -510,8 +511,8 @@ because a count and a number of minutes do not add.
 
 The zero point is written the first time doit reads a pursuit, one interval back. So a pursuit just
 declared opens one checkoff owed, and goes overdue as time passes. A pursuit that a goal paces keeps
-no balance. Once the goal stops pacing it, its balance runs from its own zero point again, and
-leaves out each stretch the goal paced.
+no balance. Once the goal stops pacing it, its balance runs again from a zero point no earlier than
+the goal's end.
 
 That balance is never the number on screen. Every view states standing as a date: `3d overdue`,
 `due today`, `due in 2w`. `doit.allocate` holds the conversion. A skip still running holds the date

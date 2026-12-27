@@ -29,10 +29,9 @@ burst stays credited the same way.
 A goal that paces a pursuit replaces its pace while a period runs. The pursuit
 then keeps no balance. Its days behind even pace in the period are its days
 overdue, and `covered` in the state holds where it stands. Once the goal stops
-pacing it, the pursuit's balance runs from its own zero point again. Each
-stretch the goal paced asks nothing of the pursuit's own pace, and nothing done
-inside it pays the balance. So the goal's span is never billed, and what was
-owed before it still stands.
+pacing it, the pursuit's zero point is no earlier than the goal's end. Its own
+pace asks from there. So neither the goal's span nor a debt from before the
+goal is billed. A reset after the goal's end moves the zero point past it.
 
 That balance is never the number on screen. Two units on one screen cannot be read
 against each other, and a signed number carries its whole meaning in the one
@@ -62,7 +61,6 @@ import re
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Mapping
-from collections.abc import Sequence
 from typing import NamedTuple
 
 import yaml
@@ -960,6 +958,18 @@ def zero_point(reset: dt.datetime | None, now: dt.datetime, interval: float) -> 
     return reset if reset is not None else now - dt.timedelta(days=0.0 if math.isinf(interval) else interval)
 
 
+def zero_point_after_goals(own: dt.datetime, goal_end: dt.datetime | None) -> dt.datetime:
+    """A pursuit's zero point with its goals counted: ``own``, or its latest goal's end where that is later.
+
+    ``own`` is where the journal's reset puts it. ``goal_end`` is when the
+    pursuit's latest goal stopped pacing it, as :class:`PursuitPacing` holds it.
+    A goal's end is the one other thing that moves a zero point. It writes
+    nothing to the journal, so a goal that lapses and one that is ended move it
+    alike. A reset after the end still wins.
+    """
+    return own if goal_end is None else max(own, goal_end)
+
+
 def completed_since(records: list[dict], app_days: list[dt.date], now: dt.datetime, origin: dt.datetime, minutes: float | None) -> float:
     """Everything done since ``origin``, in the pursuit's own unit.
 
@@ -1000,24 +1010,6 @@ def done_within(records: list[dict], app_days: list[dt.date], bounds: Bounds, mi
     return completed_since(before, days, now, bounds.start, minutes)
 
 
-def completed_outside(
-    records: list[dict],
-    app_days: list[dt.date],
-    now: dt.datetime,
-    origin: dt.datetime,
-    minutes: float | None,
-    without: Iterable[tuple[dt.datetime, dt.datetime]] = (),
-) -> float:
-    """Everything done since ``origin`` outside each span in ``without``, in the pursuit's own unit.
-
-    A span in ``without`` is a stretch a goal paced the pursuit over, and what
-    was done inside it paid the goal's period rather than the pursuit's balance.
-    """
-    paced = [(max(begin, origin), min(finish, now)) for begin, finish in without]
-    inside = sum(done_within(records, app_days, Bounds(begin, finish), minutes, now) for begin, finish in paced if finish > begin)
-    return completed_since(records, app_days, now, origin, minutes) - inside
-
-
 class Standing(NamedTuple):
     """One pursuit's standing since its zero point: both sides of the balance, and when it next comes due."""
 
@@ -1034,7 +1026,6 @@ def standing(
     origin: dt.datetime,
     pace_of: tuple[float, float],
     minutes: float | None,
-    without: Sequence[tuple[dt.datetime, dt.datetime]] = (),
 ) -> Standing:
     """What the pace asked for since ``origin`` less what was paid, and the day it next comes due.
 
@@ -1045,14 +1036,11 @@ def standing(
     The clock stops for the span a skip covers, so passing on something is never
     a way to owe more of it later. A skip still running holds the due date until
     it ends, as :func:`allocate.projected_days_until_due` describes.
-
-    Each span in ``without`` is a stretch a goal paced the pursuit over. It asks
-    nothing, and what was done inside it paid the goal rather than this balance.
     """
     interval, size = pace_of
     periods = skip_periods(records, origin)
-    done = completed_outside(records, app_days, now, origin, minutes, without)
-    asked = asked_since(records, origin, now, pace_of, without=without)
+    done = completed_since(records, app_days, now, origin, minutes)
+    asked = asked_since(records, origin, now, pace_of)
     owed = asked - done
 
     def ahead(moment: dt.datetime) -> float:
@@ -1187,13 +1175,12 @@ class PeriodAsk(NamedTuple):
 class PursuitPacing(NamedTuple):
     """What the goals ask of the pursuits they pace at one moment, as `goals.pursuit_pacing` reads them.
 
-    ``asks`` holds each pursuit a goal covers. ``spans`` holds every stretch a
-    goal paced each pursuit over, up to the moment. ``ends`` holds when each
-    pursuit's latest goal stopped pacing it.
+    ``asks`` holds each pursuit a goal covers. ``ends`` holds when each
+    pursuit's latest goal stopped pacing it. That pursuit's zero point is no
+    earlier than its end, so no stretch a goal paced it over is billed.
     """
 
     asks: dict[str, PeriodAsk]
-    spans: dict[str, list[tuple[dt.datetime, dt.datetime]]]
     ends: dict[str, dt.datetime]
 
 
@@ -1273,10 +1260,9 @@ def build_state(
     `goals.pursuit_pacing` at ``now``. A pursuit a goal covers keeps no
     standing. Its goal's period asks of it instead, and `covered` holds where
     it stands there: its days behind even pace are its days overdue, and it
-    owes once it is a whole day behind. Every other pursuit keeps its own zero
-    point, and each stretch a goal paced it over asks nothing of its own pace
-    and pays nothing into its balance. So a goal neither bills its span nor
-    forgives what was owed before it.
+    owes once it is a whole day behind. Every other pursuit's zero point is no
+    earlier than its latest goal's end, through :func:`zero_point_after_goals`.
+    So a goal bills neither its span nor a debt from before it.
     """
     today = now.date()
     active = {name: config for name, config in pursuits.items() if is_active(config, today)}
@@ -1292,7 +1278,6 @@ def build_state(
     intervals = {name: interval for name, (interval, _) in paces.items()}
     sizes = {name: size for name, (_, size) in paces.items()}
     asks = {} if pacing is None else {name: ask for name, ask in pacing.asks.items() if name in active}
-    paced_spans = {} if pacing is None else pacing.spans
     goal_ends = {} if pacing is None else pacing.ends
 
     records = records or []
@@ -1328,7 +1313,11 @@ def build_state(
     # on a day eight of them were completed inside `life`, so a pursuit with a
     # backend has to count what that backend saw as well as what got retyped.
     reset_at = zero_resets(records)
-    origins = {name: zero_point(reset_at.get(name), now, intervals[name]) for name in active if name not in asks}
+    origins = {
+        name: zero_point_after_goals(zero_point(reset_at.get(name), now, intervals[name]), goal_ends.get(name))
+        for name in active
+        if name not in asks
+    }
     standings: dict[str, Standing] = {}
     covered: dict[str, dict] = {}
     suppressed: set[str] = set()
@@ -1338,9 +1327,7 @@ def build_state(
             done = done_within(own, seen_days.get(name, []), asks[name].bounds(), weekly_minutes.get(name), now)
             covered[name] = covered_entry(asks[name], done, now, '; '.join(failed_reads(errors, headings, name)) or None)
         else:
-            standings[name] = standing(
-                own, seen_days.get(name, []), now, origins[name], paces[name], weekly_minutes.get(name), paced_spans.get(name, ())
-            )
+            standings[name] = standing(own, seen_days.get(name, []), now, origins[name], paces[name], weekly_minutes.get(name))
         expires = skip_expiry(own)
         if expires is not None and expires > now:
             suppressed.add(name)
@@ -1393,8 +1380,8 @@ def build_state(
         'due': due,
         # Each pursuit a goal covers, as `covered_entry` gives it.
         'covered': covered,
-        # Each stretch a goal paced each pursuit over, which a log's restated standing leaves out too.
-        'paced_spans': paced_spans,
+        # When each pursuit's latest goal stopped pacing it, which drift's zero point reads too.
+        'goal_ends': goal_ends,
         'checkoff_size': sizes,
         'weekly_minutes': weekly_minutes,
         'origins': origins,
@@ -2532,7 +2519,6 @@ def due_with(state: dict, name: str, entry: dict) -> float | None:
         state['origins'][name],
         (state['intervals'][name], state['checkoff_size'][name]),
         state['weekly_minutes'].get(name),
-        (state.get('paced_spans') or {}).get(name, ()),
     ).due
     return None if days is None else round(days, 2)
 
@@ -2594,14 +2580,16 @@ def drift_rows(
 ) -> list[dict]:
     """Every pursuit worth a row: what its goal asked for over the window, and what got done.
 
-    Both sides run from the later of the window's start and the pursuit's last
-    recorded reset, and a skipped span asks for nothing. A pursuit begun inside
-    the window is not asked for the weeks before it existed.
+    The pursuit's own pace asks from the later of the window's start and the
+    pursuit's zero point, and a skipped span asks for nothing. A pursuit begun
+    inside the window is not asked for the weeks before it existed. The zero
+    point is the balance's, through :func:`zero_point_after_goals`. So once a
+    goal ends, nothing from before the goal is asked or counted.
 
-    A recorded reset and not the balance's zero point, which falls back to one
-    interval before now where the journal holds none. That fallback answers what
-    is owed this moment; as the start of a report it would shrink a 90-day
-    window to a single interval.
+    The window's start stands in where the journal records no reset, rather
+    than the balance's fallback of one interval before now. That fallback
+    answers what is owed this moment. As the start of a report it would shrink
+    a 90-day window to a single interval.
 
     A pursuit paused or retired mid-window keeps a row while it still has activity
     in one. It asks for nothing rather than for zero, because a paused pursuit
@@ -2621,7 +2609,9 @@ def drift_rows(
     ``covered_spans`` holds each period a goal paced each pursuit over, from
     `goals.covered_spans`. Inside one, the pursuit's own pace asks nothing, and
     the goal's period asks its amount, its share where the window cuts it. Each
-    such period is a row of `periods`, its own asked against its own done.
+    period in the window since the last reset is a row of `periods`, its own
+    asked against its own done. The pursuit's row adds every period's asked
+    and done to its own pace's, and runs from the first of them.
     """
     end = until or state['now']
     records = state['records']
@@ -2636,20 +2626,25 @@ def drift_rows(
     tracked = state['tracked']
     mine = records_by_pursuit(records)
     reset_at = zero_resets(records)
+    goal_ends = {name: when for name, when in (state.get('goal_ends') or {}).items() if when <= end}
     covered_spans = covered_spans or {}
 
     rows = []
     for name, _ in by_delay_cost(pursuits):
         own = mine.get(name, [])
         seen = evidence_days.get(name, [])
-        start = max(cutoff, reset_at.get(name) or cutoff)
-        done = completed_since(own, seen, end, start, weekly.get(name))
-        logs = sum(1 for record in own if record.get('event') == journal.Event.DONE and in_window(record, start))
+        since_reset = max(cutoff, reset_at.get(name) or cutoff)
+        start = zero_point_after_goals(since_reset, goal_ends.get(name))
+        inside = [covered for covered in covered_spans.get(name, []) if covered.stop > since_reset and covered.start < end]
+        periods = [period_drift(covered, own, seen, since_reset, end, weekly.get(name)) for covered in inside]
+        # What was done since the zero point already holds each period after it.
+        before_zero = [period for covered, period in zip(inside, periods, strict=True) if covered.stop <= start]
+        done = completed_since(own, seen, end, start, weekly.get(name)) + sum(period['done'] for period in before_zero)
+        opened = min([start, *(max(covered.start, since_reset) for covered in inside)])
+        logs = sum(1 for record in own if record.get('event') == journal.Event.DONE and in_window(record, opened))
         passes = sum(1 for record in own if is_pass(record) and in_window(record, cutoff))
         if name not in state['watched'] and not done and not passes:
             continue
-        inside = [covered for covered in covered_spans.get(name, []) if covered.stop > start and covered.start < end]
-        periods = [period_drift(covered, own, seen, start, end, weekly.get(name)) for covered in inside]
         asked = None
         if name in state['active']:
             paced_by_goals = [(max(covered.start, start), min(covered.stop, end)) for covered in inside]
@@ -2662,17 +2657,17 @@ def drift_rows(
                 'goal': asks_text(state, name) if name in state['active'] else goal_text(pursuits[name]),
                 'delay_cost': state['delay_costs'].get(name),
                 'reason': pursuits[name].get('reason'),
-                'since': start.isoformat(),
+                'since': opened.isoformat(),
                 'asked': None if asked is None else round(asked, 1),
                 'done': round(done, 1),
-                'minutes': round(logged_minutes(own, start)) if name in tracked else None,
+                'minutes': round(logged_minutes(own, opened)) if name in tracked else None,
                 'logs': logs,
                 'balance': None if name not in state['balance'] else round(state['balance'][name], 1),
                 'due_days': None if (due := due_in_days(state, name)) is None else round(due, 1),
                 'due': due_text(state, name) if name in covered_of(state) else None,
-                'offered': offered_since(offers.get(name, {}), start, state['now']),
+                'offered': offered_since(offers.get(name, {}), opened, state['now']),
                 'skips': passes,
-                'periods': [{**period, 'asked': round(period['asked'], 1)} for period in periods],
+                'periods': [{**period, 'asked': round(period['asked'], 1), 'done': round(period['done'], 1)} for period in periods],
             }
         )
     return rows
@@ -2690,7 +2685,7 @@ def period_drift(
         'starts_on': covered.starts_on.isoformat(),
         'ends_on': covered.ends_on.isoformat(),
         'asked': covered.amount * share,
-        'done': round(done_within(own, seen, within, minutes, end), 1),
+        'done': done_within(own, seen, within, minutes, end),
     }
 
 
