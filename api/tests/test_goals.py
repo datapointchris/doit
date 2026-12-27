@@ -212,8 +212,8 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
 
     Today prints read's period apart from the ask, the behind and the catch-up, and next orders it by its days behind
     even pace. A reset, a pause and a term are refused, and so is a goal over a running cycle. Once the goal ends,
-    read asks its own pace again from the goal's end, at the pace edited while the goal ran. It keeps its own zero point,
-    and the goal's span asks nothing of it.
+    read asks its own pace again from the goal's end, at the pace edited while the goal ran. Its zero point moves to
+    the end, so neither the goal's span nor the week read owed before the goal is billed.
     """
     clock = Clock(local('2026-12-21', 9))
     client = client_for(store, clock=clock)
@@ -251,6 +251,7 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
     clock.at = local('2026-12-27', 21)
     after = client.get('/api/v1/next').json()['state']
     quota_after = client.get('/api/v1/today').json()['quota']
+    drift_after = {row['pursuit']: row for row in client.get('/api/v1/pursuits/drift', params={'since': '2026-12-14'}).json()['rows']}
 
     assert [day['name'] for day in quota['pursuits']] == ['write', 'paint']
     assert quota['minutes']['asked_of'] == 1
@@ -287,20 +288,25 @@ def test_a_covered_pursuit_asks_its_period_and_returns_to_its_own_pace_after_the
 
     assert ended.status_code == 200, ended.text
     assert (after['covered'], quota_after['periods']) == ({}, [])
-    assert local_text(after['zero_points']['read']) == '2026-12-14T09:00:00'
-    # Read's own pace asks of the days before the goal and the day after its end, and the hour logged paid the goal.
-    before_the_goal = (local('2026-12-21', 0) - local('2026-12-14', 9)) / dt.timedelta(days=1)
-    assert after['asked']['read'] == pytest.approx(480 / 7 * before_the_goal + 300 / 7, abs=0.01)
-    assert after['done']['read'] == 0
+    # Read owed most of a week before the goal began. Its own pace asks only the day after the goal's end.
+    assert local_text(after['zero_points']['read']) == '2026-12-26T21:00:00'
+    assert (after['asked']['read'], after['done']['read']) == (pytest.approx(300 / 7, abs=0.01), 0)
+    assert after['balance']['read'] == pytest.approx(300 / 7, abs=0.01)
     assert paces_of(client, 'read') == [('2026-12-21T09:00:00', 480.0), ('2026-12-26T21:00:00', 300.0)]
-    assert 'read' in [day['name'] for day in quota_after['pursuits']]
+    assert {day['name']: day['behind'] for day in quota_after['pursuits']}['read'] == round(300 / 7 * 3 / 24, 1)
+    # Drift's row adds the goal's period, cut at its end, to the day since. The week before the goal is not in it.
+    read_drift = drift_after['read']
+    period_asked = 420 * ((local('2026-12-26', 21) - local('2026-12-21', 0)) / dt.timedelta(days=7))
+    assert (local_text(read_drift['since']), read_drift['done']) == ('2026-12-21T00:00:00', 60)
+    assert read_drift['asked'] == round(period_asked + 300 / 7, 1)
+    assert [(period['starts_on'], period['asked'], period['done']) for period in read_drift['periods']] == [('2026-12-21', 352.5, 60.0)]
 
 
 def test_a_goal_moved_to_another_pursuit_leaves_each_stretch_with_the_pursuit_it_paced(store):
     """`doit goals set <goal> --pursuit write` moves a running goal off read, as the refusals of a rename and a delete advise.
 
-    Read keeps the weeks the goal paced it unbilled, and drift keeps those periods on read. Write is asked only the
-    period's share from the move on.
+    Read's zero point moves to the move, so neither the weeks the goal paced it nor the week before is billed, and
+    drift keeps those periods on read. Write is asked only the period's share from the move on.
     """
     clock = Clock(local('2026-12-14', 9))
     client = client_for(store, clock=clock)
@@ -318,9 +324,8 @@ def test_a_goal_moved_to_another_pursuit_leaves_each_stretch_with_the_pursuit_it
     drift = {row['pursuit']: row for row in client.get('/api/v1/pursuits/drift', params={'since': '2026-12-14'}).json()['rows']}
 
     assert (first.status_code, moved.status_code) == (200, 200), moved.text
-    before_the_goal = (local('2026-12-14', 0) - local('2026-12-07', 9)) / dt.timedelta(days=1)
-    since_the_move = 1 / 24
-    assert state['asked']['read'] == pytest.approx(480 / 7 * (before_the_goal + since_the_move), abs=0.01)
+    assert local_text(state['zero_points']['read']) == '2026-12-24T09:00:00'
+    assert state['asked']['read'] == pytest.approx(480 / 7 / 24, abs=0.01)
     assert state['done']['read'] == 0
     assert local_text(state['covered']['write']['since']) == '2026-12-24T09:00:00'
     rest_of_the_week = (local('2026-12-28', 0) - local('2026-12-24', 9)) / (local('2026-12-28', 0) - local('2026-12-21', 0))
