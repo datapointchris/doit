@@ -451,9 +451,11 @@ def checked(name: str, asked: Mapping[str, Any], register: Mapping[str, dict], t
         first = 'Monday' if period.unit == 'week' else 'first of a month'
         later = boundary + dt.timedelta(weeks=1) if period.unit == 'week' else months_after(boundary, 1)
         raise ValueError(f'starts_on={starts_on}: a {period} period starts on a {first}, such as {boundary} or {later}')
-    if held is None and starts_on < period_start_holding(period, today):
+    current = period_start_holding(period, today)
+    if starts_on != (None if held is None else held.starts_on) and starts_on < current:
         raise ValueError(
-            f'starts_on={starts_on}: a new goal starts in the period holding today or later, from {period_start_holding(period, today)}'
+            f'starts_on={starts_on}: a goal starts in the period holding today or later, from {current}, '
+            'so no period closes before the goal was set'
         )
     ends_on = None if asked.get('ends_on') is None else checked_day(asked['ends_on'], 'ends_on')
     if ends_on is not None:

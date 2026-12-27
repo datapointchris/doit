@@ -84,3 +84,19 @@ def test_a_count_by_a_date_divides_down_and_an_amount_rolls_up():
     assert goals.finish_on(SITTINGS, 20, 5, third_week) == third_week
     assert goals.finish_on(SITTINGS, 5, 5, third_week) == dt.date(2027, 1, 10)
     assert goals.finish_on(SITTINGS, 5, 4, third_week) == dt.date(2027, 1, 17)
+
+    # A start never moves before the period holding today, whether the goal is new or held.
+    study = {'statement': 'Twenty sittings', 'measure': 'pursuit', 'measure_of': 'study', 'period': '1w', 'amount': 5}
+    for held, starts_on, kept in (
+        (None, '2026-12-21', '2026-12-21'),
+        (None, '2026-12-14', None),
+        (SITTINGS, '2026-12-07', '2026-12-07'),
+        (SITTINGS, '2026-11-30', None),
+        (SITTINGS, None, '2026-12-07'),
+    ):
+        asked = study if starts_on is None else {**study, 'starts_on': starts_on}
+        try:
+            found = goals.checked('twenty-sittings', asked, {'study': {'cadence': '2d'}}, third_week, held)['starts_on']
+        except ValueError:
+            found = None
+        assert found == kept, (held and held.name, starts_on)
