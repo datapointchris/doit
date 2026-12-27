@@ -77,8 +77,10 @@ func TestGoalVerbsSetShowAndReviewAPeriodThroughTheService(t *testing.T) {
 	if waiting := run(0, "goals", "periods", "list"); !strings.Contains(waiting, "No goal period waits for review") {
 		t.Errorf("doit goals periods list with none waiting printed:\n%s", waiting)
 	}
-	run(0, "goals", "set", "read-weekly", "--statement", "Read eight hours a week", "--measure", "pursuit",
-		"--measure-of", "read", "--period", "1w", "--amount", "480")
+	if set := run(0, "goals", "set", "read-weekly", "--statement", "Read eight hours a week", "--measure", "pursuit",
+		"--measure-of", "read", "--period", "1w", "--amount", "480"); !strings.Contains(set, "1h 00m of 8h · 7h 00m left") {
+		t.Errorf("doit goals set does not print where the period stands on one line:\n%s", set)
+	}
 	run(2, "goals", "set", "read-weekly")
 	if second := run(1, "goals", "set", "read-more", "--statement", "Read more", "--measure", "pursuit",
 		"--measure-of", "read", "--period", "1w", "--amount", "60"); !strings.Contains(second, "read-weekly") {
