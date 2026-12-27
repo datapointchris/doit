@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// Each setting the goal schema describes has a flag of `doit goals set`. The
-// service fills unit, and --minutes-per-unit sets rate_basis, so neither has one.
+// Each setting the goal schema describes has a flag of `doit goals set`. A
+// setting the schema marks readOnly is the service's, and --minutes-per-unit
+// sets rate_basis, so none of them has one.
 func TestEachGoalSettingTheSchemaDescribesHasAFlag(t *testing.T) {
 	data, err := os.ReadFile("../../../schemas/goal-records.schema.json")
 	if err != nil {
@@ -17,7 +18,9 @@ func TestEachGoalSettingTheSchemaDescribesHasAFlag(t *testing.T) {
 	var schema struct {
 		Definitions struct {
 			Settings struct {
-				Properties map[string]json.RawMessage `json:"properties"`
+				Properties map[string]struct {
+					ReadOnly bool `json:"readOnly"`
+				} `json:"properties"`
 			} `json:"settings"`
 		} `json:"definitions"`
 	}
@@ -25,7 +28,12 @@ func TestEachGoalSettingTheSchemaDescribesHasAFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	command := newGoalsSetCommand()
-	flagged := []string{"unit", "rate_basis"}
+	flagged := []string{"rate_basis"}
+	for key, setting := range schema.Definitions.Settings.Properties {
+		if setting.ReadOnly {
+			flagged = append(flagged, key)
+		}
+	}
 	for _, field := range goalFields {
 		flagged = append(flagged, field.key)
 		if command.Flags().Lookup(field.flag()) == nil {

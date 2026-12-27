@@ -43,13 +43,28 @@ function recordPath(kind: RecordKind, name: string): string {
   return `${BASE}/${kind}/${encodeURIComponent(name)}`
 }
 
-export async function listRecords(kind: RecordKind): Promise<StoredRecord[]> {
+// Where a goal covers a pursuit: the goal, and what a whole period of it asks of the pursuit.
+export interface Covered {
+  goal: string
+  asks: string
+}
+
+// A kind's records, and for the pursuits each one a goal covers, by name.
+export interface RecordList {
+  records: StoredRecord[]
+  covered: Record<string, Covered>
+}
+
+export async function listRecords(kind: RecordKind): Promise<RecordList> {
   try {
-    return (await read<{ records: StoredRecord[] }>(`${BASE}/${kind}`)).records
+    const read = await request<{ records: StoredRecord[]; state?: { covered?: Record<string, Covered> } }>(`${BASE}/${kind}`, {
+      holdsUnsaved: anyUnsaved.value,
+    })
+    return { records: read.records, covered: read.state?.covered ?? {} }
   } catch (error) {
     // The pursuits read answers 404 with no code while the register is empty.
     // The router's own 404 carries `unknown_route`, which stays a refusal.
-    if (kind === 'pursuits' && error instanceof Refused && error.status === 404 && !error.code) return []
+    if (kind === 'pursuits' && error instanceof Refused && error.status === 404 && !error.code) return { records: [], covered: {} }
     throw error
   }
 }

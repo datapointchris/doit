@@ -27,6 +27,20 @@
           :aria-labelledby="labelId(control)"
           :data-testid="`field-${control.key}`"
           autocomplete="off" />
+        <select
+          v-else-if="control.kind === 'choice'"
+          v-model="form.text[control.key]"
+          class="record-form__input record-form__input--choice"
+          :aria-labelledby="labelId(control)"
+          :data-testid="`field-${control.key}`">
+          <option value="">—</option>
+          <option
+            v-for="choice in choicesOf(control.key)"
+            :key="choice"
+            :value="choice">
+            {{ choice }}
+          </option>
+        </select>
         <label
           v-else-if="control.kind === 'switch'"
           class="record-form__switch">
@@ -134,11 +148,10 @@
 // form holds what is typed, and a save builds the settings from it.
 // `aria-labelledby` keeps the spelling that ARIA gives the attribute.
 import { computed, ref } from 'vue'
-import type { RecordKind } from '../api/records'
 import { FIELD_HELP } from '../records/field-help'
-import { CONTROLS, FIELDS_BLOCK, controlledKeys, type Control, type FormState } from '../records/forms'
+import { CONTROLS, FIELDS_BLOCK, controlledKeys, type Control, type FormKind, type FormState } from '../records/forms'
 
-const props = defineProps<{ kind: RecordKind }>()
+const props = defineProps<{ kind: FormKind }>()
 const form = defineModel<FormState>({ required: true })
 
 const help = computed(() => FIELD_HELP[props.kind].fields)
@@ -166,6 +179,13 @@ const fieldsSummary = computed(() => {
 
 // A pile's or cycle's block opens where it holds fields, since the form has no control for them.
 const fieldsOpen = ref(props.kind !== 'pursuits' && Boolean((form.value.yaml[FIELDS_BLOCK] ?? '').trim()))
+
+// The values a choice's schema names, and the one the form holds where the schema names it not.
+function choicesOf(key: string): readonly string[] {
+  const named = FIELD_HELP[props.kind].choices.get(key) ?? []
+  const held = form.value.text[key] ?? ''
+  return held && !named.includes(held) ? [...named, held] : named
+}
 
 function labelId(control: Control): string {
   return `record-${props.kind}-${control.label.replace(/\W+/g, '-')}`
@@ -223,6 +243,11 @@ function helpOf(control: Control): string {
 
 .record-form__input--short {
   width: 6rem;
+}
+
+.record-form__input--choice {
+  width: auto;
+  min-width: 14rem;
 }
 
 .record-form__input--long {
