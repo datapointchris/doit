@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -34,26 +33,12 @@ func (f *Failed) Error() string { return f.Message }
 
 // Run is the program's stdout, or a Failed naming what went wrong.
 func (p Program) Run(ctx context.Context) (string, error) {
-	return p.run(ctx, nil)
-}
-
-// RunShowing runs the program with its output on out, as a card printed
-// inline, rather than kept.
-func (p Program) RunShowing(ctx context.Context, out io.Writer) error {
-	_, err := p.run(ctx, out)
-	return err
-}
-
-func (p Program) run(ctx context.Context, shown io.Writer) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, p.Bound)
 	defer cancel()
 	command := exec.CommandContext(ctx, p.Argv[0], p.Argv[1:]...)
 	command.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
-	if shown != nil {
-		command.Stdout, command.Stderr = shown, shown
-	}
 	err := command.Run()
 	switch {
 	case errors.Is(err, exec.ErrNotFound):

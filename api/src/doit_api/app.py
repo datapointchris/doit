@@ -136,14 +136,6 @@ class CompletionBody(Strict):
     day: str | None = Field(None, description='The day it was done, YYYY-MM-DD. Today when omitted.')
 
 
-class NudgeBody(Strict):
-    interval_minutes: int | None = Field(None, gt=0)
-    every: str | None = Field(
-        None, description='The interval as a span in minutes or hours, such as 90m or 4h. Read in place of interval_minutes.'
-    )
-    last_nudged_at: str | None = Field(None, description='When the nudge last showed, ISO 8601 with an offset. Only moves later.')
-
-
 class DeskNudgeAnswerBody(Strict):
     """One answer to one desk nudge. Sent again with the same nudge and answer, it is stored once.
 
@@ -445,14 +437,6 @@ def create_app(
     def review_take_back(entry: str, day: str, caller: Person) -> dict:
         """Take back one day's completion. Its row stays at `/history/review_completions`, and sent again this removes nothing more."""
         return views.take_back_completion(entry, day, caller.who)
-
-    @api.get('/review/nudge')
-    def review_nudge(caller: Person) -> dict:
-        return views.nudge()
-
-    @api.put('/review/nudge')
-    def review_nudge_set(body: NudgeBody, caller: Person) -> dict:
-        return views.set_nudge(body.interval_minutes, body.last_nudged_at, body.every)
 
     @api.get('/desk-nudge')
     def desk_nudge_interval(caller: Person) -> dict:

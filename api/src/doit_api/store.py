@@ -25,8 +25,8 @@ A delete leaves the row in the table's `_history`. A completion's `done_on` is t
 day it says the thing happened, which an entry recorded late sets apart from when
 it was stored.
 
-**State the service keeps.** The offered counts, the standing draw, the evidence
-cache and the nudge are small rows the service rewrites. Offers are counted twice,
+**State the service keeps.** The offered counts, the standing draw and the
+evidence cache are small rows the service rewrites. Offers are counted twice,
 as a lifetime total and as a row per day, because a report over a window can only
 read the second.
 
@@ -367,6 +367,11 @@ CREATE TABLE warehouse_outbox (
 );
 """
 
+# doit has no shell nudge, so the row that held its interval and last showing goes.
+SHELL_NUDGE_DROPPED_SCHEMA = """
+DROP TABLE nudge;
+"""
+
 
 # The page's login attempts and browser sessions, as pybrowserlogin 0.2.0's
 # `sqlitestore.SCHEMA` declares them. It is copied rather than imported, so a
@@ -431,6 +436,7 @@ MIGRATIONS = (
     WEIGHT_DROPPED_SCHEMA,
     WAREHOUSE_OUTBOX_SCHEMA,
     add_journal_answers,
+    SHELL_NUDGE_DROPPED_SCHEMA,
     BROWSER_LOGIN_SCHEMA,
 )
 
@@ -440,7 +446,6 @@ MIGRATIONS = (
 NOT_SHIPPED = {
     'draws': 'the standing draw, rewritten at each draw',
     'evidence_cache': "the apps' last answers, rewritten at each read",
-    'nudge': "the shell nudge's interval and last showing, rewritten at each showing",
     'offer_counts': 'the lifetime total, which offer_counts_by_day holds day by day',
     'imports': 'nothing writes it',
     'browser_login_attempts': 'a login a browser has started, holding its PKCE verifier and nonce',
@@ -1039,20 +1044,3 @@ class Store:
     def put_focus(connection: sqlite3.Connection, row: dict, at: str) -> str:
         """Write one focus, as set or as ended, keeping what it replaced in `focuses_history`."""
         return Store.put(connection, 'focuses', row['focus_id'], {**row, 'emphasis': json.dumps(row['emphasis'], sort_keys=True)}, at)
-
-    def nudge(self) -> dict:
-        with self.connect() as connection:
-            row = connection.execute('SELECT interval_minutes, last_nudged_at FROM nudge WHERE singleton = 1').fetchone()
-        return {'interval_minutes': None, 'last_nudged_at': None} if row is None else dict(row)
-
-    @staticmethod
-    def set_nudge(connection: sqlite3.Connection, *, interval_minutes: int | None = None, last_nudged_at: str | None = None) -> None:
-        """Set whichever half is given, keeping the other; a nudge time only moves later."""
-        connection.execute('INSERT INTO nudge (singleton) VALUES (1) ON CONFLICT DO NOTHING')
-        if interval_minutes is not None:
-            connection.execute('UPDATE nudge SET interval_minutes = ? WHERE singleton = 1', (interval_minutes,))
-        if last_nudged_at is not None:
-            connection.execute(
-                'UPDATE nudge SET last_nudged_at = ? WHERE singleton = 1 AND (last_nudged_at IS NULL OR last_nudged_at < ?)',
-                (last_nudged_at, last_nudged_at),
-            )

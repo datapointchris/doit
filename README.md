@@ -62,7 +62,6 @@ doit pursuits log            # record one; whatever you leave out is asked for
 doit review edit             # the review register in your editor, starting from a one-item template
 doit review due              # what is due to revisit, most overdue first
 
-eval "$(doit shell init zsh)"         # in .zshrc: a nudge about due items, gated by doit review nudge-every
 eval "$(doit shell completion zsh)"   # in .zshrc: completion for the verbs and your pursuit names
 
 doit today                   # every record at once: what the day still owes, and what it has had
@@ -469,7 +468,6 @@ doit review due              # what is due to revisit or practice, most overdue 
 doit review done <id>        # record it done today
 doit review done <id> --on 2026-07-17  # record a day it was done, after the fact
 doit review undo <id>        # take back its newest completion
-doit review nudge-every 8h   # how often the shell's startup nudge may print
 ```
 
 The review register is one of the service's documents, edited with `doit review edit`. Each item
@@ -482,8 +480,7 @@ keeps the removed row, and `GET /api/v1/history/review_completions?key=<id>` rea
 moment it was taken back as its `valid_to`.
 
 The register's `practice:` block holds what you work through on a schedule, each entry with the same
-fields. `doit review done <id>` records one. The startup nudge leaves practice out. `doit today`
-counts it as its own checklist, so a deck of never-practiced items cannot bury the maintenance that
+fields. `doit review done <id>` records one. `doit today` counts it as its own checklist, so a deck of never-practiced items cannot bury the maintenance that
 is due. When a howto Lab has no schedule of its own, put it under a heading in the pursuits. The
 heading offers the Lab when its group comes round.
 
@@ -931,8 +928,8 @@ needs none of them.
   machine's client, which `doit auth login` writes. The login's tokens are in the system keychain.
 - **State** is `$XDG_STATE_HOME/doit/`. It holds any edit the service never took, and the desk
   nudge's clock and records.
-- **Cache** is `$XDG_CACHE_HOME/doit/`. It holds what the shell's completion and startup gate read
-  without asking the service, each rewritten by the command that fetches it. It also holds the desk
+- **Cache** is `$XDG_CACHE_HOME/doit/`. It holds what the shell's completion reads without asking
+  the service, each rewritten by the command that fetches it. It also holds the desk
   nudge panel's rows, which the watch rewrites.
 - **Runtime** is `$XDG_RUNTIME_DIR/doit/`, or `doit/` under logind's `/run/user/<uid>` or
   `$XDG_STATE_HOME` where that variable is unset. It holds `watch.sock`, where the desk nudge watch

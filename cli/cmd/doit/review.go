@@ -1,9 +1,7 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,15 +12,9 @@ import (
 	"github.com/datapointchris/gotermstyle"
 	"github.com/spf13/cobra"
 
-	"github.com/datapointchris/doit/cli/internal/deskfiles"
-	"github.com/datapointchris/doit/cli/internal/programs"
 	"github.com/datapointchris/doit/cli/internal/screens"
 	"github.com/datapointchris/doit/cli/internal/service"
 )
-
-// showBound is how long a due entry's `show` may run inside the shell nudge,
-// so a slow command cannot hold the next shell's printout.
-const showBound = 10 * time.Second
 
 func newReviewCommand() *cobra.Command {
 	cmd := goclikit.AsNamespace(&cobra.Command{
@@ -38,7 +30,7 @@ func newReviewCommand() *cobra.Command {
 	})
 	cmd.AddCommand(
 		newReviewDueCommand(), newReviewListCommand(), newReviewDoneCommand(), newReviewUndoCommand(),
-		newReviewEditCommand(), newReviewNudgeEveryCommand(), newReviewNudgeCommand(),
+		newReviewEditCommand(),
 	)
 	return cmd
 }
@@ -267,95 +259,4 @@ func editedOrExit(cmd *cobra.Command, name string) error {
 		return exitCode(1)
 	}
 	return nil
-}
-
-func newReviewNudgeEveryCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "nudge-every <duration>",
-		Short: "Set how often the startup nudge may fire",
-		Long: "Set how often the startup nudge may fire, on every machine.\n\n" +
-			"The nudge is what a new shell prints about due items, once `doit shell init` is in your rc.",
-		Example: "  doit review nudge-every 4h   at most every four hours, across every machine\n" +
-			"  doit review nudge-every 90m  at most every ninety minutes",
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			client, err := service.Open(cmd.Context())
-			if err != nil {
-				return err
-			}
-			held, err := client.SetNudge(cmd.Context(), map[string]string{"every": args[0]})
-			if err != nil {
-				return refusedAsTyped(err)
-			}
-			keepNudgeInterval(cmd.ErrOrStderr(), held.IntervalMinutes)
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Nudge interval set to %d minutes.\n", held.IntervalMinutes)
-			return nil
-		},
-	}
-}
-
-// keepNudgeInterval writes the interval where the shell gate reads it.
-func keepNudgeInterval(errOut io.Writer, minutes int) {
-	if err := deskfiles.WriteNudgeInterval(minutes); err != nil {
-		_, _ = fmt.Fprintln(errOut, "doit: the nudge interval the shell reads was not saved:", err)
-	}
-}
-
-func newReviewNudgeCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:    "nudge",
-		Short:  "The startup nudge, called by the shell gate rather than by hand",
-		Hidden: true,
-		Args:   cobra.NoArgs,
-		RunE:   func(cmd *cobra.Command, _ []string) error { return nudge(cmd) },
-	}
-}
-
-// nudge prints what is due once the interval has passed since it last showed
-// on any machine, and nothing when nothing is due. Each line collapses to the
-// entry, how late it is and what settles it, because a nudge interrupts. After
-// the roster, each due entry's `show` runs with its output inline.
-func nudge(cmd *cobra.Command) error {
-	ctx, out := cmd.Context(), cmd.OutOrStdout()
-	client, err := service.Open(ctx)
-	if err != nil {
-		return err
-	}
-	held, err := client.Nudge(ctx)
-	if err != nil {
-		return err
-	}
-	keepNudgeInterval(cmd.ErrOrStderr(), held.IntervalMinutes)
-	if !held.Show {
-		return nil
-	}
-	if _, err := client.SetNudge(ctx, map[string]string{"last_nudged_at": time.Now().Format(time.RFC3339)}); err != nil {
-		return err
-	}
-	if len(held.Due) == 0 {
-		return nil
-	}
-	palette := gotermstyle.PaletteFor(os.Stdout)
-	if err := screens.ReviewNudge(out, held, screens.TerminalWidths(), palette); err != nil {
-		return err
-	}
-	for _, entry := range held.Due {
-		ranShow(ctx, out, entry)
-	}
-	_, err = fmt.Fprintln(out, "Done:  "+palette.Paint(gotermstyle.CodeCyan, "doit review done <id>"))
-	return err
-}
-
-// ranShow runs a due entry's `show` through sh, because a register entry is
-// written by hand and may hold a pipeline. Its output prints inline, never
-// captured or trimmed, and it is stopped after showBound.
-func ranShow(ctx context.Context, out io.Writer, entry service.ReviewEntry) {
-	if entry.Show == "" {
-		return
-	}
-	err := programs.Program{Argv: []string{"sh", "-c", entry.Show}, Bound: showBound}.RunShowing(ctx, out)
-	var failed *programs.Failed
-	if errors.As(err, &failed) && failed.TimedOut {
-		_, _ = fmt.Fprintf(out, "  %s: show stopped after %s\n", terminalcontrol.Strip(entry.ID), showBound)
-	}
 }

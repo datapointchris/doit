@@ -34,16 +34,11 @@ The Python in `src/doit` is the rules that the service runs, and holds no comman
 - **`cli/internal/login` holds the login's identifiers for the product `doit`**: the config file,
   the keychain service `doit-cli`, and `$XDG_STATE_HOME/doit` for the fallback token file and the
   refresh lock. Each desk's login lives under them, so changing any one logs every desk out.
-- **`cli/internal/deskfiles` writes two files in `$XDG_CACHE_HOME/doit/` that a Tab or a new shell
-  reads without asking the service.**
-  - `next-names.txt` holds one `name<TAB>description` line per pursuit, sorted by name. Each command
-    that fetches the pursuits rewrites it. `doit __complete` reads it on each Tab after
-    `pursuits log` or `pursuits skip`.
-  - `nudge-interval-minutes` holds the shell nudge's interval in whole minutes. Each command that
-    reads the interval rewrites it, through `keepNudgeInterval`. The gate that
-    `doit shell init zsh` prints reads it with no process started.
-
-  The contract test fails where either reader looks at another path.
+- **`cli/internal/deskfiles` writes `next-names.txt` in `$XDG_CACHE_HOME/doit/`, which a Tab reads
+  without asking the service.** It holds one `name<TAB>description` line per pursuit, sorted by
+  name. Each command that fetches the pursuits rewrites it. `doit __complete` reads it on each Tab
+  after `pursuits log` or `pursuits skip`. The contract test fails where the reader looks at
+  another path.
 - **`cli/internal/service` is the Go client of the service.** A route's call is a method that names
   the path and the Go type of its answer. Each field that type declares without `omitempty` is one
   the verb needs, and an answer lacking it is refused with the service's version, never drawn empty.
@@ -141,8 +136,6 @@ The Go binary starts these:
   `doit pursuits log`, stopped after 30 seconds by `OnLogBound`. It runs after the log's check has
   named the item and before the log is posted, so the journal records how it ended. It asks first
   unless `--yes` is passed, and runs nothing where nobody can answer.
-- **A review item's `show`**, as `sh -c <show>`, by `ranShow` in `cli/cmd/doit/review.go`, inside
-  `doit review nudge`, stopped after 10 seconds by `showBound`.
 - **The browser**, through goclilogin's `OpenBrowser`, which runs pkg/browser's `xdg-open` or `open`,
   at `doit auth login`.
 - **`webviewrs -n doit-panel -t "doit panel" --dark --close-on-blur <url>`**, by `panelWindowArgv` in
@@ -195,8 +188,8 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
   round-trips it through the editor. Never in the repo: it is personal, and the repo is public.
   A save names the version it loaded, and an edit kept on a desk keeps that version beside it in
   `$XDG_STATE_HOME/doit/<name>-unsaved.version`.
-- **Records** — the journal, review completions, offered counts, forecast readings and the nudge's
-  last showing, in the service's store. A Go verb reaches them only through `cli/internal/service`.
+- **Records** — the journal, review completions, offered counts, forecast readings and the desk
+  nudge's answers, in the service's store. A Go verb reaches them only through `cli/internal/service`.
   Each change to them ships to the warehouse as it commits, except in the tables
   `store.NOT_SHIPPED` names. A program outside doit reads them there, from
   `silver.doit_journal_events`, `silver.doit_review_completions`,
