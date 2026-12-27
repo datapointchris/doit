@@ -336,32 +336,23 @@ def lanes_part(day: today.Day) -> list[dict]:
     return found
 
 
-def condensed_pursuits(day: today.Day, register: dict, usual: dict, items: dict[str, dict]) -> dict:
-    """Each listed pursuit, owed ones first, as a chip that logs it or as the task rows of one that writes through.
+def condensed_pursuits(whole: dict) -> dict:
+    """Version 1's pursuit rows, owed ones first, as a chip that logs each or as the task rows of one that writes through.
 
     A chip's choices are the ones the panel lists behind its ▾, such as a
     course's next chapters, and carry no key. A task row is a choice that a
-    write-through pursuit's log completes, and carries its key.
+    write-through pursuit's log completes, and carries its key. The rows come
+    from `pursuits_part`, so both versions list a pursuit by one rule.
     """
-    lane = due_lane(day, lanes.PURSUITS)
-    if lane is not None and not lane.available:
-        return {'status': 'unavailable', 'reason': lane.reason or None, 'chips': [], 'tasks': []}
-    owed = {row.completes.ref for row in lane.rows if row.completes} if lane is not None else set()
     chips, tasks = [], []
-    for name in listed_pursuits(day):
-        config = register.get(name) or {}
-        choices, choices_error = choices_of(name, config, items.get(name)) if lists_choices(config) else ([], None)
-        shared = {
-            'description': config.get('description') or '',
-            'unit': unit_of(config),
-            'owed': name in owed,
-            'usual_minutes': usual.get(name),
-        }
-        if writes_through(config):
-            tasks.append({'pursuit': name, **shared, 'choices': choices, 'choices_error': choices_error})
+    for row in whole['rows']:
+        shared = {field: row[field] for field in ('description', 'unit', 'owed', 'usual_minutes')}
+        listed = {'choices': row['items'], 'choices_error': row['items_error']}
+        if row['writes_through']:
+            tasks.append({'pursuit': row['name'], **shared, **listed})
         else:
-            chips.append({'name': name, **shared, **pursuit_completion(name, config), 'choices': choices, 'choices_error': choices_error})
-    return {'status': 'ok', 'reason': None, 'chips': chips, 'tasks': tasks}
+            chips.append({'name': row['name'], **shared, 'key': row['key'], 'completes': row['completes'], **listed})
+    return {'status': whole['status'], 'reason': whole['reason'], 'chips': chips, 'tasks': tasks}
 
 
 def condensed_habits(day: today.Day, result: sources.Result | None) -> dict:
@@ -431,7 +422,7 @@ def view(
         return {
             **shared,
             'suggestion': without_figures(suggested),
-            'pursuits': condensed_pursuits(day, register, usual, items),
+            'pursuits': condensed_pursuits(pursuits_part(day, register, usual, days, items)),
             'habits': condensed_habits(day, life),
             'lanes': lanes_part(day),
             'problems': problems,

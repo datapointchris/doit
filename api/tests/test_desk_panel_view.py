@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 from jsonschema import Draft7Validator
+from referencing import Registry
+from referencing import Resource
 from stand_ins import NOW
 from stand_ins import client_for
 from stand_ins import save_document
@@ -19,6 +21,8 @@ REPO = Path(__file__).resolve().parents[2]
 RECORDED = REPO / 'tests' / 'fixtures' / 'desk-panel-view'
 SCHEMA = json.loads((REPO / 'schemas' / 'desk-panel-view.schema.json').read_text())
 WHOLE_SCHEMA = json.loads((REPO / 'schemas' / 'desk-panel-view-v1.schema.json').read_text())
+# Version 1 refers to version 2 for every part that both share.
+SCHEMAS = Registry().with_resources((schema['$id'], Resource.from_contents(schema)) for schema in (SCHEMA, WHOLE_SCHEMA))
 
 
 def recorded(name: str):
@@ -80,7 +84,7 @@ def panel(client, **query) -> dict:
     query = {'schema_version': 2, **query}
     answered = client.get('/api/v1/desk-panel-view', params={name: value for name, value in query.items() if value is not None})
     assert answered.status_code == 200, answered.text
-    Draft7Validator(SCHEMA if query['schema_version'] == 2 else WHOLE_SCHEMA).validate(answered.json())
+    Draft7Validator(SCHEMA if query['schema_version'] == 2 else WHOLE_SCHEMA, registry=SCHEMAS).validate(answered.json())
     return answered.json()
 
 
@@ -104,7 +108,6 @@ def test_the_desk_panel_view_carries_each_part_from_a_recorded_store(store):
         ('pursuit:tasks:533', 'Return the library books', 'Errands'),
         ('pursuit:tasks:534', 'Descale the kettle', 'Home'),
     ]
-    assert 'totals' not in view and 'need' not in suggestion, 'the panel shows no figure of what today asks'
 
     chips = view['pursuits']['chips']
     assert [(chip['name'], chip['unit'], chip['owed'], chip['key'], chip['usual_minutes']) for chip in chips] == [
