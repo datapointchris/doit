@@ -111,6 +111,14 @@ function numberOf(typed: string): number | string {
   return typed.trim() !== '' && Number.isFinite(value) ? value : typed
 }
 
+// The fields of `settings` in the order `order` holds them, then the rest as
+// built, so a line diff against `order` shows only the fields that changed.
+export function inKeyOrderOf(settings: Settings, order: Settings): Settings {
+  const first = Object.keys(order).filter((key) => key in settings)
+  const rest = Object.keys(settings).filter((key) => !(key in order))
+  return Object.fromEntries([...first, ...rest].map((key) => [key, settings[key]]))
+}
+
 export type Built = { settings: Settings } | { refusal: string }
 
 function parsedYaml(label: string, text: string): { value: unknown } | { refusal: string } {
@@ -121,8 +129,9 @@ function parsedYaml(label: string, text: string): { value: unknown } | { refusal
   }
 }
 
-// The settings a save sends, built from what the form holds. Only a block the
-// page cannot read as YAML is refused here: the service checks everything else.
+// The settings a save sends, built from what the form holds. The page refuses
+// a block that is not YAML, a fields block that is not a mapping, and a fields
+// block naming a field that a control holds. The service checks every value.
 export function settingsOf(kind: RecordKind, form: FormState): Built {
   const settings: Settings = {}
   for (const control of CONTROLS[kind]) {

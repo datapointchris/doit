@@ -35,7 +35,10 @@ test('adds a pursuit, changes its pace, is refused on a stale save, saves again,
   await page.getByTestId('field-delay_cost').fill('3')
   await page.getByTestId('record-save').click()
   await expect(page.getByTestId('notice-refusal')).toContainText('moved since this write loaded it')
-  await expect(page.getByTestId('record-stored')).toContainText('description: Call someone')
+  // The other writer changed the description and the page changed the delay cost, so only those two lines differ.
+  const storedDiff = page.getByTestId('record-stored')
+  await expect(storedDiff.locator('[data-kind="removed"]')).toHaveText(['- description: Call someone', '- delay_cost: 2'])
+  await expect(storedDiff.locator('[data-kind="added"]')).toHaveText(['+ description: See or call someone', '+ delay_cost: 3'])
   await page.getByTestId('record-keep-edit').click()
   await page.getByTestId('record-save').click()
   await expectSaved(page)

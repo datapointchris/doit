@@ -164,7 +164,7 @@ import TextDiff from '../components/TextDiff.vue'
 import { when } from '../components/when'
 import { editKey, edits, isUnsavedEdit } from '../records/edits'
 import { FIELD_HELP } from '../records/field-help'
-import { emptyForm, formOf, settingsOf, yamlOf } from '../records/forms'
+import { emptyForm, formOf, inKeyOrderOf, settingsOf, yamlOf } from '../records/forms'
 
 const props = defineProps<{ kind: RecordKind; name: string | null }>()
 const router = useRouter()
@@ -214,7 +214,7 @@ const storedDiff = computed(() => {
   if (!stored.value || !edit.value) return []
   const held = yamlOf(stored.value.settings)
   const built = settingsOf(props.kind, edit.value.form)
-  return lineDiff(held, 'settings' in built ? yamlOf(built.settings) : held)
+  return lineDiff(held, 'settings' in built ? yamlOf(inKeyOrderOf(built.settings, stored.value.settings)) : held)
 })
 
 function messageOf(error: unknown): string {
@@ -223,6 +223,13 @@ function messageOf(error: unknown): string {
 
 function isCurrent(kind: RecordKind, name: string | null): boolean {
   return kind === props.kind && name === props.name
+}
+
+// How a write on one record ended. Where the person has moved to another
+// record since, the notice names the record it is about.
+function report(kind: RecordKind, name: string | null, ended: Notice) {
+  if (isCurrent(kind, name)) notice.value = ended
+  else notice.value = { ...ended, text: `${name ?? `The new ${KIND_WORDS[kind]}`}: ${ended.text}` }
 }
 
 async function readList(kind: RecordKind): Promise<StoredRecord[] | null> {
@@ -269,14 +276,24 @@ async function open([kind, name]: [RecordKind, string | null], before?: [RecordK
   if (name === null) edits[key] ??= { kind, loaded: null, name: '', form: emptyForm(kind) }
   const read = await readList(kind)
   if (name === null || !isCurrent(kind, name)) return
-  if (!edits[key]) {
-    if (read === null) return
-    const record = read.find((held) => held.name === name)
-    if (!record) {
-      loadRefusal.value = `The service holds no ${KIND_WORDS[kind]} named ${name}.`
+  // An edit holding input stays as typed, and a stale save of it is refused.
+  // Any other edit starts again from what the service holds now.
+  const held = edits[key]
+  if (!held || !isUnsavedEdit(kind, name)) {
+    if (read === null && !held) {
+      loadRefusal.value = `${name} could not be opened, because the ${kind} could not be read.`
+      versionsRefusal.value = listRefusal.value
       return
     }
-    edits[key] = { kind, loaded: record, name, form: formOf(kind, record.settings) }
+    if (read !== null) {
+      const record = read.find((found) => found.name === name)
+      if (!record) {
+        delete edits[key]
+        loadRefusal.value = `The service holds no ${KIND_WORDS[kind]} named ${name}.`
+        return
+      }
+      edits[key] = { kind, loaded: record, name, form: formOf(kind, record.settings) }
+    }
   }
   await readVersions(kind, name)
 }
@@ -292,6 +309,8 @@ async function save() {
     notice.value = { kind: 'refusal', text: built.refusal }
     return
   }
+  // The record this save is for, null while it is a record to create.
+  const savedName = editing.loaded ? editing.name : null
   saving.value = true
   notice.value = null
   try {
@@ -311,13 +330,17 @@ async function save() {
     const written = await setRecord(kind, name, built.settings, editing.loaded.version)
     editing.loaded = written.record
     editing.form = formOf(kind, written.record.settings)
-    stored.value = null
-    notice.value = written.changed
-      ? { kind: 'saved', text: `${name} now stands at version ${written.record.version}.` }
-      : { kind: 'note', text: `${name} already held these settings, so nothing was written.` }
+    if (isCurrent(kind, name)) stored.value = null
+    report(
+      kind,
+      name,
+      written.changed
+        ? { kind: 'saved', text: `${name} now stands at version ${written.record.version}.` }
+        : { kind: 'note', text: `${name} already held these settings, so nothing was written.` },
+    )
     await Promise.all([readList(kind), readVersions(kind, name)])
   } catch (error) {
-    notice.value = { kind: 'refusal', text: messageOf(error) }
+    report(kind, savedName, { kind: 'refusal', text: messageOf(error) })
     if (error instanceof Refused && error.status === 409 && editing.loaded) await showStored(kind, editing.name)
   } finally {
     saving.value = false
@@ -336,8 +359,8 @@ async function remove() {
     noticeAfterMove = { kind: 'saved', text: `${name} is removed. Its saved versions keep it.` }
     await router.push(`/${kind}`)
   } catch (error) {
-    confirmingRemove.value = false
-    notice.value = { kind: 'refusal', text: messageOf(error) }
+    if (isCurrent(kind, name)) confirmingRemove.value = false
+    report(kind, name, { kind: 'refusal', text: messageOf(error) })
     if (error instanceof Refused && error.status === 409) await showStored(kind, name)
   } finally {
     removing.value = false
