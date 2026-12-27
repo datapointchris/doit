@@ -14,7 +14,8 @@
     "priced_hours",
     "free_hours",
     "over_hours",
-    "free_minutes_per_day",
+    "hours_outside_pursuits",
+    "forecast_day_minutes",
     "unpriced_rows",
     "failed_sources",
     "proposed",
@@ -68,12 +69,18 @@
       ],
       "description": "How far priced_hours runs past stated_hours, or 0. Null where no hours are stated."
     },
-    "free_minutes_per_day": {
+    "hours_outside_pursuits": {
+      "type": "number",
+      "minimum": 0,
+      "description": "The sum of every priced row that names no pursuit: the fleet, each taken row holding no pursuit, each habit on its own row, and each goal with no pursuit."
+    },
+    "forecast_day_minutes": {
       "type": [
         "number",
         "null"
       ],
-      "description": "free_hours over 7 days in minutes, and 0 where none are free. It is the forecast's day. Null where no hours are stated or a read the fit needs failed, so the forecast keeps budget_minutes."
+      "minimum": 0,
+      "description": "The forecast's day: stated_hours less hours_outside_pursuits, over 7 days in minutes, and 0 where none are left. The forecast walks every pursuit itself, so a row that names one stays in the day. Null where no hours are stated or a read the fit needs failed, so the forecast keeps budget_minutes."
     },
     "unpriced_rows": {
       "type": "integer",

@@ -257,7 +257,8 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
   `$XDG_STATE_HOME/doit/<name>-unsaved.version`.
 - **The tracked week** — one versioned row in `tracked_week`, which `doit tracked-week set` and
   `PUT /api/v1/tracked-week` replace whole. The forecast takes its day through
-  `forecast.daily_budget`: the fit's free hours where `hours` is stated, else `budget_minutes`.
+  `forecast.daily_budget`: where `hours` is stated, those hours less each fit row that names no
+  pursuit, else `budget_minutes`.
   `doit/tracked_week.py` holds the rules for its values, and `doit/fit.py` prices the week.
 - **Pursuit records** — one row for each pursuit, pile and cycle, in `pursuits`, `piles` and
   `pursuit_cycles`, each with its `notes`, the login that last wrote it and its place in the

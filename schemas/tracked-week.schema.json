@@ -67,12 +67,12 @@
       ],
       "exclusiveMinimum": 0,
       "maximum": 1440,
-      "description": "The minutes a day the forecast takes as free, as the tracked week states them. Null where it states none."
+      "description": "The minutes a day the forecast takes as free where hours is null or a read the fit needs fails, as the tracked week states them. Null where it states none."
     },
     "forecast_day_minutes": {
       "type": "integer",
       "minimum": 0,
-      "description": "The minutes a day a forecast takes as free. Where hours is stated and every read the fit needs answers, it is the fit's free hours spread over 7 days, and 0 where the priced rows ask every hour. Otherwise it is budget_minutes, or the forecast's default where that is null."
+      "description": "The minutes a day a forecast takes as free. Where hours is stated and every read the fit needs answers, it is hours less each fit row that names no pursuit, spread over 7 days, and 0 where those rows ask every hour. The forecast spends that day on the pursuits itself. Otherwise it is budget_minutes, or the forecast's default where that is null."
     },
     "forecast_day_source": {
       "enum": [
@@ -80,7 +80,7 @@
         "budget_minutes",
         "default"
       ],
-      "description": "Where forecast_day_minutes came from: the fit's free hours, the tracked week's budget_minutes, or the forecast's default."
+      "description": "Where forecast_day_minutes came from: the fit, the tracked week's budget_minutes, or the forecast's default."
     },
     "forecast_day_failed": {
       "type": "array",
@@ -91,7 +91,7 @@
     },
     "forecast_day_text": {
       "type": "string",
-      "description": "Where the day came from, in words: \"the tracked week's 6.2h free of 84h, over 7 days\", \"the priced rows ask 95.4h of 84h, so no time is free\", or \"the budget the tracked week states, as the clickhouse read the fit needs failed\"."
+      "description": "Where the day came from, in words: \"84h less the 67.5h that rows naming no pursuit ask, over 7 days\", \"the rows naming no pursuit ask 85.0h of 84h, so no time is left for the pursuits\", or \"the budget the tracked week states, as the clickhouse read the fit needs failed\"."
     },
     "edited_by": {
       "type": [

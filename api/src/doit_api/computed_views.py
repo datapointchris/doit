@@ -989,7 +989,7 @@ class Views:
         """Take a forecast from the register, the focus and the tracked week as they stand, and store it.
 
         The day is ``budget`` where one is asked, and otherwise `forecast.daily_budget`'s:
-        the fit's free hours where the tracked week states hours, else its budget.
+        where the tracked week states hours, those hours less each fit row naming no pursuit, else its budget.
         """
         config, now = self.registered(), self.now()
         budget_from = self.daily_budget(config, now, budget)

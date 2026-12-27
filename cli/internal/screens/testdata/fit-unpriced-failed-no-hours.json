@@ -7,7 +7,8 @@
   "priced_hours": 20.177777777777777,
   "free_hours": null,
   "over_hours": null,
-  "free_minutes_per_day": null,
+  "hours_outside_pursuits": 0.5833333333333334,
+  "forecast_day_minutes": null,
   "unpriced_rows": 2,
   "failed_sources": [
     "clickhouse"

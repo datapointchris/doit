@@ -121,7 +121,7 @@ def test_the_fit_and_week_reproduce_the_pitch_from_invented_records(store):
     pursuit_rows = [(row['name'], row['hours_text']) for row in found['rows'] if row['kind'] == 'pursuit']
 
     assert found['summary_text'] == 'priced rows ask 95.4h of 84h: 11.4h over, with 9 rows unpriced'
-    assert (found['week_text'], found['free_minutes_per_day'], found['failed_sources']) == ('week of Mon 21 Dec', 0.0, [])
+    assert (found['week_text'], found['hours_outside_pursuits'], found['failed_sources']) == ('week of Mon 21 Dec', 67.5, [])
     assert asked[-1] == {'param_since': '2026-11-23', 'param_until': '2026-12-21'}
     assert (rows['fleet, hours with Claude']['hours'], rows['fleet, hours with Claude']['basis']) == (
         57.5,
@@ -234,7 +234,7 @@ def test_the_fit_names_each_unpriced_row_and_shows_a_failed_warehouse_read_as_fa
     assert (rows['pushups']['hours_text'], rows['pushups']['basis']) == ('0.6h', '5m a day, from life')
     assert rows['floss']['unpriced'] == 'life holds no minutes for it yet'
     assert 'old' not in rows
-    assert (found['failed_sources'], found['free_minutes_per_day'], found['unpriced_rows']) == (['clickhouse'], None, 2)
+    assert (found['failed_sources'], found['forecast_day_minutes'], found['unpriced_rows']) == (['clickhouse'], None, 2)
     assert found['summary_text'] == 'priced rows ask 20.2h of 84h: 63.8h free, with 2 rows unpriced and the clickhouse read failed'
     Draft7Validator(TRACKED_WEEK_SCHEMA).validate(tracked)
     assert (tracked['forecast_day_minutes'], tracked['forecast_day_source'], tracked['forecast_day_failed']) == (
@@ -248,21 +248,25 @@ def test_the_fit_names_each_unpriced_row_and_shows_a_failed_warehouse_read_as_fa
 
 
 def test_the_forecast_takes_its_day_from_the_fit(store):
-    """The fit's free hours over 7 days are the day, free hours of zero give a day of 0, and a budget asked comes first."""
+    """The day is the week less the rows naming no pursuit, so a week holding read exactly forecasts read, and an asked budget wins."""
     clock = Clock(local('2026-12-26', 20))
     client = client_for(store, apps={'life': life([])}, clock=clock, clickhouse=warehouse(FLEET_WEEKS))
     registered(client, {'read': PITCH_PURSUITS['read']})
 
-    free = set_week(client, hours=84, taken={'job': 10}, budget_minutes=90)
-    spread = client.post('/api/v1/forecasts', json={}).json()
-    full = set_week(client, hours=75.5, taken={'job': 10}, budget_minutes=90)
-    nothing_free = client.post('/api/v1/forecasts', json={}).json()
+    spare = set_week(client, hours=84, taken={'job': 10}, budget_minutes=90)
+    exact = set_week(client, hours=75.5, taken={'job': 10}, budget_minutes=90)
+    held = client.post('/api/v1/forecasts', json={}).json()
+    full = set_week(client, hours=67.5, taken={'job': 10}, budget_minutes=90)
+    nothing_left = client.post('/api/v1/forecasts', json={}).json()
     asked = client.post('/api/v1/forecasts', json={'budget_minutes': 45}).json()
 
-    # 84 hours less 57.5 of the fleet, 10 of the job and 8 of read leave 8.5, which is 72.9 minutes a day.
-    assert (free['forecast_day_minutes'], free['forecast_day_source']) == (73, 'fit')
-    assert free['forecast_day_text'] == "the tracked week's 8.5h free of 84h, over 7 days"
-    assert (spread['budget_minutes'], spread['day_source']) == (73, 'fit')
-    assert (full['forecast_day_minutes'], full['forecast_day_text']) == (0, 'the priced rows ask 75.5h of 75.5h, so no time is free')
-    assert (nothing_free['budget_minutes'], nothing_free['day_text']) == (0, 'the priced rows ask 75.5h of 75.5h, so no time is free')
+    # 84 hours less 57.5 of the fleet and 10 of the job leave 16.5 for read, which is 141.4 minutes a day.
+    assert (spare['forecast_day_minutes'], spare['forecast_day_source']) == (141, 'fit')
+    assert spare['forecast_day_text'] == '84h less the 67.5h that rows naming no pursuit ask, over 7 days'
+    # 75.5 hours hold the fleet, the job and read's 8 exactly, so the walk has read's 8 hours to spend on it.
+    assert (exact['forecast_day_minutes'], held['budget_minutes'], held['day_source']) == (69, 69, 'fit')
+    assert held['horizons']['7']['read']['minutes'] > 0
+    zero = 'the rows naming no pursuit ask 67.5h of 67.5h, so no time is left for the pursuits'
+    assert (full['forecast_day_minutes'], full['forecast_day_text']) == (0, zero)
+    assert (nothing_left['budget_minutes'], nothing_left['day_text']) == (0, zero)
     assert (asked['budget_minutes'], asked['day_source']) == (45, 'asked')

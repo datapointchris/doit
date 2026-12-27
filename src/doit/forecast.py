@@ -30,9 +30,11 @@ pursuit and printed, because a forecast resting on eight defaults is a different
 claim from one resting on eight measurements, and nothing else on screen would
 say which you are reading.
 
-**What a day holds.** The fit's free hours a day, where the tracked week
-states its hours: the week less every row `doit fit` prices, over seven days,
-and 0 where the rows ask the whole week or more. Where the week states no
+**What a day holds.** Where the tracked week states its hours, the week less
+each row `doit fit` prices that names no pursuit, over seven days: the fleet,
+each taken row that holds no pursuit, each habit on its own row, and each goal
+with no pursuit. The walk spends the rest on the pursuits, so a pursuit's own
+row stays in the day. It is 0 where those rows ask the whole week or more. Where the week states no
 hours, or a read the fit needs failed, it is the tracked week's
 ``budget_minutes``, set with ``doit tracked-week set --budget-minutes``, and
 :data:`DEFAULT_BUDGET_MINUTES` where the week states none. :func:`daily_budget`
@@ -97,20 +99,25 @@ class DailyBudget(NamedTuple):
 
 
 def daily_budget(week: TrackedWeek | None, found: fit.Fit | None, asked: int | None = None) -> DailyBudget:
-    """The forecast's day: ``asked`` first, then the fit's free hours where the week states hours, then the budget.
+    """The forecast's day: ``asked`` first, then the fit where the week states hours, then the budget.
 
-    ``found`` is the fit, read only where the week states hours. A failed read
-    in it leaves the day on the budget, naming the source. Free hours of zero
-    or below give a day of 0, and its text says that no time is free.
+    ``found`` is the fit, read only where the week states hours. Its day is the
+    week less the priced rows that name no pursuit, because the walk spends the
+    rest on the pursuits itself. A failed read in it leaves the day on the
+    budget, naming the source. Where those rows ask the whole week, the day is
+    0, and its text says that no time is left for the pursuits.
     """
     if asked is not None:
         return DailyBudget(asked, DAY_ASKED, (), 'the budget this forecast was asked for')
-    per_day = None if found is None else found.free_minutes_per_day
+    per_day = None if found is None else found.forecast_day_minutes
     if week is not None and week.hours is not None and found is not None and per_day is not None:
-        free = found.free_hours or 0.0
-        if free <= 0:
-            return DailyBudget(0, DAY_FROM_FIT, (), f'the priced rows ask {found.priced_hours:.1f}h of {week.hours:g}h, so no time is free')
-        return DailyBudget(round(per_day), DAY_FROM_FIT, (), f"the tracked week's {free:.1f}h free of {week.hours:g}h, over 7 days")
+        outside = found.hours_outside_pursuits
+        if outside >= week.hours:
+            text = f'the rows naming no pursuit ask {outside:.1f}h of {week.hours:g}h, so no time is left for the pursuits'
+            return DailyBudget(0, DAY_FROM_FIT, (), text)
+        return DailyBudget(
+            round(per_day), DAY_FROM_FIT, (), f'{week.hours:g}h less the {outside:.1f}h that rows naming no pursuit ask, over 7 days'
+        )
     failed = tuple(failure.source for failure in found.failed) if found is not None and week is not None and week.hours is not None else ()
     why = f', as the {" and ".join(failed)} read the fit needs failed' if failed else ''
     if week is not None and week.budget_minutes is not None:

@@ -18,8 +18,9 @@ func newForecastCommand() *cobra.Command {
 		Short: "Your pursuits run forward, to show whether their paces fit your days",
 		Long: "Your pursuits run forward, to show whether their paces fit your days.\n\n" +
 			"A forecast runs the register, the document `doit pursuits edit` opens, through the real\n" +
-			"draw, and stores what it predicted. Each day holds the minutes that the tracked week\n" +
-			"takes as free, which `doit tracked-week set --budget-minutes` sets. Once enough time\n" +
+			"draw, and stores what it predicted. Each day holds the forecast's day that `doit\n" +
+			"tracked-week show` names: what the tracked hours leave for the pursuits, or the budget\n" +
+			"that `doit tracked-week set --budget-minutes` sets where no hours are stated. Once enough time\n" +
 			"has passed, a trend grades that against what you logged.",
 		Example: "  doit forecast run    take a forecast now and store it\n" +
 			"  doit forecast show   read the newest one back\n" +
@@ -36,7 +37,7 @@ func newForecastRunCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Take a forecast from the register as it stands, and store it",
-		Example: "  doit forecast run               at the daily budget the tracked week declares\n" +
+		Example: "  doit forecast run               at the day the tracked week gives a forecast\n" +
 			"  doit forecast run --budget 120  what two hours a day would get done\n" +
 			"  doit forecast run --json        the same reading as data",
 		Args: cobra.NoArgs,

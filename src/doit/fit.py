@@ -23,6 +23,10 @@ so its pursuit keeps its own pace and its own row, and the goal's row is
 unpriced. A row whose read failed shows no figure, and the fit names its source,
 so the forecast's day stays off a fit that a failed read left short.
 
+The forecast's day is the stated week less only the priced rows that name no
+pursuit, over seven days. The forecast walks every pursuit itself, so a row that
+names one, whatever its kind, is time the walk spends rather than time it loses.
+
 The week view reads the same goal and pursuit rows: each goal's period holding
 today and each uncovered pursuit's Monday week, done against what it asks, with
 the days that carried a sitting.
@@ -157,12 +161,20 @@ class Fit:
         return None if self.stated is None else self.stated - self.priced_hours
 
     @property
-    def free_minutes_per_day(self) -> float | None:
-        """The free hours a day, in minutes, and 0 where none are free. None where no hours are stated or a read failed."""
-        free = self.free_hours
-        if free is None or self.failed:
+    def hours_outside_pursuits(self) -> float:
+        """What the priced rows naming no pursuit ask: the fleet, each taken row holding none, each habit, and each goal with no pursuit."""
+        return sum(row.hours for row in self.rows if row.hours is not None and row.pursuit is None)
+
+    @property
+    def forecast_day_minutes(self) -> float | None:
+        """The forecast's day: the stated week less `hours_outside_pursuits`, over 7 days in minutes, and 0 where none are left.
+
+        The forecast walks every pursuit itself, so a row that names a pursuit
+        stays in the day. None where no hours are stated or a read failed.
+        """
+        if self.stated is None or self.failed:
             return None
-        return max(free, 0.0) * MINUTES_AN_HOUR / DAYS_A_WEEK
+        return max(self.stated - self.hours_outside_pursuits, 0.0) * MINUTES_AN_HOUR / DAYS_A_WEEK
 
 
 def monday_of(day: dt.date) -> dt.date:
@@ -516,7 +528,6 @@ def row_answer(row: Row) -> dict:
 def answered(found: Fit, habits: Sequence[Habit] | Failed, now: dt.datetime) -> dict:
     """`doit fit --json`, which schemas/week-fit.schema.json describes."""
     free = found.free_hours
-    per_day = found.free_minutes_per_day
     proposed = ', '.join(f'{name} at {count_text(amount)}' for name, amount in found.proposed.items())
     return {
         'schema_version': FIT_SCHEMA_VERSION,
@@ -527,7 +538,8 @@ def answered(found: Fit, habits: Sequence[Habit] | Failed, now: dt.datetime) -> 
         'priced_hours': found.priced_hours,
         'free_hours': free,
         'over_hours': None if free is None else max(-free, 0.0),
-        'free_minutes_per_day': per_day,
+        'hours_outside_pursuits': found.hours_outside_pursuits,
+        'forecast_day_minutes': found.forecast_day_minutes,
         'unpriced_rows': len(found.unpriced),
         'failed_sources': [failure.source for failure in found.failed],
         'proposed': found.proposed,

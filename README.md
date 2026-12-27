@@ -147,7 +147,7 @@ doit pursuits reset chores                    # move the zero point to now, whic
 doit pursuits drift                           # what each goal asked for against what got done
 doit forecast run                             # the register run forward through the real order
 doit forecast trend                           # what earlier forecasts predicted, against what got logged
-doit tracked-week set --budget-minutes 120    # the minutes a day a forecast takes as free
+doit tracked-week set --budget-minutes 120    # a forecast's day where the week states no hours
 doit tracked-week set --hours 84 --taken job=10
                                               # the hours a week you track, and those no goal carries
 doit fit                                      # every row that asks hours of the week, against those hours
@@ -564,8 +564,10 @@ focus in force that day, so a focus lapses inside the walk. Each day also applie
 that day. A pursuit that a goal paces is asked a day's share of the goal's amount, at 52 weeks and
 12 months a year, as `doit goals show` reads it. Once the goal ends inside the walk, the pursuit
 asks its own pace again, and so does each horizon's `asked`. A day's budget is `--budget` on the
-command. Where the tracked week states its hours, it is the fit's free hours over 7 days, as
-`doit fit` prices them, and 0 where the priced rows ask every hour. Where no hours are stated, or a
+command. Where the tracked week states its hours, it is those hours less each `doit fit` row that
+names no pursuit, over 7 days: the fleet, each taken row holding no pursuit, each habit on its own
+row, and each goal with no pursuit. The walk spends the rest on the pursuits, so their own rows stay
+in the day. It is 0 where those rows ask every hour. Where no hours are stated, or a
 read the fit needs fails, it is the tracked week's `budget_minutes`, which
 `doit tracked-week set --budget-minutes` sets, or 120 minutes where that is unset. A reading keeps
 where its day came from, which `doit forecast run` prints after `day:`. A register saved with a `forecast:` block still reads,
@@ -1079,9 +1081,10 @@ is one copy of each.
   sends the rest as it read them. A set refuses a `habits_inside` row it adds or changes whose
   pursuit the register lacks. A held row whose pursuit a register save renamed or removed rides
   along unrefused, counts its habit on its own, and is named in `habits_inside_missing_pursuit`.
-  `GET /api/v1/history/tracked_week` is every version it held. Its `forecast_day_minutes` is the
-  forecast's day, and `forecast_day_source`, `forecast_day_failed` and `forecast_day_text` say
-  where it came from. `schemas/tracked-week.schema.json` is the shape of the read.
+  `GET /api/v1/tracked-week` also answers `forecast_day_minutes`, the forecast's day, worked out
+  at the read. `forecast_day_source`, `forecast_day_failed` and `forecast_day_text` say where it
+  came from. `schemas/tracked-week.schema.json` is the shape of the read.
+  `GET /api/v1/history/tracked_week` is every version it held, with its stored fields alone.
 - **The fit and the week are computed views.** `GET /api/v1/fit` prices the week, and each
   `?amount=<goal>=<n>` prices a goal at `n` without writing it. `GET /api/v1/week` answers each
   goal's period and each uncovered pursuit's week, and closes each period that has ended. The
