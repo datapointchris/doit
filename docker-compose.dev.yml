@@ -1,5 +1,6 @@
 # The page's development stack, built from this checkout: the service on a store
-# holding an invented week, the page's image, and a stand-in identity provider.
+# holding an invented week, its Postgres, the page's image, and a stand-in
+# identity provider.
 # The browser reaches only the page, at http://localhost:8098, as it reaches
 # doit's host in production. Nothing here holds real data.
 #
@@ -41,6 +42,12 @@ services:
         COPY --from=service-tests life_books.py /opt/doit-page-stack/life_books.py
     command: ['python', '/opt/doit-page-stack/serve.py']
     environment:
+      # The store's owner, which serve.py migrates the store as and then serves as.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USERNAME: doit
+      POSTGRES_PASSWORD: doit-dev
+      POSTGRES_DB: doit
       # The browser and the service have to name the provider by one URL, and
       # the login takes http only on a loopback host. So the provider shares
       # this container's network, where localhost reaches it, and its port is
@@ -53,6 +60,9 @@ services:
       TZ: UTC
     ports:
       - '127.0.0.1:8097:8097'
+    depends_on:
+      postgres:
+        condition: service_healthy
     # The image's own check waits 30 seconds between tries, which `up --wait` would sit through.
     healthcheck:
       test:
@@ -63,6 +73,21 @@ services:
           "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/ready', timeout=2).status == 200 else 1)",
         ]
       interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # The cluster's Postgres release, its data in memory, so each start seeds a fresh store.
+  postgres:
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_USER: doit
+      POSTGRES_PASSWORD: doit-dev
+      POSTGRES_DB: doit
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'doit', '-d', 'doit']
+      interval: 1s
       timeout: 3s
       retries: 60
 

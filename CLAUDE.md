@@ -83,14 +83,13 @@ hash of every record and the tracked week, so a save is refused where any of the
 the load. Every record write passes through `documents.write_register`, so a refusal that every
 write must meet goes there.
 
-**Drop a `forecast:` block at the move into records, and refuse a save that carries one.** The
+**Keep the `forecast:` block out of every record, and refuse a save that carries one.** The
 tracked week holds the forecast's day. A register saved before the tracked week still held the
-block in its text. The fourteenth migration keeps the block out of every record, and
-`documents_history` keeps the text. `pursuits.refuse_forecast_block` refuses the block at a save.
-The refusal names the block's lines and the tracked week's budget. It offers the block's value to
-set only where the tracked week states none, because a set since the migration may have moved the
-day past it. A text holding the block, such as an edit kept on a desk from before the move, is
-refused until the block is gone.
+block in its text, and `documents_history` keeps that text. `pursuits.refuse_forecast_block`
+refuses the block at a save. The refusal names the block's lines and the tracked week's budget. It
+offers the block's value to set only where the tracked week states none, because a set since the
+block left the records may have moved the day past it. A text holding the block, such as an edit
+kept on a desk from before the register became records, is refused until the block is gone.
 
 **Keep a `habits_inside` row whose pursuit left the register.** A pursuits save may rename or remove
 a pursuit that a tracked-week row names, and nothing moves the row. The set carries a held row
@@ -369,7 +368,8 @@ the other fails there. `api/tests/` pins what the service answers on its own.
 
 Every external effect the service has goes through one wrapper:
 
-- **The store** is `doit_api.store.Store`, the only module that writes SQL.
+- **The store** is `doit_api.store.Store`, the only module that writes SQL beside the Alembic
+  revisions in `api/src/doit_api/migrations/versions/`, which make the schema.
 - **An app** is read through `doit_api.readers.apps.App.get`, GitHub through
   `readers.github.GitHub.call`, ClickHouse through `readers.clickhouse.rows_of`. A list the app
   answers in pages is read through `App.pages`, which follows each `Link` rel="next" to the last.
@@ -378,8 +378,10 @@ Every external effect the service has goes through one wrapper:
 - **The warehouse** is reached through `doit_api.warehouse_relay.WarehouseRelay`. It ships each row
   of the store's `warehouse_outbox` as a `doit.resource_changed` OTLP log record. Each change to a
   shipped table writes its outbox row in the transaction that made it, through triggers that
-  `store.ship_each_table` reconciles at every open. So a new table ships unless `NOT_SHIPPED` names
-  it with its reason. The relay runs only where `DOIT_API_WAREHOUSE_LOGS_URL` names the collector.
+  `store.ship_each_table` reconciles at the end of every `doit-api-migrate` run. So a new table
+  ships unless `NOT_SHIPPED` names it with its reason. A run that applied a migration puts every
+  shipped row in the outbox again, because a migration may change rows without a trigger seeing it.
+  The relay runs only where `DOIT_API_WAREHOUSE_LOGS_URL` names the collector.
   OpenTelemetry's own endpoint variables never start it. A desk session inherits those, so a
   scratch store would ship its fixtures. Elsewhere the outbox keeps every change, and the service
   logs `warehouse_relay_off` at start.
@@ -404,39 +406,45 @@ Shapes that look wrong and are not:
 - **`deploy/` names the images `doit-api` and `doit-web` with a digest of zeros.**
   `release/pin-manifests` sets each real image and digest in the copy the release pushes, and
   builds that copy. It refuses a copy that still holds a zero digest. `validate.yml`'s
-  `kubernetes-manifests` hook builds and lints the committed `deploy/`. The zero digest is what
-  lets kube-linter accept that base.
-- **`store.BROWSER_LOGIN_SCHEMA` copies pybrowserlogin's `sqlitestore.SCHEMA` rather than
-  importing it.** A migration a store has run never changes, so a library release that moves its
-  tables earns a new migration. `SqliteStore` probes each column it binds, so every login test
-  fails until one is added. `NOT_SHIPPED` names the login tables from the library's own `SCHEMA`,
-  so a table that a release adds never ships. pybrowserlogin writes those tables through
-  `Store.write`, so its writes queue with doit's under one lock. A store refuses to open where it
-  has run more migrations than the release holds. So backing the page's login out keeps
-  `BROWSER_LOGIN_SCHEMA` in `MIGRATIONS` and the login tables in `NOT_SHIPPED`, rather than
-  reverting the change that added them.
+  `kubernetes-manifests` hook builds and lints each path in the committed `deploy/`: `app/` and
+  `migrate/`. The zero digest is what lets kube-linter accept that base.
+- **`deploy/` holds two paths, and the cluster applies `migrate/` before `app/`.** One apply of
+  both would start the API beside the Job rather than after it, and the API refuses a store whose
+  newest revision is not its release's head.
+- **The first revision copies pybrowserlogin's `postgresstore.SCHEMA` rather than importing
+  it.** A revision a store has run never changes, so a library release that moves its tables earns
+  a new revision. `PostgresStore` probes its tables at construction, so every login test fails
+  until one is added. `NOT_SHIPPED` names the login tables from the library's own `SCHEMA`, so a
+  table that a release adds never ships. pybrowserlogin writes those tables on connections from
+  `Store.driver_connection`, outside the writer lock, because they ship nothing. A store refuses to
+  open where its revision is not the release's head. So backing the page's login out keeps the
+  login tables in the revision and in `NOT_SHIPPED`, rather than reverting the change that added
+  them.
+- **Every write takes the writer lock: a thread lock, then the advisory lock `0x646F6974` for the
+  transaction.** So outbox `seq` values commit in the order they were taken, and `forget_shipped`
+  never drops a row the relay has not shipped. `doit-api-migrate` takes the same lock.
+- **Times and JSON are `text`, not `timestamptz` or `jsonb`.** Each record's time keeps its own
+  offset, because the local day an entry landed on is part of what it says. `jsonb` reorders a
+  document's keys, and `settings_text` keeps the written order, because a heading tries its groups
+  in that order. Each column checks its text with `IS JSON` or a date's pattern.
+- **Each record table keeps a `stored_order` that no shipped row carries.** Postgres keeps no
+  rowid, and an UPDATE moves a row in the heap, so a read in written order orders by this identity.
+- **The first revision refuses a database whose text does not sort by byte.** The reads order text
+  as Python compares the same strings. `LC_COLLATE` `C` passes, and so does musl's `en_US.utf8`,
+  which sorts by byte too. glibc's `en_US.utf8` is refused.
+- **Each revision's `downgrade` raises.** A rollback is a new release.
 - **The store keeps an `imports` table nothing writes.** It is the only record of what each desk's
   files added when they moved onto the service.
-- **The store holds no `pursuits` row in `documents` once the fourteenth migration has run.**
-  `move_register_into_records` turned the text into records, and `documents_history` keeps every
-  text the row held. Each write that changes the text the records render adds that text to
-  `pursuits_text_versions`, and the move adds the first. `/documents/pursuits/versions` answers
-  the held texts, then those.
-- **The fourteenth migration checks the held text against no rule.** The release that saved the
-  text checked it. A rule added later would otherwise change what a store still at thirteen
-  becomes, or stop it opening. So the move names a repeated cycle `tidy-up-2` rather than refuse
-  it, and its triggers name their columns as literals. It still reads the text with
-  `pursuits_text.parsed`, because that grammar is what the move applies.
+- **The store holds no `pursuits` row in `documents`.** An earlier release turned the register's
+  text into records, and `documents_history` keeps every text the row held. Each write that changes
+  the text the records render adds that text to `pursuits_text_versions`, and that move added the
+  first. `/documents/pursuits/versions` answers the held texts, then those.
 - **The record tables' history triggers fire only on `settings` or `edited_by`.** A tie in delay
   cost is broken by the written order, so each record keeps its `position`. A reorder moves only
   positions, and is no new version of any record.
-- **The first migration still creates `forecast_settings`, and `TRACKED_WEEK_SCHEMA` drops it.**
-  A new store runs every migration, and the thirteenth copies the table's budget into
-  `tracked_week`. So `store.FORECAST_SETTINGS_SCHEMA` keeps the table as text, outside
-  `VERSIONED`, where the `/history` route never names it.
-- **`store.GOALS_SCHEMA` writes the history table and triggers of `goal_periods` by hand.**
-  `versioned_schema` builds them for a table keyed by one column, and a period is keyed by its goal
-  and its first day. Every reader of `store.VERSIONED` keys on one column too, so `goal_periods`
+- **The first revision writes the history table and triggers of `goal_periods` by hand.** Its
+  loop over the versioned tables builds them for a table keyed by one column, and a period is keyed
+  by its goal and its first day. Every reader of `store.VERSIONED` keys on one column too, so `goal_periods`
   stays out of it. `Store.goal_period_history` reads its history, and `/goals/history` answers it.
 - **No goal takes the name of a fixed route under `/api/v1/goals`, such as `history`.** The set
   route reads the words from its router's own routes, in `fixed_goal_routes`, and hands them to

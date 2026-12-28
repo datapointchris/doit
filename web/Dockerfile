@@ -64,7 +64,7 @@ COPY web/Caddyfile.docker /etc/caddy/Caddyfile
 RUN apk upgrade --no-cache \
  && chown 10050:10050 /data /config
 
-# A numeric uid, so a cluster's runAsNonRoot can check it. deploy/web.yaml names it too.
+# A numeric uid, so a cluster's runAsNonRoot can check it. deploy/app/web.yaml names it too.
 USER 10050:10050
 EXPOSE 8080
 

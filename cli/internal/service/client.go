@@ -31,7 +31,7 @@ import (
 )
 
 // Prefix is where every route sits, the OpenAPI document among them.
-// deploy/api.yaml names the paths the cluster routes to the service.
+// deploy/app/api.yaml names the paths the cluster routes to the service.
 const Prefix = "/api/v1"
 
 const userAgent = "doit-cli (+https://github.com/datapointchris/doit)"

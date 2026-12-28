@@ -42,14 +42,13 @@ RUN apt-get update && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall --yes pip
 
-# The database lives on a volume mounted at /var/lib/doit-api, writable by this
-# uid, so the image and the volume agree on who may write it.
-RUN groupadd --system --gid 10024 doit && useradd --system --uid 10024 --gid doit --no-create-home doit \
-    && mkdir -p /var/lib/doit-api && chown doit:doit /var/lib/doit-api
+# The store is the cluster's Postgres, so the image writes nothing to disk, and
+# its own uid owns only the virtualenv.
+RUN groupadd --system --gid 10024 doit && useradd --system --uid 10024 --gid doit --no-create-home doit
 
 COPY --from=build --chown=doit:doit /app/.venv /app/.venv
 
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 DOIT_API_DATABASE=/var/lib/doit-api/doit.db
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 
 USER 10024:10024
 
@@ -60,4 +59,5 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2).status == 200 else 1)"]
 
+# The doit-migrate Job runs `doit-api-migrate` from this image, as the database's owner.
 CMD ["doit-api"]

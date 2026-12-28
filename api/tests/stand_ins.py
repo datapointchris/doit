@@ -27,6 +27,7 @@ from doit_api.settings import BROWSER_LOGIN_CALLBACK_PATH
 from doit_api.settings import WEB_CLIENT_ID
 from doit_api.settings import AppSettings
 from doit_api.settings import ClickHouseSettings
+from doit_api.settings import DatabaseLogin
 from doit_api.settings import GitHubSettings
 from doit_api.settings import Settings
 from doit_api.store import Store
@@ -34,6 +35,14 @@ from doit_api.store import Store
 NOW = dt.datetime(2026, 11, 2, 12, 0, tzinfo=dt.timezone(dt.timedelta(hours=-5)))
 TOKEN = 'person-token'
 PUBLIC_URL = 'https://doit.test'
+
+
+def login_of(store: Store) -> DatabaseLogin:
+    """The login `store` signed in with, as `Settings` names its database."""
+    url = store.engine.url
+    return DatabaseLogin(
+        host=url.host or '', port=url.port or 5432, username=url.username or '', password=url.password or '', database=url.database or ''
+    )
 
 
 class Verifier:
@@ -100,7 +109,7 @@ def app_for(
     clickhouse_settings = ClickHouseSettings('https://clickhouse.test', 'doit', 'secret') if clickhouse else ClickHouseSettings()
     readers = Readers(apps, github or GitHub(GitHubSettings()), clickhouse_settings, clickhouse)
     views = Views(store, readers, clock=clock)
-    settings = Settings(issuer='https://id.test', public_url=PUBLIC_URL, database_path=store.path)
+    settings = Settings(issuer='https://id.test', public_url=PUBLIC_URL, database=login_of(store))
     return create_app(settings=settings, store=store, views=views, verifier=Verifier(), browser_login=browser_login)
 
 

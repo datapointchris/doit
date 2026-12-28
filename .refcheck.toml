@@ -1,0 +1,7 @@
+# forge writes .pre-commit-config.yaml from the repo's declared components. Its
+# kubernetes-manifests hook tests on purpose whether deploy/ holds a
+# kustomization at its root, so that it lints that root or each path under
+# deploy/. refcheck must not read that test as a stale reference. forge's next
+# sync rewrites anything the file says.
+[scan]
+exclude = [".pre-commit-config.yaml"]

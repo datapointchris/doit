@@ -1,10 +1,13 @@
-# doit's service: one process over one SQLite file, behind a Service.
+# doit's service: one process over its Postgres database, behind a Service.
 #
 # The cluster supplies what this directory does not create:
 #
 # - A ConfigMap and a Secret, both named doit-api-settings, holding the
 #   variables README.md lists. Each credential goes in the Secret. The pod reads
 #   both, so any other setting may sit in either.
+# - A Secret named postgres-app, holding POSTGRES_HOST, POSTGRES_PORT,
+#   POSTGRES_USERNAME, POSTGRES_PASSWORD and POSTGRES_DB for a role that reads
+#   and writes the tables and changes no schema. ../migrate/ makes the schema.
 # - A Secret named doit-api-github-app, holding the two DOIT_API_GITHUB_*
 #   variables. It is optional. Without it the GitHub lane says what is unset, and
 #   a pod started before it exists reads it once restarted.
@@ -37,9 +40,13 @@ spec:
       port: 8080
       targetPort: http
 ---
-# A StatefulSet of one, because a SQLite file takes one writer. A Deployment
-# replaces a deleted pod while the old one is still terminating, and
-# ReadWriteOnce lets both mount the volume on one node.
+# A StatefulSet of one, because the forecast loop and the warehouse relay run
+# inside the API's process, and a second pod would take each forecast twice and
+# ship each change twice. A Deployment starts a pod's replacement while the old
+# one is still terminating.
+#
+# Flux replaces the StatefulSet where an apply changes a field that cannot
+# change once applied, such as its claim templates.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -48,7 +55,8 @@ metadata:
     app.kubernetes.io/instance: doit-api
     app.kubernetes.io/component: api
   annotations:
-    kubernetes.io/description: doit's HTTP API, holding its documents and journal in SQLite and computing every view
+    kubernetes.io/description: doit's HTTP API, holding its documents and journal in Postgres and computing every view
+    kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   replicas: 1
   serviceName: doit-api
@@ -59,9 +67,6 @@ spec:
     matchLabels:
       app.kubernetes.io/name: doit
       app.kubernetes.io/instance: doit-api
-  persistentVolumeClaimRetentionPolicy:
-    whenDeleted: Retain
-    whenScaled: Retain
   template:
     metadata:
       labels:
@@ -70,6 +75,7 @@ spec:
     spec:
       serviceAccountName: doit-api
       automountServiceAccountToken: false
+      # A Service named postgres would otherwise set POSTGRES_PORT to its tcp:// address.
       enableServiceLinks: false
       # The pod names its uid, because an admission policy reads the pod spec and never the
       # image's USER. 10024 is the image's USER too.
@@ -78,9 +84,6 @@ spec:
         runAsUser: 10024
         runAsGroup: 10024
         fsGroup: 10024
-        # The volume's own directory already carries the group once the first
-        # start sets it, so the kubelet walks nothing after that.
-        fsGroupChangePolicy: OnRootMismatch
         seccompProfile:
           type: RuntimeDefault
       # Above the 25 seconds main.py gives uvicorn to drain.
@@ -100,6 +103,9 @@ spec:
             - secretRef:
                 name: doit-api-github-app
                 optional: true
+            # Listed last, the database login wins over any key of the same name above.
+            - secretRef:
+                name: postgres-app
           # /ready answers 503 while the store does not. An app the service reads
           # being down costs its lane, never the pod.
           readinessProbe:
@@ -125,23 +131,8 @@ spec:
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: state
-              mountPath: /var/lib/doit-api
             - name: tmp
               mountPath: /tmp
       volumes:
         - name: tmp
           emptyDir: {}
-  volumeClaimTemplates:
-    - metadata:
-        name: state
-        labels:
-          app.kubernetes.io/name: doit
-          app.kubernetes.io/instance: doit-api
-          app.kubernetes.io/component: api
-          app.kubernetes.io/part-of: doit
-      spec:
-        accessModes: [ReadWriteOnce]
-        resources:
-          requests:
-            storage: 1Gi

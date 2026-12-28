@@ -1201,7 +1201,7 @@ reads the same week.
 
 ## The service — one store, and every view computed behind it
 
-`api/` is doit as a service: a FastAPI app over one SQLite database. It holds each pursuit, pile
+`api/` is doit as a service: a FastAPI app over one Postgres database. It holds each pursuit, pile
 and cycle as a record, the documents a person edits (the review register and the sources), the
 tracked week, the journal, the review completions, the offered counts and the forecast readings. Every pursuit, review,
 lane, forecast and source view has a route, and the CLI's `--json` prints that route's answer.
@@ -1347,7 +1347,7 @@ It reads its configuration from the environment and nowhere else:
 | --- | --- |
 | `DOIT_API_ISSUER` | The OIDC issuer whose tokens the API accepts. Required. |
 | `DOIT_API_PUBLIC_URL` | The URL clients reach the API at. Required. |
-| `DOIT_API_DATABASE` | The SQLite file. The image sets it to a path on its data volume. |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USERNAME`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | The database and the login. The service's login reads and writes rows. `doit-api-migrate` logs in as the role that owns the schema. Required. |
 | `TZ` | The zone "today" is computed in: the person's own. |
 | `DOIT_API_FORECAST_INTERVAL` | How often a forecast is taken, as a whole number and one of `m`, `h` or `d`. Optional. |
 | `DOIT_API_DRAW_LIFETIME` | How long a draw keeps answering `doit next`, in the same form. `15m` when unset. |
@@ -1364,10 +1364,18 @@ is missing, so the service runs while a credential is on its way.
 ### On Kubernetes
 
 Each release pushes `deploy/` to `oci://ghcr.io/datapointchris/doit/manifests:<version>`, with
-each image named by digest. It runs the API as a StatefulSet of one behind the Service `doit-api`,
-because a SQLite file takes one writer. Its claim `state-doit-api-0` asks the cluster's default
-storage class for 1 GiB. The page runs as the Deployment `doit-web` behind the Service of the
-same name, from the image `ghcr.io/datapointchris/doit-web`.
+each image named by digest. It holds two kustomize paths, applied in order:
+
+- `migrate/` runs the Job `doit-migrate`, which runs `doit-api-migrate` from the API's image. Each
+  migration the release holds runs against the database, signed in as the role that owns its
+  schema. The Job's force annotation replaces it when a release changes its image.
+- `app/` runs the API as a StatefulSet of one behind the Service `doit-api`. The forecast loop and
+  the warehouse relay run inside the API's process, so a second pod would take each forecast and
+  ship each change twice. The page runs as the Deployment `doit-web` behind the Service of the
+  same name, from the image `ghcr.io/datapointchris/doit-web`.
+
+The API refuses to start on a database whose newest migration is not this release's, so `app/`
+waits for `migrate/` to finish.
 
 The cluster supplies what the base leaves out:
 
@@ -1375,6 +1383,11 @@ The cluster supplies what the base leaves out:
   credential goes in the Secret.
 - A Secret named `doit-api-github-app`, holding the two `DOIT_API_GITHUB_*` variables. It is
   optional. A pod started before it exists reads it once restarted.
+- Two Secrets holding the five `POSTGRES_*` variables: `postgres` for the role that owns the
+  schema, which the Job reads, and `postgres-app` for a role that reads and writes rows and
+  changes no schema, which the API reads. The database sorts text by byte, as `LC_COLLATE` `C`
+  does, so a read's order matches the order Python compares the same strings in. The first
+  migration refuses any other.
 - A route on the address `DOIT_API_PUBLIC_URL` names. It sends `/api` and
   `/.well-known/oauth-protected-resource` to `doit-api`, and every other path to `doit-web`.
 - Where a forward-auth portal stands in front of that address, it lets two kinds of request

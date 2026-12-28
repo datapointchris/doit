@@ -1,7 +1,8 @@
 """doit's service on a store holding an invented week, on a clock that starts inside it, for the page's smoke.
 
 docker-compose.dev.yml runs this in the service's own image, so the page meets
-the release's routes. It seeds an empty store with the pursuits, the tracked
+the release's routes. It migrates the Postgres the POSTGRES_ variables name,
+signed in as its owner, then seeds an empty store with the pursuits, the tracked
 week, the goals and the journal that `PURSUITS`, `TRACKED_WEEK`, `seed()` and
 `JOURNAL` declare, as a person would have written them from Monday 2026-11-30.
 The journal is shaped like the week of 2026-12-07's, and every record is
@@ -37,6 +38,7 @@ from doit_api.readers.github import GitHub
 from doit_api.settings import AppSettings
 from doit_api.settings import Settings
 from doit_api.store import Store
+from doit_api.store import upgrade
 
 BY = 'dev'
 # The words a fixed route under /goals takes, which no goal may be named.
@@ -122,7 +124,8 @@ def readers_of(settings: Settings) -> Readers:
 
 def seed(settings: Settings) -> None:
     """Write the invented records into an empty store, each at the moment a person would have."""
-    store = Store(settings.database_path)
+    upgrade(settings.database.url())
+    store = Store(settings.database.url())
     if store.records()['pursuits']:
         return
     clock = SeedClock()

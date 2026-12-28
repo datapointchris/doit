@@ -1,0 +1,82 @@
+# `doit-api-migrate` from the API's own image, against the Postgres the API
+# uses. It logs in from Secret postgres, the same keys as app/'s postgres-app,
+# as doit, the role that owns the schema, so only this Job can change it. It
+# reads nothing else. Each migration keeps the release before it working, so
+# the old pod serves on the new schema while the new one starts.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: doit-migrate
+  labels:
+    app.kubernetes.io/instance: doit-migrate
+    app.kubernetes.io/component: migration
+automountServiceAccountToken: false
+---
+# A Job's pod template cannot change once created, so Flux's force annotation
+# replaces the Job when a release changes its image, and that runs the next
+# migration. It sets no ttlSecondsAfterFinished: Flux would recreate a Job the
+# TTL deleted, and run it again. Applied without Flux, delete the finished Job
+# before applying a new release.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: doit-migrate
+  labels:
+    app.kubernetes.io/instance: doit-migrate
+    app.kubernetes.io/component: migration
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+    kubernetes.io/description: Migrates the doit Postgres schema to the release's newest before its API rolls out
+    ignore-check.kube-linter.io/job-ttl-seconds-after-finished: "Flux recreates a Job its TTL deleted, and would run the migration again"
+spec:
+  # Retries cover a Postgres that is still starting. doit-api-migrate exits 1
+  # for that and for a migration that fails, so no exit code is told apart.
+  backoffLimit: 4
+  activeDeadlineSeconds: 600
+  # A drain or a preemption spends no retry.
+  podFailurePolicy:
+    rules:
+      - action: Ignore
+        onPodConditions:
+          - type: DisruptionTarget
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: doit-migrate
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      serviceAccountName: doit-migrate
+      automountServiceAccountToken: false
+      # As in app/: a Service named postgres would otherwise set POSTGRES_PORT.
+      enableServiceLinks: false
+      # As in app/: the pod names the uid that the image's USER sets.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10024
+        runAsGroup: 10024
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: doit-api
+          imagePullPolicy: IfNotPresent
+          command: [doit-api-migrate]
+          envFrom:
+            - secretRef:
+                name: postgres
+          # Every migration from an empty database, run from the image against
+          # a local Postgres 16, peaked at 102 MiB resident on 2026-12-28. A
+          # data migration moving rows can take more, so the limit sits above
+          # the request.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
