@@ -3,4 +3,6 @@ export interface SavedVersion {
   text: string
   edited_by: string | null
   valid_from: string
+  // What the version did where it was no save, such as `deleted`.
+  label?: string
 }

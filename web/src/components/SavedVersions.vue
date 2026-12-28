@@ -29,7 +29,9 @@
         :data-version="row.number">
         <span class="saved-versions__number">v{{ row.number }}</span>
         <span class="saved-versions__when">{{ when(row.version.valid_from) }}</span>
-        <span class="saved-versions__by">by {{ row.version.edited_by ?? 'nobody' }}</span>
+        <span class="saved-versions__by">
+          {{ row.version.label ? `${row.version.label} ` : '' }}by {{ row.version.edited_by ?? 'nobody' }}
+        </span>
         <label class="saved-versions__compare">
           <input
             type="checkbox"

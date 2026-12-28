@@ -5,6 +5,7 @@ import GoalsTab from './views/GoalsTab.vue'
 import HistoryTab from './views/HistoryTab.vue'
 import LoggedOutPage from './views/LoggedOutPage.vue'
 import PursuitsTab from './views/PursuitsTab.vue'
+import ScenariosTab from './views/ScenariosTab.vue'
 import WeekTab from './views/WeekTab.vue'
 
 declare module 'vue-router' {
@@ -22,6 +23,7 @@ export const TABS = [
   { name: 'week', label: 'week', to: '/week' },
   { name: 'goals', label: 'goals', to: '/goals' },
   { name: 'pursuits', label: 'pursuits', to: '/pursuits' },
+  { name: 'scenarios', label: 'scenarios', to: '/scenarios' },
   { name: 'history', label: 'history', to: '/history' },
   { name: 'documents', label: 'documents', to: '/documents/review' },
 ] as const
@@ -46,6 +48,17 @@ const routes: RouteRecordRaw[] = [
     component: GoalsTab,
     meta: { tab: 'goals' },
     props: (route) => ({ name: typeof route.params.name === 'string' && route.params.name ? route.params.name : null }),
+  },
+  // `compare` names no scenario, because the service refuses it as a name, as its own route takes it.
+  { path: '/scenarios/compare', component: ScenariosTab, meta: { tab: 'scenarios' }, props: { name: null, comparing: true } },
+  {
+    path: '/scenarios/:name?',
+    component: ScenariosTab,
+    meta: { tab: 'scenarios' },
+    props: (route) => ({
+      name: typeof route.params.name === 'string' && route.params.name ? route.params.name : null,
+      comparing: false,
+    }),
   },
   { path: '/history', component: HistoryTab, meta: { tab: 'history' } },
   { path: '/documents', redirect: '/documents/review' },

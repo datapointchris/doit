@@ -7,7 +7,8 @@
 # web/e2e/service-on-an-invented-week/serve.py, which seeds the store with the
 # week of 2026-12-07 and serves on a clock that starts on Saturday 12 Dec at
 # 19:30 and runs on. So the week tab, a closed period and the history read the
-# same on every run.
+# same on every run. life is a stand-in inside it that answers an invented
+# book catalog, which the scenarios tab reads.
 #
 #   docker compose -f docker-compose.dev.yml up --build --wait
 #

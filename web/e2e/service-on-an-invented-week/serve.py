@@ -8,7 +8,8 @@ The journal is shaped like the week of 2026-12-07's, and every record is
 invented. read-weekly's first week has ended, so its period waits for review.
 Then it serves as the image does, with every view's clock starting at
 Saturday 2026-12-12 19:30 and running on. The provider names every login `dev`,
-so the seeded records name `dev` too.
+so the seeded records name `dev` too. life is a stand-in in this process that
+answers `BOOKS` and no habits, and every other app is unconfigured.
 
     python serve.py
 """
@@ -16,9 +17,13 @@ so the seeded records name `dev` too.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import time
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
+
+import httpx2
 
 from doit import window
 from doit_api import main
@@ -27,6 +32,7 @@ from doit_api.computed_views import Views
 from doit_api.readers.apps import App
 from doit_api.readers.declared_reads import Readers
 from doit_api.readers.github import GitHub
+from doit_api.settings import AppSettings
 from doit_api.settings import Settings
 from doit_api.store import Store
 
@@ -70,6 +76,37 @@ JOURNAL = [
     ('chore', '2026-12-12', 10, None),
     ('chore', '2026-12-12', 11, None),
 ]
+
+
+# life's owned books in the shape of its 2026-12-26 catalog: 323 owned and 65 finished, by year 4, 34, 11 and 16.
+# So 258 wait on the shelf, which the three book scenarios in web/e2e/book-scenarios read by 2043, 2039 and 2031.
+FINISHED = [f'2023-0{1 + n % 9}-10' for n in range(4)] + [f'2024-{1 + n % 12:02d}-12' for n in range(34)]
+FINISHED += [f'2025-0{1 + n % 9}-14' for n in range(11)] + [f'2026-{1 + n % 11:02d}-16' for n in range(16)]
+BOOKS = [
+    {
+        'id': number,
+        'title': f'Book {number}',
+        'ownership': 'owned',
+        'progress': 'read' if number < len(FINISHED) else 'unread',
+        'read_finish_date': FINISHED[number] if number < len(FINISHED) else None,
+    }
+    for number in range(323)
+]
+# What the life stand-in answers, by path. Any other path answers 404, as life's router does.
+LIFE_ROUTES: dict[str, Any] = {'/api/v1/books': BOOKS, '/api/v1/habits': []}
+
+
+def life_answer(request: httpx2.Request) -> httpx2.Response:
+    if request.url.path not in LIFE_ROUTES:
+        return httpx2.Response(404, json={'error': 'Not Found', 'message': f'no route {request.url.path}'})
+    return httpx2.Response(200, content=json.dumps(LIFE_ROUTES[request.url.path]))
+
+
+def life_stand_in(issuer: str) -> App:
+    """life as an app answered in this process, with a token nobody checks."""
+    settings = AppSettings('life', 'https://life.stand-in', 'life-svc-doit', 'secret', (), 'URL', 'SECRET')
+    tokens = SimpleNamespace(token=lambda: SimpleNamespace(access_token='stand-in-token'))
+    return App(settings, issuer, client=httpx2.Client(transport=httpx2.MockTransport(life_answer)), tokens=tokens)
 
 
 def at(day: str, hour: int, minute: int = 0) -> dt.datetime:
@@ -122,10 +159,11 @@ def served_clock() -> dt.datetime:
 
 
 class ViewsOnTheInventedWeek(Views):
-    """The service's views, every one on the clock that starts at SERVED_FROM."""
+    """The service's views, every one on the clock that starts at SERVED_FROM, reading life from its stand-in."""
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **{**kwargs, 'clock': served_clock})
+    def __init__(self, store: Store, readers: Readers, *args: Any, **kwargs: Any) -> None:
+        readers.apps['life'] = life_stand_in(Settings.from_environment().issuer)
+        super().__init__(store, readers, *args, **{**kwargs, 'clock': served_clock})
 
 
 if __name__ == '__main__':

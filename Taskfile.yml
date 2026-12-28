@@ -42,10 +42,10 @@ tasks:
     cmds:
       - npm run dev
 
-  # The login, the documents, pursuits, week, goals and history tabs, a refused
-  # save, stale ones, diffs of two versions, a period's review and the logout,
-  # through the stack the image ships in. It deletes the stack afterwards, pass
-  # or fail.
+  # The login, the documents, pursuits, week, goals, scenarios and history tabs,
+  # a refused save, stale ones, diffs of two versions, a period's review, a
+  # scenario's compare and adoption, and the logout, through the stack the image
+  # ships in. It deletes the stack afterwards, pass or fail.
   web:test:e2e:
     desc: Run the page's Playwright smoke against a fresh stack, then delete it
     cmds:

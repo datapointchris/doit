@@ -13,7 +13,7 @@
     <p
       v-else-if="changes.length === 0"
       class="history__hint">
-      Nothing has moved yet: no goal, pursuit or tracked week is set.
+      Nothing has moved yet: no goal, pursuit, tracked week or scenario is set.
     </p>
     <table
       v-else
@@ -51,8 +51,8 @@
 </template>
 
 <script setup lang="ts">
-// How the goals, the pursuits and the tracked week moved, newest first, each
-// named as a person knows it. The service words every change.
+// How the goals, the pursuits, the tracked week and the scenarios moved, newest
+// first, each named as a person knows it. The service words every change.
 import { computed, onMounted, ref } from 'vue'
 import { readChangeHistory, type Change } from '../api/history'
 import NoticeLine from '../components/NoticeLine.vue'
@@ -68,6 +68,7 @@ function linkOf(change: Change): string | null {
   if (!change.name) return null
   if (change.kind === 'goal') return `/goals/${encodeURIComponent(change.name)}`
   if (change.kind === 'pursuit') return `/pursuits/${encodeURIComponent(change.name)}`
+  if (change.kind === 'scenario') return `/scenarios/${encodeURIComponent(change.name)}`
   return null
 }
 

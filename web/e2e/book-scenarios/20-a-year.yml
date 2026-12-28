@@ -1,0 +1,6 @@
+# Four books a year past the pace of 2026.
+note: Read 20 books a year
+week_hours: 84
+taken: {job: 10}
+goals:
+  read-the-shelf: {statement: Read the shelf, measure: life.books_finished, pursuit: read, target: 258, starts_on: 2027-01-01, period: 12mo, amount: 20, minutes_per_unit: 480}
