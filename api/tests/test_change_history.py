@@ -7,6 +7,7 @@ from pathlib import Path
 from jsonschema import Draft7Validator
 from stand_ins import client_for
 
+from doit import change_history
 from doit import measures
 
 SCHEMAS = Path(__file__).resolve().parents[2] / 'schemas'
@@ -61,9 +62,13 @@ def test_the_history_names_each_goal_pursuit_tracked_week_and_scenario_change(st
     answered = client.post('/api/v1/goals/read-weekly/periods/2026-11-30', json={'answer': 'change', 'amount': 420, 'version': version})
     history = client.get('/api/v1/history').json()
     versions = client.get('/api/v1/goals/read-weekly/versions').json()
+    scenario_versions = client.get('/api/v1/scenarios/longer-week/history').json()['versions']
+    schema = json.loads((SCHEMAS / 'change-history.schema.json').read_text())
 
     assert answered.status_code == 200, answered.text
-    Draft7Validator(json.loads((SCHEMAS / 'change-history.schema.json').read_text())).validate(history)
+    Draft7Validator(schema).validate(history)
+    assert schema['properties']['changes']['items']['properties']['kind']['examples'] == list(change_history.KINDS)
+    assert [(version['number'], version['deleted_at'] is None) for version in scenario_versions] == [(1, True), (2, True), (3, False)]
     # The goal paces read from its first period's first day. A delete closes its version on the store's own clock, after the test's.
     assert [(change['kind'], change['name'], change['change']) for change in history['changes']] == [
         ('pursuit', 'read', 'paced by goal read-weekly'),

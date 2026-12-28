@@ -76,6 +76,10 @@ type Adoption struct {
 	Refused        *string  `json:"refused"`
 	ChangesNothing bool     `json:"changes_nothing"`
 	Lines          []string `json:"lines"`
+	// LineKinds says what each of Lines does, at the same place: adds, changes,
+	// ends, keeps or week. A service older than the field answers none, and the
+	// plan then prints with no line marked.
+	LineKinds []string `json:"line_kinds,omitempty"`
 }
 
 // Scenario is GET /scenarios/{name}. schemas/scenario.schema.json describes it.

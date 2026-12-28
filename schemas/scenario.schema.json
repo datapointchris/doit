@@ -376,7 +376,8 @@
         "ended",
         "kept",
         "week",
-        "lines"
+        "lines",
+        "line_kinds"
       ],
       "properties": {
         "plan_version": {
@@ -548,7 +549,20 @@
           "items": {
             "type": "string"
           },
-          "description": "The plan as `doit scenarios adopt` prompts with it, one line each: adds, changes, ends and keeps, then the tracked week."
+          "description": "The plan as `doit scenarios adopt` prompts with it, one line each: adds, changes, ends and keeps, then the tracked week. `line_kinds` says what each does."
+        },
+        "line_kinds": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "adds",
+              "changes",
+              "ends",
+              "keeps",
+              "week"
+            ]
+          },
+          "description": "What each line of `lines` does, at the same place: adds, changes, ends or keeps a goal, or sets the tracked week. A reader marks a line by it, never by its words."
         }
       }
     }

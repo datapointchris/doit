@@ -1164,8 +1164,8 @@ The scenarios tab is `doit scenarios`:
 
 The history tab shows how the goals and their periods, the pursuits, the tracked week and the
 scenarios moved, newest first, each named as a person knows it, from `GET /api/v1/history`. A
-pursuit that a goal covers names the goal on the pursuits tab. A scenario's save names its place
-among the scenario's versions, as the scenarios tab numbers them.
+pursuit that a goal covers names the goal on the pursuits tab. A scenario's save names its
+version's number, which the scenarios tab shows beside each saved version.
 
 The documents tab shows the review, sources and pursuits documents as their text, as
 `doit <name> edit` opens them:
@@ -1280,11 +1280,14 @@ is one copy of each.
   and writes nothing, and a plan already in force answers `changed: false`. `compare` is a route
   under `/api/v1/scenarios`, so no scenario takes that name. `schemas/scenario.schema.json`,
   `scenario-list`, `scenario-compare`, `scenario-history` and `scenario-writes` are the shapes.
-- **`GET /api/v1/history` is how the goals and their periods, the pursuits and the tracked week
-  moved**, oldest first. Each row names a goal or a pursuit by its name, or the tracked week, and
-  says the change in words. A pursuit's row says when a goal began or stopped pacing it, at the
-  start and stop of the goal's stretch, so a goal's first stretch starts on its first period's first
-  day. `schemas/change-history.schema.json` is its shape.
+- **`GET /api/v1/history` is how the goals and their periods, the pursuits, the tracked week and
+  the scenarios moved**, oldest first. Each row names a goal, a pursuit or a scenario by its name,
+  or the tracked week, and says the change in words. A pursuit's row says when a goal began or
+  stopped pacing it, at the start and stop of the goal's stretch, so a goal's first stretch starts
+  on its first period's first day. A scenario's row names a save by the `number` that
+  `GET /api/v1/scenarios/{name}/history` gives its version. A row's `kind` is an open set, so a
+  later kind arrives with no new version, and a reader shows a kind it does not know as its words.
+  `schemas/change-history.schema.json` is its shape.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a

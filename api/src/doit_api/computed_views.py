@@ -1524,10 +1524,7 @@ class Views:
         return {'schema_version': goals.SCHEMA_VERSION, 'changes': changes}
 
     def change_history(self) -> dict:
-        """`GET /api/v1/history`: every change to the goals and their periods, the pursuits, the tracked week and the scenarios, by name.
-
-        Oldest first.
-        """
+        """`GET /api/v1/history`: every change of each kind `change_history.KINDS` names, by name, oldest first."""
         now = self.now()
         rows, _ = self.goal_rows(now, freeze=False)
         units = {row['name']: row['settings']['unit'] for row in rows}
@@ -1535,7 +1532,11 @@ class Views:
         goal_changes = history_changes(goal_versions, self.store.goal_period_history(None), units)
         pacing = change_history.pacing_changes(self.goal_stretches(self.config().pursuits), goal_versions, now, stamp)
         changes = change_history.changes(
-            goal_changes, pacing, self.store.history('pursuits'), self.store.history('tracked_week'), self.store.history('scenarios')
+            change_history.goal_rows(goal_changes),
+            pacing,
+            change_history.pursuit_changes(self.store.history('pursuits')),
+            change_history.tracked_week_changes(self.store.history('tracked_week')),
+            change_history.scenario_changes(self.store.history('scenarios')),
         )
         return {'schema_version': 1, 'changes': changes}
 
@@ -2003,6 +2004,7 @@ class Views:
             'name': name,
             'versions': [
                 {
+                    'number': number,
                     'text': version['text'],
                     'version': documents.version_of(version['text']),
                     'deleted_at': version['deleted_at'],
@@ -2010,7 +2012,7 @@ class Views:
                     'valid_from': version['valid_from'],
                     'valid_to': version['valid_to'],
                 }
-                for version in versions
+                for number, version in scenarios.numbered_versions(versions)
             ],
         }
 

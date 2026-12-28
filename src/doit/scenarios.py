@@ -503,14 +503,17 @@ def adoption_answer(plan: Adoption) -> dict:
         return f'{goals.asks_text(goal, goal.amount)}{paces}, from {goal.starts_on} {until}'
 
     week = week_changes(plan.week_was, plan.week)
-    lines = [f'adds {name}: {asks(name, settings)}' for name, settings in plan.added]
-    lines += [f'changes {name}: {"; ".join(goals.settings_changes(was, settings))}' for name, settings, was in plan.changed]
-    lines += [
-        f'ends {name}, which paces {pursuit}: {plan.reason}. An end is final, so no later set or adoption takes the name {name} again'
+    said = [('adds', f'adds {name}: {asks(name, settings)}') for name, settings in plan.added]
+    said += [('changes', f'changes {name}: {"; ".join(goals.settings_changes(was, settings))}') for name, settings, was in plan.changed]
+    said += [
+        (
+            'ends',
+            f'ends {name}, which paces {pursuit}: {plan.reason}. An end is final, so no later set or adoption takes the name {name} again',
+        )
         for name, pursuit in plan.ended
     ]
-    lines += [f'keeps {name}' for name in [*plan.unchanged, *plan.kept]]
-    lines.append(f'tracked week: {", ".join(week)}' if week else 'tracked week: stays as it is')
+    said += [('keeps', f'keeps {name}') for name in [*plan.unchanged, *plan.kept]]
+    said.append(('week', f'tracked week: {", ".join(week)}' if week else 'tracked week: stays as it is'))
     return {
         'refused': plan.refused,
         'changes_nothing': plan.changes_nothing,
@@ -529,7 +532,8 @@ def adoption_answer(plan: Adoption) -> dict:
             'was_taken': {} if plan.week_was is None else plan.week_was.taken,
             'changes': week,
         },
-        'lines': lines,
+        'lines': [line for _, line in said],
+        'line_kinds': [kind for kind, _ in said],
     }
 
 
@@ -658,6 +662,20 @@ def listed_answer(rows: Sequence[Mapping[str, Any]], version_of: Any, from_goals
         'no_scenarios_text': None if answers else NO_SCENARIOS,
         'from_goals_text': from_goals,
     }
+
+
+def numbered_versions(versions: Iterable[Mapping[str, Any]]) -> list[tuple[int, Mapping[str, Any]]]:
+    """Each version beside its number among its scenario's versions, from versions oldest first, deletes counted.
+
+    A scenario's history answers each version's number, and the change history
+    names a save by it.
+    """
+    counted: dict[str, int] = {}
+    numbered = []
+    for version in versions:
+        counted[version['name']] = counted.get(version['name'], 0) + 1
+        numbered.append((counted[version['name']], version))
+    return numbered
 
 
 class Column(NamedTuple):

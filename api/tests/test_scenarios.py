@@ -135,7 +135,8 @@ def test_a_scenario_is_created_edited_compared_adopted_and_deleted(store):
         [(added['goal'], added['settings']['amount']) for added in plan['added']],
         [(ended['goal'], ended['pursuit']) for ended in plan['ended']],
         (plan['week']['hours'], plan['week']['taken']),
-    ) == ([('read-the-shelf', 4.3)], [('read-eight-hours', 'read')], (84, {'job': 10}))
+        plan['line_kinds'],
+    ) == ([('read-the-shelf', 4.3)], [('read-eight-hours', 'read')], (84, {'job': 10}), ['adds', 'ends', 'week'])
     months = shown['months']
     assert (len(months), months[0]['month'], months[-1]['month'], months[-1]['goals'][0]['target_met']) == (60, '2027-01', '2031-12', True)
 
