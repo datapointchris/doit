@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+import sqlalchemy as sa
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jsonschema import Draft7Validator
@@ -219,6 +220,19 @@ def test_a_review_completion_taken_back_stays_in_history(store):
     history = client.get('/api/v1/history/review_completions', params={'key': 'stretch'}).json()
     assert sorted(row['done_on'] for row in history) == ['2026-10-20', '2026-10-30']
     assert all(row['valid_to'] for row in history)
+
+
+@pytest.mark.parametrize(
+    'statement',
+    [
+        "UPDATE review_completions_history SET done_on = '2026-01-01'",
+        'DELETE FROM review_completions_history',
+        'UPDATE warehouse_outbox SET actor = NULL',
+    ],
+)
+def test_the_service_login_from_secret_postgres_app_cannot_rewrite_history_or_the_outbox(store, statement):
+    with pytest.raises(sa.exc.ProgrammingError, match='permission denied'), store.connect() as connection:
+        connection.execute(sa.text(statement))
 
 
 def test_a_reason_reaches_every_read_of_a_pursuit_and_a_tracked_one_has_no_delay_cost_or_due_date(api):

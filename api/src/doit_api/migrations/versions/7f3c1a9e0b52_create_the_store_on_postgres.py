@@ -2,12 +2,13 @@
 
 A data-only load copies each SQLite table into the table of its name, and each
 column into the column of its name. So every table and column keeps SQLite's
-name, and three things are Postgres's own:
+name, and these things are Postgres's own:
 
-- Each timestamp and each JSON value stays text, as SQLite held it. A record's
-  own times keep the offset they were written with, and a pursuit's settings
-  keep the order their fields were written in, which jsonb would sort. `IS
-  JSON` checks each JSON column, as `json_valid` did.
+- Each timestamp and each JSON value stays text, as SQLite held it. A time a
+  record states keeps the offset it was written with, and a time the store
+  stamps is ISO 8601 UTC with its `Z`. A pursuit's settings keep the order
+  their fields were written in, which jsonb would sort. `IS JSON` checks each
+  JSON column, as `json_valid` did, and a day column checks its `YYYY-MM-DD`.
 - SQLite computed each generated column as it was read, and Postgres 16 stores
   it. So each reads its JSON field with no cast that could refuse a row: a field
   holding another type than the column's reads null.
@@ -20,7 +21,8 @@ name, and three things are Postgres's own:
 
 The history triggers copy what SQLite's did. This revision writes each one's
 columns as literals, so a later change to `store.VERSIONED` never changes what
-it builds.
+it builds. They and the outbox's functions run as the owner, and the app role
+keeps only SELECT on what they write, with DELETE on the outbox for the relay.
 
 Revision ID: 7f3c1a9e0b52
 Revises:
@@ -429,6 +431,17 @@ CREATE TABLE warehouse_outbox (
     changed_at text NOT NULL
 );
 COMMENT ON TABLE warehouse_outbox IS 'Each change to a shipped table, waiting for the relay to ship it as a doit.resource_changed record.';
+
+CREATE TABLE warehouse_shipped_tables (
+    table_name text PRIMARY KEY,
+    record_key text[] NOT NULL CHECK (cardinality(record_key) > 0),
+    left_out text[] NOT NULL
+);
+COMMENT ON TABLE warehouse_shipped_tables IS
+    'Each table whose changes ship to the warehouse, as every migrate run writes it '
+    'from store.NOT_SHIPPED, store.RECORD_KEYS and the catalog.';
+COMMENT ON COLUMN warehouse_shipped_tables.record_key IS 'The columns whose values key each shipped row, in order.';
+COMMENT ON COLUMN warehouse_shipped_tables.left_out IS 'The columns a shipped row leaves out: each generated one, and stored_order.';
 """
 
 # pybrowserlogin 0.3.0's postgresstore.SCHEMA, copied rather than imported, so a
@@ -456,41 +469,91 @@ COMMENT ON TABLE browser_sessions IS 'Each browser''s login to the page, by the 
 CREATE INDEX browser_sessions_expires_at ON browser_sessions (expires_at);
 """
 
-# Writes each change to a shipped table into the outbox. Its first argument is
-# the columns that key the row, and its second the columns its shipped row
-# leaves out: each generated one and stored_order. `store.ship_each_table` gives
-# each shipped table its trigger.
+# A function that writes where the app role cannot runs as the owner who made
+# it, on a search path no caller can change.
+DEFINER = 'SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp'
+
+# Builds every outbox row, a change's and a snapshot's alike, from the table's
+# row in warehouse_shipped_tables. `store.ship_each_table` writes those rows and
+# gives each shipped table its trigger. Only the owner calls ship_row and
+# ship_snapshot, and the app role reaches ship_row only through the trigger.
 SHIP_CHANGE = f"""
-CREATE FUNCTION ship_change() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION ship_row(shipped_table text, image jsonb, operation text) RETURNS void LANGUAGE plpgsql {DEFINER} AS $$
 DECLARE
-    image jsonb;
+    declared warehouse_shipped_tables;
     record_key jsonb := '[]';
     key_column text;
 BEGIN
-    IF TG_OP = 'DELETE' THEN
-        image := to_jsonb(OLD);
-    ELSE
-        image := to_jsonb(NEW);
+    SELECT * INTO declared FROM warehouse_shipped_tables WHERE table_name = shipped_table;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'table % has no row in warehouse_shipped_tables, so its change cannot ship', shipped_table;
     END IF;
-    FOREACH key_column IN ARRAY string_to_array(TG_ARGV[0], ',') LOOP
+    FOREACH key_column IN ARRAY declared.record_key LOOP
         record_key := record_key || jsonb_build_array(image -> key_column);
     END LOOP;
     INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, "row", actor, changed_at)
     VALUES (
         replace(gen_random_uuid()::text, '-', ''),
-        TG_TABLE_NAME,
+        shipped_table,
         record_key::text,
-        lower(TG_OP),
-        (image - coalesce(string_to_array(nullif(TG_ARGV[1], ''), ','), '{{}}'))::text,
+        operation,
+        (image - declared.left_out)::text,
         coalesce(image ->> 'recorded_by', image ->> 'edited_by', image ->> 'set_by'),
         {NOW}
     );
+END
+$$;
+COMMENT ON FUNCTION ship_row(text, jsonb, text) IS
+    'Writes one row of a shipped table into warehouse_outbox, keyed and cut as its warehouse_shipped_tables row says.';
+
+CREATE FUNCTION ship_change() RETURNS trigger LANGUAGE plpgsql {DEFINER} AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        PERFORM ship_row(TG_TABLE_NAME, to_jsonb(OLD), 'delete');
+    ELSE
+        PERFORM ship_row(TG_TABLE_NAME, to_jsonb(NEW), lower(TG_OP));
+    END IF;
     RETURN NULL;
 END
 $$;
-COMMENT ON FUNCTION ship_change() IS
-    'Writes each change to a shipped table into warehouse_outbox, keyed by the columns its trigger names first, '
-    'leaving out those it names second.';
+COMMENT ON FUNCTION ship_change() IS 'Writes each change to a shipped table into warehouse_outbox, through ship_row.';
+
+CREATE FUNCTION ship_snapshot(shipped_table text) RETURNS void LANGUAGE plpgsql {DEFINER} AS $$
+DECLARE
+    image jsonb;
+BEGIN
+    FOR image IN EXECUTE format('SELECT to_jsonb(t) FROM %I t', shipped_table) LOOP
+        PERFORM ship_row(shipped_table, image, 'snapshot');
+    END LOOP;
+END
+$$;
+COMMENT ON FUNCTION ship_snapshot(text) IS 'Writes each row of a shipped table into warehouse_outbox as it stands, through ship_row.';
+
+REVOKE EXECUTE ON FUNCTION ship_row(text, jsonb, text), ship_snapshot(text) FROM PUBLIC;
+"""
+
+# The service reads each history table and the shipping declarations, and
+# deletes what the relay shipped. Every write beyond those comes through a
+# definer function. So the revision takes the rest from each role but the owner,
+# as the default privileges granted them. homelab's converge leaves a table
+# alone where the app role keeps one of its four grants, so SELECT stays.
+NARROW_THE_APP_ROLE = r"""
+DO $$
+DECLARE
+    held record;
+BEGIN
+    FOR held IN
+        SELECT c.relname, pg_get_userbyid(a.grantee) AS grantee, a.privilege_type
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, aclexplode(c.relacl) a
+        WHERE n.nspname = current_schema() AND c.relkind = 'r' AND a.grantee NOT IN (0, c.relowner)
+          AND a.privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
+          AND (c.relname LIKE '%\_history' OR c.relname = 'warehouse_shipped_tables'
+               OR (c.relname = 'warehouse_outbox' AND a.privilege_type <> 'DELETE'))
+    LOOP
+        EXECUTE format('REVOKE %s ON TABLE %I FROM %I', held.privilege_type, held.relname, held.grantee);
+    END LOOP;
+END
+$$;
 """
 
 
@@ -520,7 +583,7 @@ def history_triggers(table: str, copied: tuple[str, ...], update_of: str | None)
         (f'{table}_keeps_what_a_delete_removed', 'DELETE', NOW),
     ):
         statements.append(
-            f"""CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$
+            f"""CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql {DEFINER} AS $$
 BEGIN
     INSERT INTO {table}_history ({listed}, valid_from, valid_to) VALUES ({old}, OLD.valid_from, {closed_by});
     RETURN NULL;
@@ -579,6 +642,7 @@ def upgrade() -> None:
     op.execute(RECORDS)
     op.execute(BROWSER_LOGINS)
     op.execute(SHIP_CHANGE)
+    op.execute(NARROW_THE_APP_ROLE)
 
 
 def downgrade() -> None:

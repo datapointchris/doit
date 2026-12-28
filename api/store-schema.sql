@@ -716,6 +716,18 @@ CREATE TABLE warehouse_outbox (
     CONSTRAINT warehouse_outbox_row_check CHECK (("row" IS JSON))
 );
 
+-- Each table whose changes ship to the warehouse, as every migrate run writes it from store.NOT_SHIPPED,
+-- store.RECORD_KEYS and the catalog.
+CREATE TABLE warehouse_shipped_tables (
+    table_name text NOT NULL,
+    -- The columns whose values key each shipped row, in order.
+    record_key text[] NOT NULL,
+    -- The columns a shipped row leaves out: each generated one, and stored_order.
+    left_out text[] NOT NULL,
+    CONSTRAINT warehouse_shipped_tables_pkey PRIMARY KEY (table_name),
+    CONSTRAINT warehouse_shipped_tables_record_key_check CHECK ((cardinality(record_key) > 0))
+);
+
 CREATE INDEX browser_login_attempts_expires_at ON public.browser_login_attempts USING btree (expires_at);
 CREATE INDEX browser_sessions_expires_at ON public.browser_sessions USING btree (expires_at);
 CREATE INDEX desk_nudge_answers_history_by_key ON public.desk_nudge_answers_history USING btree (nudge_id, valid_from);
@@ -740,6 +752,8 @@ CREATE INDEX tracked_week_history_by_key ON public.tracked_week_history USING bt
 CREATE OR REPLACE FUNCTION public.desk_nudge_answers_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO desk_nudge_answers_history (nudge_id, answer, fired_at, answered_at, machine, recorded_by, stored_at, valid_from, valid_to) VALUES (OLD.nudge_id, OLD.answer, OLD.fired_at, OLD.answered_at, OLD.machine, OLD.recorded_by, OLD.stored_at, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -750,6 +764,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.desk_nudge_answers_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO desk_nudge_answers_history (nudge_id, answer, fired_at, answered_at, machine, recorded_by, stored_at, valid_from, valid_to) VALUES (OLD.nudge_id, OLD.answer, OLD.fired_at, OLD.answered_at, OLD.machine, OLD.recorded_by, OLD.stored_at, OLD.valid_from, NEW.valid_from);
@@ -760,6 +776,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.documents_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO documents_history (name, text, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.text, OLD.edited_by, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -770,6 +788,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.documents_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO documents_history (name, text, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.text, OLD.edited_by, OLD.valid_from, NEW.valid_from);
@@ -780,6 +800,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.focuses_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO focuses_history (focus_id, statement, until, emphasis, set_by, set_at, ended_at, end_reason, valid_from, valid_to) VALUES (OLD.focus_id, OLD.statement, OLD.until, OLD.emphasis, OLD.set_by, OLD.set_at, OLD.ended_at, OLD.end_reason, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -790,6 +812,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.focuses_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO focuses_history (focus_id, statement, until, emphasis, set_by, set_at, ended_at, end_reason, valid_from, valid_to) VALUES (OLD.focus_id, OLD.statement, OLD.until, OLD.emphasis, OLD.set_by, OLD.set_at, OLD.ended_at, OLD.end_reason, OLD.valid_from, NEW.valid_from);
@@ -800,6 +824,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.goal_periods_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO goal_periods_history (goal, starts_on, ends_on, amount, done, closed_at, frozen_at, review, reviewed_at, note, valid_from, valid_to) VALUES (OLD.goal, OLD.starts_on, OLD.ends_on, OLD.amount, OLD.done, OLD.closed_at, OLD.frozen_at, OLD.review, OLD.reviewed_at, OLD.note, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -810,6 +836,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.goal_periods_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO goal_periods_history (goal, starts_on, ends_on, amount, done, closed_at, frozen_at, review, reviewed_at, note, valid_from, valid_to) VALUES (OLD.goal, OLD.starts_on, OLD.ends_on, OLD.amount, OLD.done, OLD.closed_at, OLD.frozen_at, OLD.review, OLD.reviewed_at, OLD.note, OLD.valid_from, NEW.valid_from);
@@ -820,6 +848,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.goals_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO goals_history (name, settings, ended_at, end_reason, set_by, set_at, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.ended_at, OLD.end_reason, OLD.set_by, OLD.set_at, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -830,6 +860,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.goals_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO goals_history (name, settings, ended_at, end_reason, set_by, set_at, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.ended_at, OLD.end_reason, OLD.set_by, OLD.set_at, OLD.valid_from, NEW.valid_from);
@@ -840,6 +872,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.piles_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO piles_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -850,6 +884,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.piles_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO piles_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, NEW.valid_from);
@@ -860,6 +896,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.pursuit_cycles_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO pursuit_cycles_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -870,6 +908,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.pursuit_cycles_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO pursuit_cycles_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, NEW.valid_from);
@@ -880,6 +920,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.pursuits_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO pursuits_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -890,6 +932,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.pursuits_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO pursuits_history (name, settings, edited_by, valid_from, valid_to) VALUES (OLD.name, OLD.settings, OLD.edited_by, OLD.valid_from, NEW.valid_from);
@@ -900,6 +944,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.review_completions_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO review_completions_history (entry, done_on, recorded_by, stored_at, valid_from, valid_to) VALUES (OLD.entry, OLD.done_on, OLD.recorded_by, OLD.stored_at, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -910,6 +956,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.review_completions_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO review_completions_history (entry, done_on, recorded_by, stored_at, valid_from, valid_to) VALUES (OLD.entry, OLD.done_on, OLD.recorded_by, OLD.stored_at, OLD.valid_from, NEW.valid_from);
@@ -920,6 +968,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.review_entries_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO review_entries_history (id, block, description, cadence, command, show, valid_from, valid_to) VALUES (OLD.id, OLD.block, OLD.description, OLD.cadence, OLD.command, OLD.show, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -930,6 +980,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.review_entries_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO review_entries_history (id, block, description, cadence, command, show, valid_from, valid_to) VALUES (OLD.id, OLD.block, OLD.description, OLD.cadence, OLD.command, OLD.show, OLD.valid_from, NEW.valid_from);
@@ -940,6 +992,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.scenarios_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO scenarios_history (name, text, edited_by, deleted_at, valid_from, valid_to) VALUES (OLD.name, OLD.text, OLD.edited_by, OLD.deleted_at, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -950,6 +1004,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.scenarios_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO scenarios_history (name, text, edited_by, deleted_at, valid_from, valid_to) VALUES (OLD.name, OLD.text, OLD.edited_by, OLD.deleted_at, OLD.valid_from, NEW.valid_from);
@@ -960,37 +1016,70 @@ $function$;
 CREATE OR REPLACE FUNCTION public.ship_change()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        PERFORM ship_row(TG_TABLE_NAME, to_jsonb(OLD), 'delete');
+    ELSE
+        PERFORM ship_row(TG_TABLE_NAME, to_jsonb(NEW), lower(TG_OP));
+    END IF;
+    RETURN NULL;
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.ship_row(shipped_table text, image jsonb, operation text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 DECLARE
-    image jsonb;
+    declared warehouse_shipped_tables;
     record_key jsonb := '[]';
     key_column text;
 BEGIN
-    IF TG_OP = 'DELETE' THEN
-        image := to_jsonb(OLD);
-    ELSE
-        image := to_jsonb(NEW);
+    SELECT * INTO declared FROM warehouse_shipped_tables WHERE table_name = shipped_table;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'table % has no row in warehouse_shipped_tables, so its change cannot ship', shipped_table;
     END IF;
-    FOREACH key_column IN ARRAY string_to_array(TG_ARGV[0], ',') LOOP
+    FOREACH key_column IN ARRAY declared.record_key LOOP
         record_key := record_key || jsonb_build_array(image -> key_column);
     END LOOP;
     INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, "row", actor, changed_at)
     VALUES (
         replace(gen_random_uuid()::text, '-', ''),
-        TG_TABLE_NAME,
+        shipped_table,
         record_key::text,
-        lower(TG_OP),
-        (image - coalesce(string_to_array(nullif(TG_ARGV[1], ''), ','), '{}'))::text,
+        operation,
+        (image - declared.left_out)::text,
         coalesce(image ->> 'recorded_by', image ->> 'edited_by', image ->> 'set_by'),
         to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
     );
-    RETURN NULL;
+END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.ship_snapshot(shipped_table text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    image jsonb;
+BEGIN
+    FOR image IN EXECUTE format('SELECT to_jsonb(t) FROM %I t', shipped_table) LOOP
+        PERFORM ship_row(shipped_table, image, 'snapshot');
+    END LOOP;
 END
 $function$;
 
 CREATE OR REPLACE FUNCTION public.sources_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO sources_history (id, block, adapter, command, timeout, lanes, valid_from, valid_to) VALUES (OLD.id, OLD.block, OLD.adapter, OLD.command, OLD.timeout, OLD.lanes, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -1001,6 +1090,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.sources_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO sources_history (id, block, adapter, command, timeout, lanes, valid_from, valid_to) VALUES (OLD.id, OLD.block, OLD.adapter, OLD.command, OLD.timeout, OLD.lanes, OLD.valid_from, NEW.valid_from);
@@ -1011,6 +1102,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.tracked_week_keeps_what_a_delete_removed()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO tracked_week_history (singleton, hours, taken, habits_inside, budget_minutes, edited_by, valid_from, valid_to) VALUES (OLD.singleton, OLD.hours, OLD.taken, OLD.habits_inside, OLD.budget_minutes, OLD.edited_by, OLD.valid_from, to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'));
@@ -1021,6 +1114,8 @@ $function$;
 CREATE OR REPLACE FUNCTION public.tracked_week_keeps_what_an_update_replaced()
  RETURNS trigger
  LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     INSERT INTO tracked_week_history (singleton, hours, taken, habits_inside, budget_minutes, edited_by, valid_from, valid_to) VALUES (OLD.singleton, OLD.hours, OLD.taken, OLD.habits_inside, OLD.budget_minutes, OLD.edited_by, OLD.valid_from, NEW.valid_from);
@@ -1032,82 +1127,82 @@ CREATE TRIGGER desk_nudge_answers_keeps_what_a_delete_removed AFTER DELETE ON pu
 
 CREATE TRIGGER desk_nudge_answers_keeps_what_an_update_replaced AFTER UPDATE ON public.desk_nudge_answers FOR EACH ROW EXECUTE FUNCTION desk_nudge_answers_keeps_what_an_update_replaced();
 
-CREATE TRIGGER desk_nudge_answers_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.desk_nudge_answers FOR EACH ROW EXECUTE FUNCTION ship_change('nudge_id,answer', 'valid_from');
+CREATE TRIGGER desk_nudge_answers_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.desk_nudge_answers FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER documents_keeps_what_a_delete_removed AFTER DELETE ON public.documents FOR EACH ROW EXECUTE FUNCTION documents_keeps_what_a_delete_removed();
 
 CREATE TRIGGER documents_keeps_what_an_update_replaced AFTER UPDATE ON public.documents FOR EACH ROW EXECUTE FUNCTION documents_keeps_what_an_update_replaced();
 
-CREATE TRIGGER documents_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.documents FOR EACH ROW EXECUTE FUNCTION ship_change('name', '');
+CREATE TRIGGER documents_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.documents FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER focuses_keeps_what_a_delete_removed AFTER DELETE ON public.focuses FOR EACH ROW EXECUTE FUNCTION focuses_keeps_what_a_delete_removed();
 
 CREATE TRIGGER focuses_keeps_what_an_update_replaced AFTER UPDATE ON public.focuses FOR EACH ROW EXECUTE FUNCTION focuses_keeps_what_an_update_replaced();
 
-CREATE TRIGGER focuses_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.focuses FOR EACH ROW EXECUTE FUNCTION ship_change('focus_id', 'stored_order');
+CREATE TRIGGER focuses_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.focuses FOR EACH ROW EXECUTE FUNCTION ship_change();
 
-CREATE TRIGGER forecast_readings_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.forecast_readings FOR EACH ROW EXECUTE FUNCTION ship_change('machine,generated', '');
+CREATE TRIGGER forecast_readings_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.forecast_readings FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER goal_periods_keeps_what_a_delete_removed AFTER DELETE ON public.goal_periods FOR EACH ROW EXECUTE FUNCTION goal_periods_keeps_what_a_delete_removed();
 
 CREATE TRIGGER goal_periods_keeps_what_an_update_replaced AFTER UPDATE ON public.goal_periods FOR EACH ROW EXECUTE FUNCTION goal_periods_keeps_what_an_update_replaced();
 
-CREATE TRIGGER goal_periods_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.goal_periods FOR EACH ROW EXECUTE FUNCTION ship_change('goal,starts_on', '');
+CREATE TRIGGER goal_periods_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.goal_periods FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER goals_keeps_what_a_delete_removed AFTER DELETE ON public.goals FOR EACH ROW EXECUTE FUNCTION goals_keeps_what_a_delete_removed();
 
 CREATE TRIGGER goals_keeps_what_an_update_replaced AFTER UPDATE ON public.goals FOR EACH ROW EXECUTE FUNCTION goals_keeps_what_an_update_replaced();
 
-CREATE TRIGGER goals_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.goals FOR EACH ROW EXECUTE FUNCTION ship_change('name', 'measure,measure_of,pursuit,unit,amount,period,starts_on,ends_on,target,stored_order');
+CREATE TRIGGER goals_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.goals FOR EACH ROW EXECUTE FUNCTION ship_change();
 
-CREATE TRIGGER journal_events_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.journal_events FOR EACH ROW EXECUTE FUNCTION ship_change('id', '');
+CREATE TRIGGER journal_events_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.journal_events FOR EACH ROW EXECUTE FUNCTION ship_change();
 
-CREATE TRIGGER offer_counts_by_day_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.offer_counts_by_day FOR EACH ROW EXECUTE FUNCTION ship_change('day,machine,pursuit', '');
+CREATE TRIGGER offer_counts_by_day_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.offer_counts_by_day FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER piles_keeps_what_a_delete_removed AFTER DELETE ON public.piles FOR EACH ROW EXECUTE FUNCTION piles_keeps_what_a_delete_removed();
 
 CREATE TRIGGER piles_keeps_what_an_update_replaced AFTER UPDATE OF settings, edited_by ON public.piles FOR EACH ROW EXECUTE FUNCTION piles_keeps_what_an_update_replaced();
 
-CREATE TRIGGER piles_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.piles FOR EACH ROW EXECUTE FUNCTION ship_change('name', 'description,adapter,waiting_limit,delay_cost,command,stored_order');
+CREATE TRIGGER piles_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.piles FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER pursuit_cycles_keeps_what_a_delete_removed AFTER DELETE ON public.pursuit_cycles FOR EACH ROW EXECUTE FUNCTION pursuit_cycles_keeps_what_a_delete_removed();
 
 CREATE TRIGGER pursuit_cycles_keeps_what_an_update_replaced AFTER UPDATE OF settings, edited_by ON public.pursuit_cycles FOR EACH ROW EXECUTE FUNCTION pursuit_cycles_keeps_what_an_update_replaced();
 
-CREATE TRIGGER pursuit_cycles_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.pursuit_cycles FOR EACH ROW EXECUTE FUNCTION ship_change('name', 'until,stored_order');
+CREATE TRIGGER pursuit_cycles_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.pursuit_cycles FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER pursuits_keeps_what_a_delete_removed AFTER DELETE ON public.pursuits FOR EACH ROW EXECUTE FUNCTION pursuits_keeps_what_a_delete_removed();
 
 CREATE TRIGGER pursuits_keeps_what_an_update_replaced AFTER UPDATE OF settings, edited_by ON public.pursuits FOR EACH ROW EXECUTE FUNCTION pursuits_keeps_what_an_update_replaced();
 
-CREATE TRIGGER pursuits_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.pursuits FOR EACH ROW EXECUTE FUNCTION ship_change('name', 'description,cadence,weekly_minutes,until,paused,delay_cost,stored_order');
+CREATE TRIGGER pursuits_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.pursuits FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER review_completions_keeps_what_a_delete_removed AFTER DELETE ON public.review_completions FOR EACH ROW EXECUTE FUNCTION review_completions_keeps_what_a_delete_removed();
 
 CREATE TRIGGER review_completions_keeps_what_an_update_replaced AFTER UPDATE ON public.review_completions FOR EACH ROW EXECUTE FUNCTION review_completions_keeps_what_an_update_replaced();
 
-CREATE TRIGGER review_completions_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.review_completions FOR EACH ROW EXECUTE FUNCTION ship_change('entry,done_on', 'valid_from');
+CREATE TRIGGER review_completions_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.review_completions FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER review_entries_keeps_what_a_delete_removed AFTER DELETE ON public.review_entries FOR EACH ROW EXECUTE FUNCTION review_entries_keeps_what_a_delete_removed();
 
 CREATE TRIGGER review_entries_keeps_what_an_update_replaced AFTER UPDATE ON public.review_entries FOR EACH ROW EXECUTE FUNCTION review_entries_keeps_what_an_update_replaced();
 
-CREATE TRIGGER review_entries_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.review_entries FOR EACH ROW EXECUTE FUNCTION ship_change('id', '');
+CREATE TRIGGER review_entries_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.review_entries FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER scenarios_keeps_what_a_delete_removed AFTER DELETE ON public.scenarios FOR EACH ROW EXECUTE FUNCTION scenarios_keeps_what_a_delete_removed();
 
 CREATE TRIGGER scenarios_keeps_what_an_update_replaced AFTER UPDATE ON public.scenarios FOR EACH ROW EXECUTE FUNCTION scenarios_keeps_what_an_update_replaced();
 
-CREATE TRIGGER scenarios_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.scenarios FOR EACH ROW EXECUTE FUNCTION ship_change('name', 'stored_order');
+CREATE TRIGGER scenarios_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.scenarios FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER sources_keeps_what_a_delete_removed AFTER DELETE ON public.sources FOR EACH ROW EXECUTE FUNCTION sources_keeps_what_a_delete_removed();
 
 CREATE TRIGGER sources_keeps_what_an_update_replaced AFTER UPDATE ON public.sources FOR EACH ROW EXECUTE FUNCTION sources_keeps_what_an_update_replaced();
 
-CREATE TRIGGER sources_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.sources FOR EACH ROW EXECUTE FUNCTION ship_change('id', '');
+CREATE TRIGGER sources_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.sources FOR EACH ROW EXECUTE FUNCTION ship_change();
 
 CREATE TRIGGER tracked_week_keeps_what_a_delete_removed AFTER DELETE ON public.tracked_week FOR EACH ROW EXECUTE FUNCTION tracked_week_keeps_what_a_delete_removed();
 
 CREATE TRIGGER tracked_week_keeps_what_an_update_replaced AFTER UPDATE ON public.tracked_week FOR EACH ROW EXECUTE FUNCTION tracked_week_keeps_what_an_update_replaced();
 
-CREATE TRIGGER tracked_week_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.tracked_week FOR EACH ROW EXECUTE FUNCTION ship_change('singleton', '');
+CREATE TRIGGER tracked_week_ships_each_change AFTER INSERT OR DELETE OR UPDATE ON public.tracked_week FOR EACH ROW EXECUTE FUNCTION ship_change();

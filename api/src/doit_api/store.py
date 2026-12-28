@@ -40,12 +40,14 @@ login, so neither table ships, and its writes need not wait on the writer lock.
 
 **The warehouse outbox.** Each change to a shipped table writes a row to
 `warehouse_outbox` in the transaction that made it, holding the changed row
-whole. The function `ship_change` writes it, from a trigger on each shipped
-table. `ship_each_table` gives each table its trigger at the end of every
-migrate run, so a table a migration adds ships with nothing written for it.
-`NOT_SHIPPED` names each table left out and why. When a table first ships, and
-after any run that applied a migration, its rows as they stand are copied in as
-`snapshot` rows. A row ships under a key that never names another row later.
+whole. The SQL function `ship_row` builds every outbox row, keyed and cut by
+the table's row in `warehouse_shipped_tables`. A trigger on each shipped table
+calls it through `ship_change`, and `ship_snapshot` calls it for each row a
+table holds. `ship_each_table` writes each table's declaration and trigger at
+the end of every migrate run, so a table a migration adds ships with nothing
+written for it. `NOT_SHIPPED` names each table left out and why. When a table
+first ships, when its declaration changes, and after any run that applied a
+migration, its rows as they stand are copied in as `snapshot` rows. A row ships under a key that never names another row later.
 Every write holds the one writer lock, an advisory lock held to its commit, so
 `seq` is the order the changes committed in, and the relay in `warehouse_relay`
 ships past it.
@@ -222,6 +224,7 @@ NOT_SHIPPED = {
     'imports': 'nothing writes it',
     'pursuits_text_versions': 'each text the records rendered after a write, which the record tables, shipped, already hold',
     'alembic_version': 'the revision the store stands at, which the release names',
+    'warehouse_shipped_tables': 'what each shipped table ships, which every migrate run writes again',
     **dict.fromkeys(BROWSER_LOGIN_TABLES, "the page's login state: each started login's PKCE verifier and nonce, and each live session"),
 }
 
@@ -231,11 +234,6 @@ NOT_SHIPPED = {
 # warehouse still keys them so.
 RECORD_KEYS = {'review_completions': ('entry', 'done_on')}
 
-# The column naming the login that made a row, in the order a table is asked.
-# No table holds two, so `ship_change` takes the first that holds a value.
-ACTOR_COLUMNS = ('recorded_by', 'edited_by', 'set_by')
-
-NOW = """to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')"""
 OUTBOX_COLUMNS = 'event_id, table_name, record_key, operation, "row", actor, changed_at'
 
 
@@ -269,11 +267,6 @@ def table_columns(table: str, connection: sa.Connection) -> list[tuple[str, bool
     return [(name, generated) for name, generated in rows]
 
 
-def shipped_columns(table: str, connection: sa.Connection) -> list[str]:
-    """The columns a shipped row of ``table`` holds: each it stores, less `stored_order`."""
-    return [name for name, generated in table_columns(table, connection) if not generated and name != STORED_ORDER]
-
-
 def record_key_columns(table: str, connection: sa.Connection) -> list[str]:
     """The columns that key each shipped row of `table`, chosen so a key never names another row later."""
     if table in RECORD_KEYS:
@@ -292,55 +285,57 @@ def record_key_columns(table: str, connection: sa.Connection) -> list[str]:
     )
 
 
-def trigger_arguments(table: str, connection: sa.Connection) -> tuple[str, str]:
-    """What `ship_change` takes from the trigger on ``table``: its key columns, and the columns its rows leave out."""
-    left_out = [name for name, generated in table_columns(table, connection) if generated or name == STORED_ORDER]
-    return ','.join(record_key_columns(table, connection)), ','.join(left_out)
+def left_out_columns(table: str, connection: sa.Connection) -> list[str]:
+    """The columns a shipped row of ``table`` leaves out: each the database computes, and `stored_order`."""
+    return [name for name, generated in table_columns(table, connection) if generated or name == STORED_ORDER]
 
 
 def ship_each_table(connection: sa.Connection, *, migrated: bool) -> None:
-    """Give each shipped table the trigger that writes its changes to the outbox, and copy in each table's rows that need it.
+    """Declare what each shipped table ships in `warehouse_shipped_tables`, give it its trigger, and copy in the rows that need it.
 
-    A trigger whose arguments differ from the ones wanted, as after a column is
-    added, is made again. A table that had no trigger ships its rows as they
-    stand, once. Where ``migrated``, every table does, because a migration may
-    have changed rows with no trigger to see it, as a column added with a default does.
+    `ship_row` keys and cuts every outbox row by that table's row, so this is
+    the one place the rule is written. A table whose row changed, as after a
+    column is added, or that had none, ships its rows as they stand, once.
+    Where ``migrated``, every table does, because a migration may have changed
+    rows with no trigger to see it, as a column added with a default does. A
+    table that stopped shipping loses its trigger and its row.
     """
     held = {
-        name: tuple(part.decode() for part in arguments.split(b'\x00')[:-1])
-        for name, arguments in run(
-            connection,
-            "SELECT tgname, tgargs FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE '%\\_ships\\_each\\_change'",
-        )
+        name: (list(key), list(left_out))
+        for name, key, left_out in run(connection, 'SELECT table_name, record_key, left_out FROM warehouse_shipped_tables')
     }
-    for table in shipped_tables(connection):
-        name = f'{table}_ships_each_change'
-        wanted = trigger_arguments(table, connection)
-        if held.get(name) != wanted:
+    triggered: set[str] = set(
+        run(
+            connection,
+            """
+            SELECT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+            WHERE NOT t.tgisinternal AND t.tgname = c.relname || '_ships_each_change'
+            """,
+        ).scalars()
+    )
+    tables = shipped_tables(connection)
+    for table in sorted(triggered - set(tables)):
+        run(connection, f'DROP TRIGGER {table}_ships_each_change ON {table}')
+    run(connection, 'DELETE FROM warehouse_shipped_tables WHERE table_name <> ALL(:tables)', {'tables': tables})
+    for table in tables:
+        key, left_out = wanted = (record_key_columns(table, connection), left_out_columns(table, connection))
+        if held.get(table) != wanted:
             run(
                 connection,
-                f'CREATE OR REPLACE TRIGGER {name} AFTER INSERT OR UPDATE OR DELETE ON {table} '
-                f"FOR EACH ROW EXECUTE FUNCTION ship_change('{wanted[0]}', '{wanted[1]}')",
+                """
+                INSERT INTO warehouse_shipped_tables (table_name, record_key, left_out) VALUES (:table, :key, :left_out)
+                ON CONFLICT (table_name) DO UPDATE SET record_key = excluded.record_key, left_out = excluded.left_out
+                """,
+                {'table': table, 'key': key, 'left_out': left_out},
             )
-        if migrated or name not in held:
-            snapshot(table, wanted, connection)
-
-
-def snapshot(table: str, arguments: tuple[str, str], connection: sa.Connection) -> None:
-    """Copy each row of ``table`` into the outbox as it stands, as `ship_change` writes a change."""
-    key, left_out = arguments
-    record_key = ', '.join(f"image -> '{column}'" for column in key.split(','))
-    actor = ', '.join(f"image ->> '{column}'" for column in ACTOR_COLUMNS)
-    run(
-        connection,
-        f"""
-        INSERT INTO warehouse_outbox ({OUTBOX_COLUMNS})
-        SELECT replace(gen_random_uuid()::text, '-', ''), :table, jsonb_build_array({record_key})::text, 'snapshot',
-            (image - CAST(:left_out AS text[]))::text, coalesce({actor}), {NOW}
-        FROM (SELECT to_jsonb(t) AS image FROM {table} t) AS held
-        """,
-        {'table': table, 'left_out': [column for column in left_out.split(',') if column]},
-    )
+        if table not in triggered:
+            run(
+                connection,
+                f'CREATE TRIGGER {table}_ships_each_change AFTER INSERT OR UPDATE OR DELETE ON {table} '
+                'FOR EACH ROW EXECUTE FUNCTION ship_change()',
+            )
+        if migrated or held.get(table) != wanted:
+            run(connection, 'SELECT ship_snapshot(:table)', {'table': table})
 
 
 @dataclass(frozen=True)
@@ -413,7 +408,7 @@ class StoreBehindRelease(RuntimeError):
         standing = f'stands at revision {revision}' if revision else 'has run no migration'
         super().__init__(
             f'the store {standing}, and this release of doit-api reads revision {head}. '
-            "Run this release's `alembic upgrade head` as the database's owner, as the doit-migrate Job does."
+            "Run this release's `doit-api-migrate` as the database's owner."
         )
 
 

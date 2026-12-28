@@ -8,8 +8,9 @@ from stand_ins import client_for
 from stand_ins import save_document
 
 from doit_api.store import Store
-from doit_api.store import shipped_columns
+from doit_api.store import run
 from doit_api.store import shipped_tables
+from doit_api.store import table_columns
 from doit_api.warehouse_relay import SCHEMA_VERSION
 from doit_api.warehouse_relay import body_of
 
@@ -32,7 +33,8 @@ def test_each_shipped_change_matches_the_schema_and_a_taken_back_completion_keep
         validator.validate(json.loads(body_of(change)))
     with store.connect() as connection:
         tables = shipped_tables(connection)
-        columns = {table: sorted(shipped_columns(table, connection)) for table in tables}
+        left_out = dict(run(connection, 'SELECT table_name, left_out FROM warehouse_shipped_tables').all())
+        columns = {table: sorted(name for name, _ in table_columns(table, connection) if name not in left_out[table]) for table in tables}
     rows = {branch['if']['properties']['table_name']['const']: branch['then']['properties']['row'] for branch in SCHEMA['allOf']}
 
     assert {table: sorted(row['properties']) for table, row in rows.items()} == columns

@@ -1,8 +1,9 @@
 # `doit-api-migrate` from the API's own image, against the Postgres the API
 # uses. It logs in from Secret postgres, the same keys as app/'s postgres-app,
 # as doit, the role that owns the schema, so only this Job can change it. It
-# reads nothing else. Each migration keeps the release before it working, so
-# the old pod serves on the new schema while the new one starts.
+# reads nothing else. Each migration leaves the schema readable and writable
+# by the release before it, because that release's running pod serves from the
+# Job's commit until app/ replaces it.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -29,8 +30,10 @@ metadata:
     kubernetes.io/description: Migrates the doit Postgres schema to the release's newest before its API rolls out
     ignore-check.kube-linter.io/job-ttl-seconds-after-finished: "Flux recreates a Job its TTL deleted, and would run the migration again"
 spec:
-  # Retries cover a Postgres that is still starting. doit-api-migrate exits 1
-  # for that and for a migration that fails, so no exit code is told apart.
+  # doit-api-migrate tries its first connection for 60 seconds, which waits out
+  # the network policy's admission of a new pod. Retries cover a Postgres that
+  # is still starting. It exits 1 for that and for a migration that fails, so
+  # no exit code is told apart.
   backoffLimit: 4
   activeDeadlineSeconds: 600
   # A drain or a preemption spends no retry.

@@ -377,9 +377,11 @@ Every external effect the service has goes through one wrapper:
   the app records the decision as theirs and keeps the record.
 - **The warehouse** is reached through `doit_api.warehouse_relay.WarehouseRelay`. It ships each row
   of the store's `warehouse_outbox` as a `doit.resource_changed` OTLP log record. Each change to a
-  shipped table writes its outbox row in the transaction that made it, through triggers that
-  `store.ship_each_table` reconciles at the end of every `doit-api-migrate` run. So a new table
-  ships unless `NOT_SHIPPED` names it with its reason. A run that applied a migration puts every
+  shipped table writes its outbox row in the transaction that made it, through the SQL function
+  `ship_row`. It keys and cuts every row, a snapshot's too, by the table's row in
+  `warehouse_shipped_tables`. `store.ship_each_table` writes those rows and each table's trigger at
+  the end of every `doit-api-migrate` run. So a new table ships unless `NOT_SHIPPED` names it with
+  its reason. A run that applied a migration puts every
   shipped row in the outbox again, because a migration may change rows without a trigger seeing it.
   The relay runs only where `DOIT_API_WAREHOUSE_LOGS_URL` names the collector.
   OpenTelemetry's own endpoint variables never start it. A desk session inherits those, so a
@@ -423,10 +425,17 @@ Shapes that look wrong and are not:
 - **Every write takes the writer lock: a thread lock, then the advisory lock `0x646F6974` for the
   transaction.** So outbox `seq` values commit in the order they were taken, and `forget_shipped`
   never drops a row the relay has not shipped. `doit-api-migrate` takes the same lock.
-- **Times and JSON are `text`, not `timestamptz` or `jsonb`.** Each record's time keeps its own
-  offset, because the local day an entry landed on is part of what it says. `jsonb` reorders a
+- **Times and JSON are `text`, not `timestamptz` or `jsonb`.** A time a record states keeps the
+  offset it was written with, because the local day an entry landed on is part of what it says. A
+  time the store stamps is ISO 8601 UTC with its `Z`. It stays text too, because every view
+  function and every shipped row compares it as the string SQLite wrote. `jsonb` would reorder a
   document's keys, and `settings_text` keeps the written order, because a heading tries its groups
-  in that order. Each column checks its text with `IS JSON` or a date's pattern.
+  in that order. A JSON column checks `IS JSON`, and a day column checks its `YYYY-MM-DD` pattern.
+- **The app role holds only SELECT on each `_history` table and on `warehouse_shipped_tables`, and
+  SELECT and DELETE on `warehouse_outbox`.** The trigger functions that write them are `SECURITY
+  DEFINER`, owned by `doit`, so a compromised service cannot rewrite its own history. homelab's
+  converge grants all four of SELECT, INSERT, UPDATE and DELETE only on a table where the app role
+  holds none. So the revision keeps SELECT, and the converge leaves the narrowing in place.
 - **Each record table keeps a `stored_order` that no shipped row carries.** Postgres keeps no
   rowid, and an UPDATE moves a row in the heap, so a read in written order orders by this identity.
 - **The first revision refuses a database whose text does not sort by byte.** The reads order text
