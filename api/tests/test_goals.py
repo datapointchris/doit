@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx2
 import pytest
 from jsonschema import Draft7Validator
+from life_books import owned_books
 from stand_ins import client_for
 from stand_ins import stand_in
 
@@ -334,20 +335,8 @@ def test_a_goal_moved_to_another_pursuit_leaves_each_stretch_with_the_pursuit_it
     assert [period['starts_on'] for period in drift['write']['periods']] == ['2026-12-21']
 
 
-def book(number: int, finished: str | None) -> dict:
-    return {
-        'id': number,
-        'title': f'Book {number}',
-        'ownership': 'owned',
-        'progress': 'read' if finished else 'unread',
-        'read_finish_date': finished,
-    }
-
-
-# 65 of 330 owned books finished, by year 4, 34, 11 and 16, as life held them on 2026-12-26.
-FINISHED = [f'2023-0{1 + n % 9}-10' for n in range(4)] + [f'2024-{1 + n % 12:02d}-12' for n in range(34)]
-FINISHED += [f'2025-0{1 + n % 9}-14' for n in range(11)] + [f'2026-{1 + n % 11:02d}-16' for n in range(16)]
-OWNED_BOOKS = [book(n, FINISHED[n] if n < len(FINISHED) else None) for n in range(330)]
+# 65 of 330 owned books finished.
+OWNED_BOOKS = owned_books(330)
 # 6 of 157 plan steps checked, under horizon sentences that have no box.
 PLAN = {
     'version': 41,

@@ -9,8 +9,9 @@ import { test, expect } from '@playwright/test'
 const CSRF = { 'X-CSRF': '1' }
 const BOOK_SCENARIOS = ['as-2026-went', '20-a-year', 'shelf-in-five-years'] as const
 
+// The service's tests read the same texts, so the smoke and the API suite price one shelf.
 function textOf(name: string): string {
-  return readFileSync(new URL(`./book-scenarios/${name}.yml`, import.meta.url), 'utf8')
+  return readFileSync(new URL(`../../api/tests/book-scenarios/${name}.yml`, import.meta.url), 'utf8')
 }
 
 test('saves three book scenarios, compares the years their shelf is read by, adopts one, deletes one and reads each on the history tab', async ({

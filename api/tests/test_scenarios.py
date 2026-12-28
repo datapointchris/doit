@@ -5,13 +5,13 @@ from pathlib import Path
 
 import httpx2
 from jsonschema import Draft7Validator
+from jsonschema import Draft202012Validator
+from life_books import CATALOG
 from referencing import Registry
 from referencing import Resource
 from stand_ins import client_for
 from stand_ins import stand_in
-from test_goals import FINISHED
 from test_goals import Clock
-from test_goals import book
 from test_goals import local
 from test_week_fit import FLEET_WEEKS
 from test_week_fit import NINE_HABITS
@@ -29,8 +29,8 @@ SCHEMAS = Registry().with_resources((schema['$id'], Resource.from_contents(schem
 # Each scenario's text, by its name: three ways to read the invented catalog's shelf.
 BOOK_SCENARIOS = {path.stem: path.read_text() for path in (Path(__file__).parent / 'book-scenarios').glob('*.yml')}
 
-# The 2026-12-26 catalog in shape: 323 owned books, 65 finished, 16 of them in 2026, so 258 wait on the shelf.
-CATALOG = [book(number, FINISHED[number] if number < len(FINISHED) else None) for number in range(323)]
+# life's published Book, which every book a stand-in answers holds.
+LIFE_BOOK = Draft202012Validator(json.loads((Path(__file__).parent / 'life-book.schema.json').read_text()))
 
 # A goal whose first week passed before the week holding Sat 26 Dec, so a read takes it and an adoption refuses it.
 STARTED_LAST_MONTH = """\
@@ -87,6 +87,7 @@ def test_three_book_scenarios_compare_to_the_years_the_shelf_is_read_by(store):
     """The pitch's table: 16 a year reads the shelf by 2043, 20 a year by 2039, and the shelf in five years by 2031."""
     assert sum(1 for found in CATALOG if (found['read_finish_date'] or '').startswith('2026')) == 16
     assert sum(1 for found in CATALOG if found['read_finish_date'] is None) == 258
+    assert [error.message for found in CATALOG for error in LIFE_BOOK.iter_errors(found)] == []
     client = on_the_desk(store)
     for name, text in BOOK_SCENARIOS.items():
         saved(client, name, text)

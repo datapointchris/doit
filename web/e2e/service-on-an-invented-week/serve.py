@@ -9,7 +9,8 @@ invented. read-weekly's first week has ended, so its period waits for review.
 Then it serves as the image does, with every view's clock starting at
 Saturday 2026-12-12 19:30 and running on. The provider names every login `dev`,
 so the seeded records name `dev` too. life is a stand-in in this process that
-answers `BOOKS` and no habits, and every other app is unconfigured.
+answers the books of api/tests/life_books.py, which docker-compose.dev.yml copies
+beside this file, and no habits. Every other app is unconfigured.
 
     python serve.py
 """
@@ -24,6 +25,7 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx2
+from life_books import CATALOG
 
 from doit import window
 from doit_api import main
@@ -77,28 +79,14 @@ JOURNAL = [
     ('chore', '2026-12-12', 11, None),
 ]
 
-
-# life's owned books in the shape of its 2026-12-26 catalog: 323 owned and 65 finished, by year 4, 34, 11 and 16.
-# So 258 wait on the shelf, which the three book scenarios in web/e2e/book-scenarios read by 2043, 2039 and 2031.
-FINISHED = [f'2023-0{1 + n % 9}-10' for n in range(4)] + [f'2024-{1 + n % 12:02d}-12' for n in range(34)]
-FINISHED += [f'2025-0{1 + n % 9}-14' for n in range(11)] + [f'2026-{1 + n % 11:02d}-16' for n in range(16)]
-BOOKS = [
-    {
-        'id': number,
-        'title': f'Book {number}',
-        'ownership': 'owned',
-        'progress': 'read' if number < len(FINISHED) else 'unread',
-        'read_finish_date': FINISHED[number] if number < len(FINISHED) else None,
-    }
-    for number in range(323)
-]
-# What the life stand-in answers, by path. Any other path answers 404, as life's router does.
-LIFE_ROUTES: dict[str, Any] = {'/api/v1/books': BOOKS, '/api/v1/habits': []}
+# What the life stand-in answers, by path: the catalog that api/tests/life_books.py holds, whose 258 books
+# waiting on the shelf the three book scenarios in api/tests/book-scenarios read by 2043, 2039 and 2031.
+LIFE_ROUTES: dict[str, Any] = {'/api/v1/books': CATALOG, '/api/v1/habits': []}
 
 
 def life_answer(request: httpx2.Request) -> httpx2.Response:
     if request.url.path not in LIFE_ROUTES:
-        return httpx2.Response(404, json={'error': 'Not Found', 'message': f'no route {request.url.path}'})
+        return httpx2.Response(404)
     return httpx2.Response(200, content=json.dumps(LIFE_ROUTES[request.url.path]))
 
 

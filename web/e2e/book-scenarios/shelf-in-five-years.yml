@@ -1,6 +1,0 @@
-# The amount is left out, so it derives from the target and the end: 258 books over 60 months.
-note: Read the shelf in five years
-week_hours: 84
-taken: {job: 10}
-goals:
-  read-the-shelf: {statement: Read the shelf, measure: life.books_finished, pursuit: read, target: 258, starts_on: 2027-01-01, ends_on: 2031-12-31, period: 1mo, minutes_per_unit: 480}

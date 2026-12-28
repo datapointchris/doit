@@ -1,6 +1,0 @@
-# The invented catalog's 2026 pace: 16 books finished that year, of the 258 owned and unread.
-note: Read at the pace of 2026
-week_hours: 84
-taken: {job: 10}
-goals:
-  read-the-shelf: {statement: Read the shelf, measure: life.books_finished, pursuit: read, target: 258, starts_on: 2027-01-01, period: 12mo, amount: 16, minutes_per_unit: 480}

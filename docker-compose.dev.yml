@@ -33,9 +33,12 @@ services:
       context: web/e2e/service-on-an-invented-week
       additional_contexts:
         service-image: service:doit-api-image
+        # life_books.py is the service's tests' book catalog, which serve.py's life answers.
+        service-tests: api/tests
       dockerfile_inline: |
         FROM service-image
         COPY serve.py /opt/doit-page-stack/serve.py
+        COPY --from=service-tests life_books.py /opt/doit-page-stack/life_books.py
     command: ['python', '/opt/doit-page-stack/serve.py']
     environment:
       # The browser and the service have to name the provider by one URL, and
