@@ -360,10 +360,10 @@ def test_the_heading_offers_the_group_done_longest_ago():
 
 
 def test_a_resolve_maps_json_fields():
-    resolved = resolution('chores', {'label': 'name', 'id': 'id'}, [{'name': 'Trim Dingo Nails', 'id': 422}])
-    assert resolved['choices'][0]['label'] == 'Trim Dingo Nails'
+    resolved = resolution('chores', {'label': 'name', 'id': 'id'}, [{'name': 'Trim the Hedge', 'id': 422}])
+    assert resolved['choices'][0]['label'] == 'Trim the Hedge'
     assert resolved['choices'][0]['id'] == '422'
-    assert resolved['choices'][0]['raw']['name'] == 'Trim Dingo Nails'
+    assert resolved['choices'][0]['raw']['name'] == 'Trim the Hedge'
 
 
 def test_a_resolve_digs_into_a_nested_list():
@@ -399,7 +399,7 @@ def test_a_resolve_carries_where_the_item_lives_and_what_it_is_about():
 
 def test_a_resolve_takes_a_single_context_path_as_well_as_several():
     config = {'label': 'name', 'context': 'category'}
-    assert resolution('tasks', config, [{'name': 'Trim Dingo Nails', 'category': 'Dingo'}])['choices'][0]['context'] == 'Dingo'
+    assert resolution('tasks', config, [{'name': 'Trim the Hedge', 'category': 'Garden'}])['choices'][0]['context'] == 'Garden'
 
 
 def test_a_resolve_skips_a_context_field_the_row_does_not_carry():

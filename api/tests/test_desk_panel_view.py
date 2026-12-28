@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 from jsonschema import Draft7Validator
+from referencing import Registry
+from referencing import Resource
 from stand_ins import NOW
 from stand_ins import client_for
 from stand_ins import save_document
@@ -18,6 +20,9 @@ from doit_api.computed_views import NOTHING_TO_DRAW
 REPO = Path(__file__).resolve().parents[2]
 RECORDED = REPO / 'tests' / 'fixtures' / 'desk-panel-view'
 SCHEMA = json.loads((REPO / 'schemas' / 'desk-panel-view.schema.json').read_text())
+WHOLE_SCHEMA = json.loads((REPO / 'schemas' / 'desk-panel-view-v1.schema.json').read_text())
+# Version 1 refers to version 2 for every part that both share.
+SCHEMAS = Registry().with_resources((schema['$id'], Resource.from_contents(schema)) for schema in (SCHEMA, WHOLE_SCHEMA))
 
 
 def recorded(name: str):
@@ -75,10 +80,21 @@ def seeded(store):
 
 
 def panel(client, **query) -> dict:
-    answered = client.get('/api/v1/desk-panel-view', params=query)
+    """The view as the watch asks for it, at version 2, unless `query` names another."""
+    query = {'schema_version': 2, **query}
+    answered = client.get('/api/v1/desk-panel-view', params={name: value for name, value in query.items() if value is not None})
     assert answered.status_code == 200, answered.text
-    Draft7Validator(SCHEMA).validate(answered.json())
+    Draft7Validator(SCHEMA if query['schema_version'] == 2 else WHOLE_SCHEMA, registry=SCHEMAS).validate(answered.json())
     return answered.json()
+
+
+def keys_of(part) -> list[str]:
+    """Every key a part of the view carries, in order, wherever it sits."""
+    if isinstance(part, dict):
+        return [*([part['key']] if part.get('key') else []), *(key for value in part.values() for key in keys_of(value))]
+    if isinstance(part, list):
+        return [key for value in part for key in keys_of(value)]
+    return []
 
 
 def test_the_desk_panel_view_carries_each_part_from_a_recorded_store(store):
@@ -93,33 +109,31 @@ def test_the_desk_panel_view_carries_each_part_from_a_recorded_store(store):
         ('pursuit:tasks:534', 'Descale the kettle', 'Home'),
     ]
 
-    totals = view['totals']
-    assert totals == client.get('/api/v1/today').json()['quota'], 'the figures are the ones `doit today` prints'
-    assert totals['minutes']['behind'] > 0 and totals['checkoffs']['behind'] == 10, 'behind is said in each unit'
-    assert [(entry['name'], entry['done'], entry['total']) for entry in totals['checklists']] == [
-        ('habits', 2, 14),
-        ('review', 0, 4),
-        ('practice', 0, 1),
-    ], 'the habits meter counts all fourteen habits'
-
-    rows = {row['name']: row for row in view['pursuits']['rows']}
-    assert [(name, row['unit'], row['owed'], row['key'], row['usual_minutes']) for name, row in rows.items()] == [
-        ('tasks', 'checkoffs', True, None, None),
+    chips = view['pursuits']['chips']
+    assert [(chip['name'], chip['unit'], chip['owed'], chip['key'], chip['usual_minutes']) for chip in chips] == [
         ('read', 'minutes', True, 'pursuit:read', 45),
     ]
-    assert [item['key'] for item in rows['tasks']['items']] == ['pursuit:tasks:532', 'pursuit:tasks:533', 'pursuit:tasks:534']
-    assert (rows['read']['need'], rows['read']['done']) == (totals['pursuits'][1]['need'], 0)
+    [tasks] = view['pursuits']['tasks']
+    assert (tasks['pursuit'], tasks['owed']) == ('tasks', True)
+    assert [choice['key'] for choice in tasks['choices']] == ['pursuit:tasks:532', 'pursuit:tasks:533', 'pursuit:tasks:534']
 
-    habits = view['habits']['rows']
-    assert len(habits) == 14
-    assert [(habit['id'], habit['key']) for habit in habits if habit['done']] == [(2, None), (5, None)]
-    exercise = next(habit for habit in habits if habit['id'] == 7)
+    habits = view['habits']
+    assert len(habits['chips']) == 13 and [habit['id'] for habit in habits['checklists']] == [7], (
+        'every habit is a chip but the one with sets'
+    )
+    assert [(habit['id'], habit['key']) for habit in habits['chips'] if habit['done']] == [(2, None), (5, None)]
+    [exercise] = habits['checklists']
     assert (exercise['key'], exercise['category']) == ('habit:7', 'Health')
     assert [(item['id'], item['name'], item['target'], item['ticks'], item['key'], item['untick_key']) for item in exercise['items']] == [
         (1, 'Squat', 5, 2, 'tick:1', 'untick:1'),
         (2, 'Lunge', 5, 0, 'tick:2', 'untick:2'),
     ]
     assert exercise['items'][0]['completes'] == {'kind': 'habit', 'ref': '7', 'item_id': '1'}
+
+    # A desk that has not updated asks for no version, and reads version 1 with the same keys.
+    whole = panel(client, machine='desk', schema_version=None)
+    assert whole['schema_version'] == 1 and whole['totals'] == client.get('/api/v1/today').json()['quota']
+    assert sorted(keys_of(whole)) == sorted(keys_of(view)), 'each pick names the key it named in version 1'
 
     lanes = {lane['name']: lane for lane in view['lanes']}
     assert set(lanes) == {'review', 'practice', 'upcoming'}

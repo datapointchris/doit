@@ -88,7 +88,7 @@ func (d *Desk) readView(ctx context.Context, draw bool) (*View, error) {
 		return nil, err
 	}
 	// piles asks for a pile as the suggestion, which a pick on it shows the command of.
-	query := url.Values{"machine": {d.Machine}, "piles": {"true"}}
+	query := url.Values{"machine": {d.Machine}, "piles": {"true"}, "schema_version": {strconv.Itoa(viewSchemaVersion)}}
 	if draw {
 		query.Set("draw", "true")
 	}

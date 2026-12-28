@@ -13,6 +13,9 @@ const SETTLING_FOR_MS = 30_000
 /** How often a panel whose watch has not read the view yet is read again. */
 const VIEWLESS_POLL_MS = 5_000
 
+/** How a click ended: it went through, it recorded nothing, or it may have landed without the watch knowing. */
+export type ClickEnded = 'done' | 'recorded nothing' | 'may have landed'
+
 /** A row as a section draws it, and whether the view has dropped it since this page drew it. */
 export interface Placed<Row> {
   row: Row
@@ -158,10 +161,10 @@ export function createPanelStore(now: () => Date = () => new Date()) {
    * on a row whose pick still runs does nothing, so a double click is one pick.
    * No answer leaves whether it landed unknown, so the page reads the panel and
    * never sends the click again. A note says what a pursuit's log was. It
-   * answers whether the pick went through.
+   * answers how the click ended, so a caller knows whether its note was spent.
    */
-  async function click(key: string, minutes: number | null = null, note = ''): Promise<boolean> {
-    if (clicks.has(key) || pickOf(picks(), key)?.state === 'committing') return false
+  async function click(key: string, minutes: number | null = null, note = ''): Promise<ClickEnded> {
+    if (clicks.has(key) || pickOf(picks(), key)?.state === 'committing') return 'recorded nothing'
     clicks.set(key, {
       id: `click-${++clicked}`,
       key,
@@ -181,7 +184,9 @@ export function createPanelStore(now: () => Date = () => new Date()) {
     const ended = pickOf(picks(), key)
     if (ended && !underWay(ended)) tell(endedText(ended))
     else tell(answered.ok ? `Done: ${answered.body.message ?? key}.` : answered.message)
-    return answered.ok
+    if (answered.ok) return 'done'
+    // The watch answers 409 where it ran nothing, and otherwise its pick says whether anything was recorded.
+    return answered.status === 409 || ended?.state === 'refused' ? 'recorded nothing' : 'may have landed'
   }
 
   /** An answer to the nudge, which acts at once. */
