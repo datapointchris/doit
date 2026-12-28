@@ -287,6 +287,37 @@ class PeriodAnswer(Strict):
     version: str | None = Field(None, description="The version the answer loaded: the goal's `version` in its read.")
 
 
+class ScenarioSave(Strict):
+    """A scenario's whole text, saved for the first time or replacing the text held."""
+
+    text: str = Field(
+        description=(
+            'The scenario as YAML, comments included: its note, week_hours, taken, and each goal by its name with the settings '
+            'schemas/goal-records.schema.json describes.'
+        )
+    )
+    version: str | None = Field(
+        None,
+        description=(
+            "The version the save loaded: the scenario's `version` in its read, or an empty string for one not saved or deleted. "
+            'A save on a version another write moved past is refused with 409, and one naming none with 428.'
+        ),
+    )
+
+
+class ScenarioAdopt(Strict):
+    """Which reading of a scenario an adoption puts in force."""
+
+    version: str | None = Field(None, description="The scenario's `version` in the read the adoption was shown.")
+    plan_version: str | None = Field(
+        None,
+        description=(
+            'The `adoption.plan_version` of that read. What the adoption writes is refused with 409 where it moved since, '
+            'so what is written is what was shown.'
+        ),
+    )
+
+
 def create_app(
     *,
     settings: Settings,
@@ -813,13 +844,17 @@ def create_app(
             list[str] | None,
             Query(description="A goal's amount to price in place of its own, as <goal>=<n>, writing nothing. Repeats."),
         ] = None,
+        scenario: Annotated[
+            str | None,
+            Query(description='A saved scenario to price as adopting it would put its goals and week in force, writing nothing.'),
+        ] = None,
     ) -> dict:
         """Every row that takes time in this Monday week, priced in hours against the tracked week's hours.
 
         A failed read of the warehouse or of life shows its row with no figure, naming the source.
         schemas/week-fit.schema.json describes it.
         """
-        return views.week_fit(amount or [])
+        return views.week_fit(amount or [], scenario)
 
     @api.get('/week')
     def week(caller: Person) -> dict:
@@ -903,6 +938,89 @@ def create_app(
         if body.version is None:
             raise PreconditionRequired(f'an answer for goal {name} names the version of it the answer loaded, and this one names none.')
         return views.answer_period(name, starts_on, body.model_dump(), caller.who)
+
+    def fixed_scenario_routes() -> tuple[str, ...]:
+        """Each word a fixed route under /scenarios takes, such as `compare`, which `/scenarios/{name}` would never reach."""
+        prefix = f'{api.prefix}/scenarios/'
+        words = {route.path.removeprefix(prefix) for route in api.routes if isinstance(route, APIRoute) and route.path.startswith(prefix)}
+        return tuple(sorted(word for word in words if '/' not in word and '{' not in word))
+
+    @api.get('/scenarios')
+    def scenario_list(caller: Person) -> dict:
+        """Every saved scenario, newest edit first, and the text the goals in force make as one.
+
+        schemas/scenario-list.schema.json describes it.
+        """
+        return views.scenario_list()
+
+    @api.get('/scenarios/compare')
+    def scenario_compare(
+        caller: Person,
+        scenario: Annotated[list[str] | None, Query(description='A saved scenario to set beside the others, by its name. Repeats.')] = None,
+    ) -> dict:
+        """The scenarios named side by side: each goal a year, a month, a week and a day, the year its target is met, and each fit.
+
+        A scenario whose text does not read is refused with 409. schemas/scenario-compare.schema.json describes it.
+        """
+        return views.scenario_compare(scenario or [])
+
+    @api.get('/scenarios/{name}')
+    def scenario_show(name: str, caller: Person) -> dict:
+        """One scenario's text and version, each goal read every way, its five years by month, and what adopting it writes.
+
+        This read first closes each goal period that has ended. schemas/scenario.schema.json describes it.
+        """
+        return views.scenario_show(name, fixed_goal_routes())
+
+    @api.get('/scenarios/{name}/history')
+    def scenario_history(name: str, caller: Person) -> dict:
+        """Every saved version of one scenario, deletes among them, oldest first. The current one has no `valid_to`."""
+        return views.scenario_history(name)
+
+    @api.put('/scenarios/{name}')
+    def scenario_save(name: str, body: ScenarioSave, caller: Person) -> dict:
+        """Save a scenario's whole text, built on the version it loaded, checked as a read of it checks it.
+
+        A version another write moved past is refused with 409, and none with 428. A save of the text already held
+        answers `changed: false`. schemas/scenario-writes.schema.json describes the answer.
+        """
+        if body.version is None:
+            raise PreconditionRequired(
+                f'a save of scenario {name} names the version of it the save loaded, and this one names none. '
+                'Run `doit update` for a doit that sends it.'
+            )
+        return views.save_scenario(name, body.text, body.version, caller.who, fixed_scenario_routes(), fixed_goal_routes())
+
+    @api.delete('/scenarios/{name}')
+    def scenario_delete(
+        name: str,
+        caller: Person,
+        version: Annotated[str | None, Query(description="The version the delete loaded: the scenario's `version` in its read.")] = None,
+    ) -> dict:
+        """Delete a scenario, built on the version it loaded. Its history keeps every version.
+
+        One already deleted answers `changed: false`.
+        """
+        if version is None:
+            raise PreconditionRequired(
+                f'a delete of scenario {name} names the version of it the delete loaded, and this one names none. '
+                'Run `doit update` for a doit that sends it.'
+            )
+        return views.delete_scenario(name, version, caller.who)
+
+    @api.post('/scenarios/{name}/adopt')
+    def scenario_adopt(name: str, body: ScenarioAdopt, caller: Person) -> dict:
+        """Put a scenario in force in one write: end each goal it replaces, set each of its goals, and set the tracked week.
+
+        A refused plan, or a version that moved since the read, writes nothing and answers 409. Either version left out
+        answers 428. A plan that changes nothing answers `changed: false`. schemas/scenario-writes.schema.json describes it.
+        """
+        if body.version is None or body.plan_version is None:
+            raise PreconditionRequired(
+                f'an adoption of scenario {name} names the version and the plan version of the read it was shown, '
+                'and this one leaves one out. Run `doit update` for a doit that sends them.'
+            )
+        return views.adopt_scenario(name, body.version, body.plan_version, caller.who, fixed_goal_routes())
 
     @api.get('/forecasts')
     def forecast_list(

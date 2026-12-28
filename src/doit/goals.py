@@ -501,6 +501,14 @@ def readings(goal: Goal, amount: float) -> Readings:
     return Readings(per_year, per_year / MONTHS_A_YEAR, per_week, per_week / DAYS_A_WEEK)
 
 
+def reading_cells(goal: Goal, each: Readings) -> list[str]:
+    """``each`` read a year, a month, a week and a day, as `doit goals show` and `doit scenarios compare` print them."""
+    values = (each.per_year, each.per_month, each.per_week, each.per_day)
+    if goal.unit == 'minutes':
+        return [amount_text(value, goal.unit) for value in values]
+    return [f'{each.per_year:.0f}', f'{each.per_month:.1f}', f'{each.per_week:.2f}', f'{each.per_day:.2f}']
+
+
 def amount_for(goal: Goal, per_year: float) -> float:
     """The amount a goal's period asks at ``per_year`` a year, the inverse of `readings`."""
     if goal.period.unit == 'month':
@@ -570,6 +578,18 @@ def span_text(goal: Goal, span: Span) -> str:
         return week_text(span.starts_on) if goal.period.length == 1 else f'{goal.period.length} weeks from {span.starts_on:%a %d %b}'
     start = span.starts_on.strftime('%b %Y')
     return f'month of {start}' if goal.period.length == 1 else f'{goal.period.length} months from {start}'
+
+
+def settings_changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
+    """Each setting a write moves, as `amount 8h → 6h`, in the order the settings are written."""
+
+    def shown(key: str, value: Any) -> str:
+        if value is None:
+            return '—'
+        return amount_text(value, str(after.get('unit'))) if key in ('target', 'amount', 'floor') else str(value)
+
+    moved = [key for key in SETTINGS if before.get(key) != after.get(key)]
+    return [f'{key} {shown(key, before.get(key))} → {shown(key, after.get(key))}' for key in moved]
 
 
 def done_text(done: float, amount: float, unit: str) -> str:
@@ -670,6 +690,8 @@ def checked(
     today: dt.date,
     held: Goal | None = None,
     taken: Collection[str] = (),
+    *,
+    starts_any_period: bool = False,
 ) -> dict[str, Any]:
     """A goal's settings as its record holds them, refused with a ValueError naming the first fault.
 
@@ -680,6 +702,9 @@ def checked(
     target and an end can derive it, which the caller does with what is done.
     ``held`` is the goal as it stands, where one does. ``taken`` holds each
     name the service's routes take, which no goal can be named.
+    ``starts_any_period`` lets the goal start before the period holding today.
+    A scenario's read takes it, because a scenario saved before its first
+    period began still reads after it, and only a set must start no earlier.
     """
     unknown = sorted(set(asked) - set(SETTINGS))
     if unknown:
@@ -739,7 +764,7 @@ def checked(
         later = boundary + dt.timedelta(weeks=1) if period.unit == 'week' else months_after(boundary, 1)
         raise ValueError(f'starts_on={starts_on}: a {period} period starts on a {first}, such as {boundary} or {later}')
     current = period_start_holding(period, today)
-    if starts_on != (None if held is None else held.starts_on) and starts_on < current:
+    if not starts_any_period and starts_on != (None if held is None else held.starts_on) and starts_on < current:
         raise ValueError(
             f'starts_on={starts_on}: a goal starts in the period holding today or later, from {current}, '
             'so no period closes before the goal was set'

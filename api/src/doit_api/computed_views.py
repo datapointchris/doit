@@ -41,6 +41,7 @@ from doit import piles as pile_rules
 from doit import pursuits
 from doit import quota
 from doit import review
+from doit import scenarios
 from doit import sources
 from doit import today
 from doit import tracked_week
@@ -94,6 +95,34 @@ NO_PURSUITS = 'no pursuits yet: `doit pursuits create` adds one, and `doit pursu
 KINDS = {'pursuits': 'pursuit', 'piles': 'pile', 'cycles': 'cycle'}
 NO_FOCUS_TO_END = 'No focus is in force, so there is nothing to end'
 NOTHING_TO_DRAW = 'nothing to draw: every pursuit is paused, past its term, or tracked'
+
+
+class ScenarioUnread(ValueError):
+    """A scenario's text does not read against the register or the goals, so nothing prices it."""
+
+
+@dc.dataclass(frozen=True)
+class ScenarioRead:
+    """One saved scenario read against what is held: each goal read, and what adopting it writes.
+
+    ``basis`` is the version of the scenario, each goal and the tracked week
+    the plan was built on, which an adoption checks again inside its write.
+    """
+
+    row: dict
+    checked: scenarios.Checked
+    readings: list[scenarios.Reading]
+    plan: scenarios.Adoption
+    plan_version: str
+    basis: dict
+
+    @property
+    def week(self) -> TrackedWeek | None:
+        return self.plan.week
+
+    @property
+    def version(self) -> str:
+        return scenario_version(self.row)
 
 
 def instant(text: str | None, name: str) -> dt.datetime | None:
@@ -1085,19 +1114,33 @@ class Views:
         found = [goal_of_row(row) for row in held]
         return [goal for goal in found if goals.current_span(goal, now.date()) is not None]
 
-    def fit_of(
-        self, config: documents.Config, now: dt.datetime, proposed: dict[str, float] | None = None
-    ) -> tuple[fit.Fit, list[fit.Habit] | fit.Failed]:
-        """The week's fit, and the habits life answered for it, read from the tracked week, the goals, the register, life and the warehouse.
-
-        The two app reads run side by side.
-        """
-        week, covered, sittings = self.fit_inputs(config, now)
-        in_force = self.in_force(now)
+    def fit_reads(self, now: dt.datetime) -> tuple[fit.FleetHours | fit.Failed, list[fit.Habit] | fit.Failed]:
+        """The fleet's hours and life's habits that the fit prices, read side by side."""
         with ThreadPoolExecutor(max_workers=2) as pool:
             fleet_read = pool.submit(self.fleet_hours, now)
             habits_read = pool.submit(self.current_habits)
-            fleet, habits = fleet_read.result(), habits_read.result()
+            return fleet_read.result(), habits_read.result()
+
+    def fit_of(
+        self,
+        config: documents.Config,
+        now: dt.datetime,
+        proposed: dict[str, float] | None = None,
+        priced: ScenarioRead | None = None,
+        app_reads: tuple[fit.FleetHours | fit.Failed, list[fit.Habit] | fit.Failed] | None = None,
+    ) -> tuple[fit.Fit, list[fit.Habit] | fit.Failed]:
+        """The week's fit, and the habits life answered for it, read from the tracked week, the goals, the register, life and the warehouse.
+
+        With ``priced``, the fit prices that scenario in force: its goals and
+        its week, as `scenarios.priced_set` hands them. ``app_reads`` are the
+        warehouse's and life's answers, read here where none are handed in.
+        """
+        week, covered, sittings = self.fit_inputs(config, now)
+        in_force = self.in_force(now)
+        fleet, habits = app_reads if app_reads is not None else self.fit_reads(now)
+        if priced is not None:
+            in_force, covered = scenarios.priced_set(in_force, covered, priced.plan, priced.readings, config.pursuits)
+            week = priced.week or TrackedWeek()
         try:
             found = fit.week_fit(week, config.pursuits, config.cycles, in_force, covered, sittings, habits, fleet, now, proposed)
         except ValueError as error:
@@ -1108,25 +1151,27 @@ class Views:
         """What the fit and the week view price each pursuit from: the tracked week, each covered pursuit's goal, and each sitting."""
         week = tracked_week.week_of(self.store.tracked_week()) or TrackedWeek()
         pacing = goals.pursuit_pacing(self.goal_stretches(config.pursuits), config.pursuits, now)
-        sittings = {
-            name: (found.minutes, found.source)
-            for name, found in forecast.durations(config.pursuits, self.store.journal_without_state_snapshots()).items()
-        }
-        return week, {name: ask.goal for name, ask in pacing.asks.items()}, sittings
+        return week, {name: ask.goal for name, ask in pacing.asks.items()}, self.sittings(config)
 
-    def week_fit(self, amounts: list[str]) -> dict:
+    def week_fit(self, amounts: list[str], scenario: str | None = None) -> dict:
         """`doit fit --json`: every row that takes time in this week, priced against the tracked week's hours.
 
         Each of ``amounts`` names a goal's amount as `<goal>=<n>`, which the fit
-        prices in place of the goal's own, writing nothing.
+        prices in place of the goal's own, writing nothing. ``scenario`` prices
+        that scenario's goals and week as an adoption would put them in force.
         """
         try:
             proposed = fit.proposed_amounts(amounts)
         except ValueError as error:
             raise BadRequest(str(error)) from error
         config, now = self.config(), self.now()
-        found, habits = self.fit_of(config, now, proposed)
-        return fit.answered(found, habits, now)
+        priced = None
+        if scenario is not None:
+            row = self.listed_scenario(scenario)
+            held_rows, periods = self.goal_rows(now)
+            priced = self.priced_scenario(row, config, now, held_rows, periods, self.measure_reads(config, now))
+        found, habits = self.fit_of(config, now, proposed, priced)
+        return fit.answered(found, habits, now, scenario)
 
     def week(self) -> dict:
         """`doit week --json`: what each goal's period and each uncovered pursuit's week has left, with the days that carried it.
@@ -1522,7 +1567,6 @@ class Views:
             settings = goals.checked(name, asked, config.pursuits, today, held, taken)
         except ValueError as error:
             raise BadRequest(str(error)) from error
-        reads = self.measure_reads(config, now)
         draft = goals.goal_of(name, {**settings, 'amount': settings['amount'] or 0.0})
         unchanged = name in named and named[name]['settings'] == settings
         if draft.pursuit is not None and not unchanged:
@@ -1532,28 +1576,7 @@ class Views:
                     f'{conflict}, so goal {name} cannot pace it. '
                     'Change that with `doit pursuits edit` first, or set the goal on another pursuit'
                 )
-        try:
-            if draft.measure == 'life.habit_completions' and (held is None or held.measure_of != draft.measure_of):
-                try:
-                    self.readers.habit(str(draft.measure_of))
-                except Gone as error:
-                    raise BadRequest(f'measure_of={draft.measure_of}: life holds no habit {draft.measure_of}') from error
-            if settings['amount'] is None:
-                settings['amount'] = goals.proposed_amount(draft, self.done_toward_target(reads, draft, now), today)
-                if not settings['amount']:
-                    raise BadRequest(
-                        f'goal {name} has met its target of {goals.amount_text(draft.target or 0, draft.unit)}, so no amount derives'
-                    )
-            if settings.get('rate_basis') == goals.MEASURED and settings.get('minutes_per_unit') is None:
-                rate = self.measured_rate(reads, draft, held_periods.get(name, []))
-                if rate is None:
-                    raise BadRequest(
-                        f'goal {name} has no closed period whose paced pursuit logged minutes and finished a unit, '
-                        'so no rate is measured yet; give --minutes-per-unit a number'
-                    )
-                settings['minutes_per_unit'] = rate
-        except ReadFailed as error:
-            raise refusal_of(error) from error
+        settings = self.prepared_goal(name, settings, held, held_periods.get(name, []), self.measure_reads(config, now), now)
         at = stamp(now)
         with self.store.write() as connection:
             rows = {row['name']: row for row in Store.goals_in(connection)}
@@ -1569,6 +1592,51 @@ class Views:
         if changed:
             self.retire_draw(now)
         return {'goal': self.written_goal(stored, now), 'changed': changed}
+
+    def prepared_goal(
+        self,
+        name: str,
+        settings: dict,
+        held: goals.Goal | None,
+        closed: list[dict],
+        reads: MeasureReads,
+        now: dt.datetime,
+        toward: float | None = None,
+    ) -> dict:
+        """The settings a set of the goal writes, from settings `goals.checked` passed, refused before any write.
+
+        A habit goal asks life for its habit, so an id life lacks is refused.
+        An amount left out derives from the target and the end, from
+        ``toward`` where it was read already. `rate_basis: measured` with no
+        rate takes the rate ``closed`` measured.
+        """
+        today = now.date()
+        draft = goals.goal_of(name, {**settings, 'amount': settings['amount'] or 0.0})
+        prepared = dict(settings)
+        try:
+            if draft.measure == 'life.habit_completions' and (held is None or held.measure_of != draft.measure_of):
+                try:
+                    self.readers.habit(str(draft.measure_of))
+                except Gone as error:
+                    raise BadRequest(f'measure_of={draft.measure_of}: life holds no habit {draft.measure_of}') from error
+            if prepared['amount'] is None:
+                done = self.done_toward_target(reads, draft, now) if toward is None else toward
+                prepared['amount'] = goals.proposed_amount(draft, done, today)
+                if not prepared['amount']:
+                    raise BadRequest(
+                        f'goal {name} has met its target of {goals.amount_text(draft.target or 0, draft.unit)}, so no amount derives'
+                    )
+            if prepared.get('rate_basis') == goals.MEASURED and prepared.get('minutes_per_unit') is None:
+                rate = self.measured_rate(reads, draft, closed)
+                if rate is None:
+                    raise BadRequest(
+                        f'goal {name} has no closed period whose paced pursuit logged minutes and finished a unit, '
+                        'so no rate is measured yet; give --minutes-per-unit a number'
+                    )
+                prepared['minutes_per_unit'] = rate
+        except ReadFailed as error:
+            raise refusal_of(error) from error
+        return prepared
 
     @staticmethod
     def put_checked_goal(
@@ -1759,6 +1827,319 @@ class Views:
             'changed': True,
         }
 
+    def sittings(self, config: documents.Config) -> dict[str, tuple[float, str]]:
+        """Each pursuit's usual sitting in minutes, and where the figure comes from."""
+        return {
+            name: (found.minutes, found.source)
+            for name, found in forecast.durations(config.pursuits, self.store.journal_without_state_snapshots()).items()
+        }
+
+    def listed_scenario(self, name: str) -> dict:
+        """The scenario saved by ``name``, refused with 404 where none is or it was deleted."""
+        row = next((found for found in self.store.scenarios() if found['name'] == name), None)
+        if row is None or row['deleted_at'] is not None:
+            raise NotFound(f'no scenario named {name}; `doit scenarios list` names each one')
+        return row
+
+    def scenario_list(self) -> dict:
+        """`doit scenarios list --json`: every saved scenario, newest edit first, and the text the goals in force make."""
+        now = self.now()
+        today = now.date()
+        held_rows, _ = self.goal_rows(now, freeze=False)
+        running = [(row['name'], row['settings']) for row in held_rows if running_goal(row, today)]
+        from_goals = scenarios.text_from_goals(running, tracked_week.week_of(self.store.tracked_week()), today)
+        rows = [row for row in self.store.scenarios() if row['deleted_at'] is None]
+        return scenarios.listed_answer(rows, documents.version_of, from_goals)
+
+    def scenario_read(
+        self,
+        row: dict,
+        config: documents.Config,
+        now: dt.datetime,
+        held_rows: list[dict],
+        periods: dict[str, list[dict]],
+        reads: MeasureReads,
+        goal_routes: Collection[str] = (),
+    ) -> ScenarioRead:
+        """``row`` read against the register and the goals held: each goal's figures, and what adopting it writes.
+
+        Its goals are checked as a read checks them, so one whose first period
+        has passed still reads, and the plan carries the refusal a set would
+        meet. Each goal's done toward its target and its preparation, as a set
+        prepares it, read side by side. A text that does not read raises
+        ScenarioUnread.
+        """
+        today, name = now.date(), row['name']
+        held = {found['name']: goal_of_row(found) for found in held_rows}
+        try:
+            found = scenarios.parsed(row['text'])
+            checked = scenarios.checked(found, config.pursuits, today, held, goal_routes, starts_any_period=True)
+        except ValueError as error:
+            raise ScenarioUnread(f'scenario {name} does not read: {error}. `doit scenarios edit {name}` mends it') from error
+        try:
+            scenarios.checked(found, config.pursuits, today, held, goal_routes)
+            strict = None
+        except ValueError as error:
+            strict = str(error)
+
+        def prepare(item: tuple[str, dict]) -> tuple[scenarios.Toward, dict | None, str | None]:
+            goal_name, settings = item
+            draft = goals.goal_of(goal_name, {**settings, 'amount': settings['amount'] or 0.0})
+            try:
+                toward = scenarios.Toward(self.done_toward_target(reads, draft, now))
+            except ReadFailed as error:
+                toward = scenarios.Toward(None, error.reason)
+            if toward.done is None and settings['amount'] is None:
+                return toward, None, f'its amount derives from what is done toward its target, which failed to read: {toward.failed}'
+            closed = periods.get(goal_name, [])
+            try:
+                return toward, self.prepared_goal(goal_name, settings, held.get(goal_name), closed, reads, now, toward.done), None
+            except RequestFailed as error:
+                return toward, None, str(error)
+
+        items = list(checked.goals.items())
+        with ThreadPoolExecutor(max_workers=max(len(items), 1)) as pool:
+            prepared = dict(zip((goal_name for goal_name, _ in items), pool.map(prepare, items), strict=True))
+        toward = {goal_name: found[0] for goal_name, found in prepared.items()}
+        wanted = {goal_name: found[1] for goal_name, found in prepared.items() if found[1] is not None}
+        failed = {goal_name: found[2] for goal_name, found in prepared.items() if found[2] is not None}
+        readings = scenarios.readings(checked, toward, config.pursuits, self.sittings(config), today, wanted)
+        week = tracked_week.week_of(self.store.tracked_week())
+        plan = scenarios.adoption(
+            name,
+            checked,
+            wanted,
+            failed,
+            list(held.values()),
+            {found['name']: found['settings'] for found in held_rows},
+            {goal_name for goal_name, closed in periods.items() if closed},
+            week,
+            config.pursuits,
+            config.cycles,
+            today,
+        )
+        if strict is not None:
+            plan = dc.replace(plan, refused=strict)
+        basis = adoption_basis(row, held_rows, week)
+        plan_version = documents.version_of(
+            json.dumps({'plan': scenarios.adoption_answer(plan), 'basis': basis}, sort_keys=True, default=str)
+        )
+        return ScenarioRead(row, checked, readings, plan, plan_version, basis)
+
+    def priced_scenario(
+        self,
+        row: dict,
+        config: documents.Config,
+        now: dt.datetime,
+        held_rows: list[dict],
+        periods: dict[str, list[dict]],
+        reads: MeasureReads,
+        goal_routes: Collection[str] = (),
+    ) -> ScenarioRead:
+        """`scenario_read`, refused with 409 where the text does not read, because such a scenario prices nothing."""
+        try:
+            return self.scenario_read(row, config, now, held_rows, periods, reads, goal_routes)
+        except ScenarioUnread as error:
+            raise Conflict(str(error)) from error
+
+    def scenario_show(self, name: str, goal_routes: Collection[str] = ()) -> dict:
+        """`doit scenarios show --json`: one scenario's text, each goal read every way, its months, and what adopting it writes.
+
+        schemas/scenario.schema.json describes it. A text that does not read
+        still answers its text and version, so an edit can mend it, with
+        `read_failed` saying why and nothing read.
+        """
+        config, now = self.config(), self.now()
+        row = self.listed_scenario(name)
+        held_rows, periods = self.goal_rows(now)
+        answer = {'schema_version': scenarios.SCHEMA_VERSION, **scenario_record(row), 'text': row['text']}
+        try:
+            read = self.scenario_read(row, config, now, held_rows, periods, self.measure_reads(config, now), goal_routes)
+        except ScenarioUnread as error:
+            return {
+                **answer,
+                'read_failed': str(error),
+                'note': None,
+                'week_hours': None,
+                'taken': None,
+                'goals': [],
+                'months': [],
+                'adoption': None,
+            }
+        return {
+            **answer,
+            'read_failed': None,
+            'note': read.checked.note,
+            'week_hours': read.checked.week_hours,
+            'taken': read.checked.taken,
+            'goals': [scenarios.reading_answer(reading) for reading in read.readings],
+            'months': scenarios.months(read.readings, now.date()),
+            'adoption': {'plan_version': read.plan_version, **scenarios.adoption_answer(read.plan)},
+        }
+
+    def scenario_compare(self, names: list[str]) -> dict:
+        """`doit scenarios compare --json`: the scenarios named, side by side, each fit priced as adopting it would put it in force.
+
+        schemas/scenario-compare.schema.json describes it. The warehouse and
+        life are read once for every scenario's fit, beside the scenarios' own reads.
+        """
+        if not names:
+            raise BadRequest('name each scenario to compare, as `doit scenarios compare <name> <name>`')
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        if repeated:
+            raise BadRequest(f'{", ".join(repeated)}: named twice; name each scenario once')
+        config, now = self.config(), self.now()
+        rows = [self.listed_scenario(name) for name in names]
+        held_rows, periods = self.goal_rows(now)
+        reads = self.measure_reads(config, now)
+        with ThreadPoolExecutor(max_workers=len(rows) + 1) as pool:
+            app_reading = pool.submit(self.fit_reads, now)
+            reading = [pool.submit(self.priced_scenario, row, config, now, held_rows, periods, reads) for row in rows]
+            app_reads = app_reading.result()
+            found = [read.result() for read in reading]
+        current, _ = self.fit_of(config, now, app_reads=app_reads)
+        columns = [
+            scenarios.Column(
+                read.row['name'],
+                read.checked.note,
+                read.version,
+                read.week,
+                read.readings,
+                self.fit_of(config, now, priced=read, app_reads=app_reads)[0],
+                scenarios.months(read.readings, now.date()),
+            )
+            for read in found
+        ]
+        return scenarios.compare_answer(columns, current)
+
+    def scenario_history(self, name: str) -> dict:
+        """`doit scenarios history --json`: every saved version of one scenario, deletes among them, oldest first."""
+        versions = self.store.history('scenarios', name)
+        if not versions:
+            raise NotFound(f'no scenario was ever named {name}; `doit scenarios list` names each one')
+        return {
+            'schema_version': scenarios.SCHEMA_VERSION,
+            'name': name,
+            'versions': [
+                {
+                    'text': version['text'],
+                    'version': documents.version_of(version['text']),
+                    'deleted_at': version['deleted_at'],
+                    'edited_by': version['edited_by'],
+                    'valid_from': version['valid_from'],
+                    'valid_to': version['valid_to'],
+                }
+                for version in versions
+            ],
+        }
+
+    def save_scenario(
+        self, name: str, text: str, loaded: str, edited_by: str, routes: Collection[str] = (), goal_routes: Collection[str] = ()
+    ) -> dict:
+        """Save a scenario's text, built on the version ``loaded``, which a save that moved past it refuses with 409.
+
+        A scenario not yet saved, or deleted, is saved on NOTHING_SAVED. A save
+        of the text already held writes nothing whatever version it names. The
+        text is checked as a read checks it, so a scenario whose first period
+        has passed still saves, and its adoption says what a set would refuse.
+        ``routes`` names each word a route under /scenarios takes, which no
+        scenario is named, and ``goal_routes`` each under /goals.
+        """
+        try:
+            scenarios.checked_name(name, routes)
+        except ValueError as error:
+            raise BadRequest(str(error)) from error
+        config, now = self.config(), self.now()
+        held_rows, _ = self.goal_rows(now, freeze=False)
+        held = {row['name']: goal_of_row(row) for row in held_rows}
+        try:
+            scenarios.checked(scenarios.parsed(text), config.pursuits, now.date(), held, goal_routes, starts_any_period=True)
+        except ValueError as error:
+            raise BadRequest(f'scenario {name}: {error}') from error
+        at = stamp(now)
+        with self.store.write() as connection:
+            row = next((found for found in Store.scenarios_in(connection) if found['name'] == name), None)
+            changed = row is None or row['deleted_at'] is not None or row['text'] != text
+            if changed:
+                if loaded != scenario_version(row):
+                    raise stale_scenario(name, loaded, row)
+                Store.put_scenario(connection, {'name': name, 'text': text, 'edited_by': edited_by, 'deleted_at': None}, at)
+            stored = next(found for found in Store.scenarios_in(connection) if found['name'] == name)
+        return {'scenario': scenario_record(stored), 'changed': changed}
+
+    def delete_scenario(self, name: str, loaded: str, deleted_by: str) -> dict:
+        """Delete a scenario, built on the version ``loaded``, its history keeping every version.
+
+        Deleting one already deleted writes nothing.
+        """
+        at = stamp(self.now())
+        with self.store.write() as connection:
+            row = next((found for found in Store.scenarios_in(connection) if found['name'] == name), None)
+            if row is None:
+                raise NotFound(f'no scenario named {name}; `doit scenarios list` names each one')
+            changed = row['deleted_at'] is None
+            if changed:
+                if loaded != scenario_version(row):
+                    raise stale_scenario(name, loaded, row)
+                Store.put_scenario(connection, {**row, 'edited_by': deleted_by, 'deleted_at': at}, at)
+            stored = next(found for found in Store.scenarios_in(connection) if found['name'] == name)
+        return {'scenario': scenario_record(stored), 'changed': changed}
+
+    def adopt_scenario(self, name: str, loaded: str, plan_loaded: str, adopted_by: str, goal_routes: Collection[str] = ()) -> dict:
+        """Put a scenario in force: end each goal it replaces, set each of its goals, and set the tracked week, in one write.
+
+        ``loaded`` is the scenario's version and ``plan_loaded`` its plan's, as
+        the show read answered them, so what is written is what was shown. A
+        plan that changes nothing writes nothing whatever versions it names, so
+        an adoption sent again after its answer was lost answers `changed:
+        false`. A refused plan, a version that moved, or a goal, the week or the
+        scenario moving while the plan was read, writes nothing and answers 409.
+        """
+        config, now = self.config(), self.now()
+        today = now.date()
+        row = self.listed_scenario(name)
+        held_rows, periods = self.goal_rows(now)
+        read = self.priced_scenario(row, config, now, held_rows, periods, self.measure_reads(config, now), goal_routes)
+        plan = read.plan
+        answer = {'schema_version': scenarios.SCHEMA_VERSION, 'scenario': name}
+        adoption = {'plan_version': read.plan_version, **scenarios.adoption_answer(plan)}
+        if plan.changes_nothing:
+            return {**answer, 'adoption': adoption, 'changed': False}
+        if loaded != read.version:
+            raise stale_scenario(name, loaded, row)
+        if plan.refused is not None:
+            raise Conflict(f'scenario {name} cannot be adopted, so nothing is written: {plan.refused}')
+        if plan_loaded != read.plan_version:
+            named = f'plan version {plan_loaded}' if plan_loaded else 'no plan version'
+            raise Conflict(
+                f'what adopting scenario {name} writes moved since it was read: the adoption names {named}, '
+                f'and it now reads {read.plan_version}. `doit scenarios show {name}` reads the plan again'
+            )
+        named_rows = {found['name']: found for found in held_rows}
+        freezes = {goal: self.end_freezes(goal_of_row(named_rows[goal]), periods.get(goal, []), None, None, now) for goal, _ in plan.ended}
+        at = stamp(now)
+        with self.store.write() as connection:
+            rows = {found['name']: found for found in Store.goals_in(connection)}
+            scenario_row = next((found for found in Store.scenarios_in(connection) if found['name'] == name), None)
+            if adoption_basis(scenario_row, list(rows.values()), tracked_week.week_of(Store.tracked_week_in(connection))) != read.basis:
+                raise Conflict(
+                    f'a goal, the tracked week or scenario {name} moved while the adoption read them, so nothing is written. '
+                    f'`doit scenarios show {name}` reads the plan again'
+                )
+            for goal, _ in plan.ended:
+                Store.put_goal(
+                    connection, {**rows[goal], 'ended_at': at, 'end_reason': plan.reason, 'set_by': adopted_by, 'set_at': at}, at
+                )
+                for freeze in freezes[goal]:
+                    Store.freeze_period(connection, goal, freeze.starts_on, freeze.done, freeze.review, freeze.note, at)
+            for goal, settings in [*plan.added, *((goal, settings) for goal, settings, _ in plan.changed)]:
+                rows = {found['name']: found for found in Store.goals_in(connection)}
+                self.put_checked_goal(connection, goal, settings, rows.get(goal), rows, goal_version(rows.get(goal)), adopted_by, today, at)
+            if plan.week is not None and plan.week != plan.week_was:
+                Store.put_tracked_week(connection, {**dc.asdict(plan.week), 'edited_by': adopted_by}, at)
+        self.retire_draw(now)
+        return {**answer, 'adoption': adoption, 'changed': True}
+
 
 def record_named(records: list[Record], name: str) -> Record | None:
     return next((record for record in records if record.name == name), None)
@@ -1823,6 +2204,46 @@ def tracked_week_answer(row: dict | None, declared: Collection[str], day: foreca
         'valid_from': None if row is None else row['valid_from'],
         'version': documents.NOTHING_SAVED if week is None else documents.week_version(week),
     }
+
+
+def running_goal(row: dict, today: dt.date) -> bool:
+    """Whether a goal still runs: not ended, and not past its last day."""
+    goal = goal_of_row(row)
+    return goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
+
+
+def scenario_version(row: dict | None) -> str:
+    """The version a write of a scenario names: a hash of its text, or NOTHING_SAVED where none is saved or it was deleted."""
+    if row is None or row['deleted_at'] is not None:
+        return documents.NOTHING_SAVED
+    return documents.version_of(row['text'])
+
+
+def scenario_record(row: dict) -> dict:
+    return {'name': row['name'], 'version': scenario_version(row), 'edited_by': row['edited_by'], 'valid_from': row['valid_from']}
+
+
+def adoption_basis(scenario: dict | None, goal_rows: Collection[dict], week: TrackedWeek | None) -> dict:
+    """The versions an adoption's plan was built on: the scenario's, each goal's and the tracked week's."""
+    return {
+        'scenario': scenario_version(scenario),
+        'goals': {row['name']: goal_version(row) for row in goal_rows},
+        'week': documents.NOTHING_SAVED if week is None else documents.week_version(week),
+    }
+
+
+def stale_scenario(name: str, loaded: str, held: dict | None) -> Conflict:
+    named = f'version {loaded}' if loaded else 'no saved version'
+    if held is None:
+        holding = 'no saved version'
+    elif held['deleted_at'] is not None:
+        holding = f'no saved version, because {held["edited_by"]} deleted it at {held["valid_from"]}'
+    else:
+        holding = f'version {scenario_version(held)}, saved by {held["edited_by"]} at {held["valid_from"]}'
+    return Conflict(
+        f'scenario {name} moved since this write loaded it: the write names {named}, and the service holds {holding}. '
+        'Read it again and make the change on what it holds.'
+    )
 
 
 def stale_tracked_week(loaded: str, holds: str, held: dict | None) -> Conflict:

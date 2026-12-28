@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:scenario-writes:v1",
+  "title": "PUT, DELETE and POST .../adopt under /api/v1/scenarios/{name}",
+  "description": "What each scenario write answers. PUT /api/v1/scenarios/{name} takes {text, version} and answers saved. DELETE /api/v1/scenarios/{name}?version=<version> answers saved, its version empty. POST /api/v1/scenarios/{name}/adopt takes {version, plan_version} from the show read and answers adopted. A version another write moved past answers 409, and one left out 428. A refused plan, or a goal or the week moving while the adoption read them, answers 409 and writes nothing. A write of what is already held answers 200 with changed false.",
+  "definitions": {
+    "saved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scenario",
+        "changed"
+      ],
+      "properties": {
+        "scenario": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version",
+            "edited_by",
+            "valid_from"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The scenario's name."
+            },
+            "version": {
+              "type": "string",
+              "description": "The version a save, a delete or an adoption names: a hash of its text, or an empty string where it is deleted."
+            },
+            "edited_by": {
+              "type": "string",
+              "description": "The login that last saved or deleted it."
+            },
+            "valid_from": {
+              "type": "string",
+              "description": "When that save or delete was written, UTC."
+            }
+          }
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "adopted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "scenario",
+        "adoption",
+        "changed"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "scenario": {
+          "type": "string"
+        },
+        "adoption": {
+          "$ref": "urn:doit:scenario:v1#/definitions/adoption"
+        },
+        "changed": {
+          "type": "boolean",
+          "description": "False where the plan changed nothing, so nothing was written."
+        }
+      }
+    }
+  }
+}

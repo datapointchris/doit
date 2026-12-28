@@ -505,8 +505,11 @@ def row_answer(row: Row) -> dict:
     }
 
 
-def answered(found: Fit, habits: Sequence[Habit] | Failed, now: dt.datetime) -> dict:
-    """`doit fit --json`, which schemas/week-fit.schema.json describes."""
+def answered(found: Fit, habits: Sequence[Habit] | Failed, now: dt.datetime, scenario: str | None = None) -> dict:
+    """`doit fit --json`, which schemas/week-fit.schema.json describes.
+
+    ``scenario`` names the scenario the fit priced in force, where it priced one.
+    """
     free = found.free_hours
     proposed = ', '.join(f'{name} at {count_text(amount)}' for name, amount in found.proposed.items())
     return {
@@ -524,6 +527,10 @@ def answered(found: Fit, habits: Sequence[Habit] | Failed, now: dt.datetime) -> 
         'failed_sources': [failure.source for failure in found.failed],
         'proposed': found.proposed,
         'proposed_text': f'priced with {proposed}, as proposed; nothing is written' if proposed else None,
+        'scenario': scenario,
+        'scenario_text': None
+        if scenario is None
+        else f'priced as scenario {scenario} would put its goals and week in force; nothing is written',
         'groups': group_answers(found, habits),
         'rows': [row_answer(row) for row in found.rows],
         'summary_text': summary_text(found),

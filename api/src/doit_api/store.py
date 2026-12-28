@@ -10,7 +10,9 @@ carries `valid_from`, and a trigger copies the row an update or a delete replace
 into `<table>_history` with the `valid_to` that closed it. SQLite has no native
 system versioning, so the triggers are the mechanism. The table can then be read
 as of any instant, and two reads diff. The tracked week is config of the same
-kind that no document holds: `doit tracked-week set` writes its one row.
+kind that no document holds: `doit tracked-week set` writes its one row. Each
+scenario is a row of `scenarios`, its text kept as typed. A delete sets its
+`deleted_at`, so its history keeps every version.
 
 **Records, appended.** The journal, forecast readings and the desk nudge's answers
 are events. Each is keyed on what identifies it: a journal entry's UUIDv7, a
@@ -95,6 +97,7 @@ VERSIONED: dict[str, tuple[str, tuple[str, ...]]] = {
     'piles': ('name', ('settings', 'edited_by')),
     'tracked_week': ('singleton', ('hours', 'taken', 'habits_inside', 'budget_minutes', 'edited_by')),
     'goals': ('name', ('settings', 'ended_at', 'end_reason', 'set_by', 'set_at')),
+    'scenarios': ('name', ('text', 'edited_by', 'deleted_at')),
 }
 
 FIRST_VERSIONED_TABLES = ('documents', 'pursuits', 'pursuit_cycles', 'review_entries', 'sources')
@@ -271,6 +274,16 @@ TABLE_COLUMNS = {
         set_by TEXT NOT NULL,
         -- When it was last set or ended, UTC.
         set_at TEXT NOT NULL,
+    """,
+    'scenarios': """
+        -- The scenario's name, such as shelf-in-five-years, which every verb and route names it by.
+        name TEXT PRIMARY KEY,
+        -- The scenario as it was typed, comments included: its note, the week's hours and taken rows, and its goals, as YAML.
+        text TEXT NOT NULL,
+        -- The login that last saved or deleted it.
+        edited_by TEXT NOT NULL,
+        -- When `doit scenarios delete` took it off the list, UTC. Null while it is listed.
+        deleted_at TEXT,
     """,
 }
 
@@ -722,6 +735,10 @@ END;
 )
 
 
+# Each saved scenario, its replaced and deleted versions kept in `scenarios_history`.
+SCENARIOS_SCHEMA = versioned_schema('scenarios')
+
+
 def journal_answers(record: dict, now: dt.datetime) -> tuple[str | None, float | None]:
     """An entry's day in the zone of `now` and its minutes, each as `doit.journal` reads them."""
     day = journal.local_day(record, now)
@@ -765,6 +782,7 @@ MIGRATIONS = (
     TRACKED_WEEK_SCHEMA,
     move_register_into_records,
     GOALS_SCHEMA,
+    SCENARIOS_SCHEMA,
 )
 
 
@@ -1550,6 +1568,22 @@ class Store:
             (done, at, review, at, note, at, goal, starts_on),
         )
         return cursor.rowcount == 1
+
+    def scenarios(self) -> list[dict]:
+        """Every scenario the store holds, deleted ones too, the first saved first."""
+        with self.connect() as connection:
+            return Store.scenarios_in(connection)
+
+    @staticmethod
+    def scenarios_in(connection: sqlite3.Connection) -> list[dict]:
+        """Every scenario as ``connection`` sees it, so a write checks what it replaces inside its own transaction."""
+        columns = ', '.join(('name', *VERSIONED['scenarios'][1], 'valid_from'))
+        return [dict(row) for row in connection.execute(f'SELECT {columns} FROM scenarios ORDER BY rowid')]
+
+    @staticmethod
+    def put_scenario(connection: sqlite3.Connection, row: dict, at: str) -> str:
+        """Write one scenario, as saved or as deleted, keeping what it replaced in `scenarios_history`."""
+        return Store.put(connection, 'scenarios', row['name'], row, at)
 
     def goal_period_history(self, goal: str | None = None) -> list[dict]:
         """Every version of each goal's periods, or one goal's, oldest first, the current ones with no `valid_to`."""

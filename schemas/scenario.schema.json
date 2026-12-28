@@ -1,0 +1,549 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:scenario:v1",
+  "title": "GET /api/v1/scenarios/{name}",
+  "description": "One saved scenario, as doit scenarios show --json prints it: its text and version, each goal read every way, its five years by month, and what adopting it writes. A text that does not read against the register or the goals still answers its text and version, so an edit can mend it, with read_failed saying why, goals and months empty and adoption null. This read first closes each goal period that has ended.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "name",
+    "version",
+    "edited_by",
+    "valid_from",
+    "text",
+    "read_failed",
+    "note",
+    "week_hours",
+    "taken",
+    "goals",
+    "months",
+    "adoption"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "description": "The scenario's name."
+    },
+    "version": {
+      "type": "string",
+      "description": "The version a save, a delete or an adoption names: a hash of its text, or an empty string where it is deleted."
+    },
+    "edited_by": {
+      "type": "string",
+      "description": "The login that last saved or deleted it."
+    },
+    "valid_from": {
+      "type": "string",
+      "description": "When that save or delete was written, UTC."
+    },
+    "text": {
+      "type": "string",
+      "description": "The scenario as it was typed, comments included."
+    },
+    "read_failed": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why the text does not read, naming `doit scenarios edit <name>`. Null where it reads."
+    },
+    "note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "week_hours": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "The hours the scenario gives the tracked week. Null where it leaves the tracked week's hours as they stand."
+    },
+    "taken": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "number"
+      },
+      "description": "The taken rows the scenario gives the tracked week, as {\"job\": 10}. Null where it leaves them as they stand."
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/goal_reading"
+      }
+    },
+    "months": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/month"
+      },
+      "description": "Sixty months, or none where the text does not read."
+    },
+    "adoption": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/adoption"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "goal_reading": {
+      "description": "One goal of a scenario read every way, at its amount and from what is done toward its target today.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "goal",
+        "settings",
+        "statement",
+        "measure_words",
+        "pursuit",
+        "unit",
+        "target",
+        "starts_on",
+        "ends_on",
+        "amount",
+        "amount_derived",
+        "asks_text",
+        "per_year",
+        "per_month",
+        "per_week",
+        "per_day",
+        "cells",
+        "done_toward_target",
+        "toward_failed",
+        "finish_on",
+        "finish_text",
+        "hours_a_week",
+        "hours_basis",
+        "counted_inside",
+        "failed"
+      ],
+      "properties": {
+        "goal": {
+          "type": "string",
+          "description": "The goal's name in the scenario."
+        },
+        "settings": {
+          "type": "object",
+          "description": "The goal's settings as the scenario types them, checked as a set checks them, each as schemas/goal-records.schema.json's settings describes it. amount is null where the target and the end derive it."
+        },
+        "statement": {
+          "type": "string"
+        },
+        "measure_words": {
+          "type": "string",
+          "description": "What the measure counts, in words, such as `books finished, from life`."
+        },
+        "pursuit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The pursuit the goal paces."
+        },
+        "unit": {
+          "type": "string",
+          "description": "The measure's unit, such as books or minutes."
+        },
+        "target": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "starts_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "ends_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What each period asks, derived from the target and the end where the scenario leaves it out. Null where no amount derives, as `failed` says."
+        },
+        "amount_derived": {
+          "type": "boolean",
+          "description": "Whether the scenario leaves the amount out, so it derives from what is done toward the target."
+        },
+        "asks_text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What each period asks, as `4.3 books a month`."
+        },
+        "per_year": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "per_month": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "per_week": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "per_day": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cells": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "per_year, per_month, per_week and per_day as the compare prints them: `16`, `1.3`, `0.31`, `0.04`, or durations for a goal in minutes."
+        },
+        "done_toward_target": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What counts toward the target since the goal started, 0 before its start. Null where the measure failed to read."
+        },
+        "toward_failed": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why done_toward_target failed to read."
+        },
+        "finish_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "The last day of the period in which the target is met at this amount. Null with no target, or where it is never met."
+        },
+        "finish_text": {
+          "type": "string",
+          "description": "finish_on as a compare cell: its year, `no target`, `unread` where done_toward_target failed, or `—` where the target is never met."
+        },
+        "hours_a_week": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What the goal asks a week in hours, as the fit prices it. Null where unpriced, or counted inside another row."
+        },
+        "hours_basis": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where hours_a_week comes from, such as `at an assumed 8h a book`, or `counted inside the fleet row`."
+        },
+        "counted_inside": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The fit's row whose hours already count the goal's, such as fleet, which adds none of its own."
+        },
+        "failed": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why the goal reads no figure: its amount derives from a read that failed, or its target is met."
+        }
+      }
+    },
+    "month": {
+      "description": "One month of the five years, which open on the month holding today, or on the first goal's first month where every goal starts later.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "month",
+        "starts_on",
+        "ends_on",
+        "hours_a_week",
+        "goals"
+      ],
+      "properties": {
+        "month": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}$",
+          "description": "The month as YYYY-MM."
+        },
+        "starts_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "ends_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "hours_a_week": {
+          "type": "number",
+          "description": "Every goal's hours_a_week in the month, summed."
+        },
+        "goals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/month_goal"
+          }
+        }
+      }
+    },
+    "month_goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "goal",
+        "asks",
+        "done_by_end",
+        "target_met",
+        "hours_a_week"
+      ],
+      "properties": {
+        "goal": {
+          "type": "string"
+        },
+        "asks": {
+          "type": "number",
+          "description": "What the goal asks in the month, cut to the days it runs and to what is left of its target."
+        },
+        "done_by_end": {
+          "type": "number",
+          "description": "What counts toward the goal by the month's end, at this pace, from done_toward_target."
+        },
+        "target_met": {
+          "type": "boolean"
+        },
+        "hours_a_week": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What the goal's ask in the month costs a week in hours. Null where it is unpriced or counted inside another row."
+        }
+      }
+    },
+    "adoption": {
+      "description": "What adopting the scenario writes, in one write, or why it would write nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan_version",
+        "refused",
+        "changes_nothing",
+        "added",
+        "changed",
+        "unchanged",
+        "ended",
+        "kept",
+        "week",
+        "lines"
+      ],
+      "properties": {
+        "plan_version": {
+          "type": "string",
+          "description": "A hash of what adopting writes and the versions it was read on. POST /api/v1/scenarios/{name}/adopt names it, and is refused with 409 where it moved."
+        },
+        "refused": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why an adoption is refused, so nothing is written, such as a goal starting before the period holding today. Null where it would land."
+        },
+        "changes_nothing": {
+          "type": "boolean",
+          "description": "Whether the goals and the tracked week already hold what the scenario says, so an adoption writes nothing."
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "goal",
+              "settings",
+              "asks_text"
+            ],
+            "properties": {
+              "goal": {
+                "type": "string"
+              },
+              "settings": {
+                "$ref": "urn:doit:goal-records:v1#/definitions/settings"
+              },
+              "asks_text": {
+                "type": "string",
+                "description": "What it asks, what it paces, and its days, as the prompt prints it."
+              }
+            }
+          },
+          "description": "Each goal the adoption sets that no goal is named, with the settings it writes, its amount derived."
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "goal",
+              "settings",
+              "was",
+              "changes"
+            ],
+            "properties": {
+              "goal": {
+                "type": "string"
+              },
+              "settings": {
+                "$ref": "urn:doit:goal-records:v1#/definitions/settings"
+              },
+              "was": {
+                "$ref": "urn:doit:goal-records:v1#/definitions/settings"
+              },
+              "changes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Each setting that moves, as `amount 16 → 20`."
+              }
+            }
+          },
+          "description": "Each goal held by the name that the adoption sets to other settings."
+        },
+        "unchanged": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each scenario goal already held with these settings."
+        },
+        "ended": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "goal",
+              "pursuit",
+              "reason"
+            ],
+            "properties": {
+              "goal": {
+                "type": "string"
+              },
+              "pursuit": {
+                "type": "string",
+                "description": "The pursuit it covers, which a scenario goal paces."
+              },
+              "reason": {
+                "type": "string",
+                "description": "The end reason the adoption writes, `replaced by scenario <name>`."
+              }
+            }
+          },
+          "description": "Each running goal the adoption ends before it sets the scenario goals, because it covers a pursuit one of them paces."
+        },
+        "kept": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Each other running goal, which the adoption leaves in force."
+        },
+        "week": {
+          "description": "The tracked week's hours and taken rows once adopted, and as they stand. A field the scenario leaves out stays as it stands, and so do habits_inside and budget_minutes.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "hours",
+            "taken",
+            "was_hours",
+            "was_taken",
+            "changes"
+          ],
+          "properties": {
+            "hours": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "The tracked week's hours once adopted."
+            },
+            "taken": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 168
+              },
+              "description": "Hours a week by a name of the person's own, such as {\"job\": 10}."
+            },
+            "was_hours": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "was_taken": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 168
+              },
+              "description": "Hours a week by a name of the person's own, such as {\"job\": 10}."
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Each field that moves, as `hours 80h → 84h` and `taken job 12h → 10h`."
+            }
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The plan as `doit scenarios adopt` prompts with it, one line each: adds, changes, ends and keeps, then the tracked week."
+        }
+      }
+    }
+  }
+}

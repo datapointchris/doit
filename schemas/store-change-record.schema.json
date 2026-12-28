@@ -33,6 +33,7 @@
         "pursuits",
         "review_completions",
         "review_entries",
+        "scenarios",
         "sources",
         "tracked_week"
       ],
@@ -863,6 +864,61 @@
                   "string",
                   "null"
                 ]
+              },
+              "valid_from": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "table_name": {
+            "const": "scenarios"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "key": {
+            "description": "The values of name, in that order."
+          },
+          "row": {
+            "description": "A goal scenario, saved as typed, which the scenarios verbs edit, compare and adopt.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "text",
+              "edited_by",
+              "deleted_at",
+              "valid_from"
+            ],
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The scenario's name, such as shelf-in-five-years, which every verb and route names it by."
+              },
+              "text": {
+                "type": "string",
+                "description": "The scenario as it was typed, comments included: its note, the week's hours and taken rows, and its goals, as YAML."
+              },
+              "edited_by": {
+                "type": "string",
+                "description": "The login that last saved or deleted it."
+              },
+              "deleted_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When `doit scenarios delete` took it off the list, UTC. Null while it is listed."
               },
               "valid_from": {
                 "type": "string"
