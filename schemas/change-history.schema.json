@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:change-history:v1",
   "title": "GET /api/v1/history",
-  "description": "How the goals and their periods, the pursuits and the tracked week moved, oldest first, each row naming what moved as a person knows it. The page's history tab draws it. A goal's and its periods' changes are worded as GET /api/v1/goals/history words them.",
+  "description": "How the goals and their periods, the pursuits, the tracked week and the scenarios moved, oldest first, each row naming what moved as a person knows it. The page's history tab draws it. A goal's and its periods' changes are worded as GET /api/v1/goals/history words them.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -31,23 +31,25 @@
             "description": "When the change was written, ISO 8601."
           },
           "kind": {
-            "enum": [
+            "type": "string",
+            "examples": [
               "goal",
               "pursuit",
-              "tracked week"
+              "tracked week",
+              "scenario"
             ],
-            "description": "What moved. A goal's period moves under its goal."
+            "description": "What moved, one of the examples today. A goal's period moves under its goal. The set is open: a later kind arrives with no new version, so a reader shows a kind it does not know as its words, with the row's name and change."
           },
           "name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The goal's or the pursuit's name. Null for the tracked week, which is one."
+            "description": "The name of what moved, such as a goal's, a pursuit's or a scenario's. Null for the tracked week, which is one."
           },
           "change": {
             "type": "string",
-            "description": "The change in words, such as `amount 8h → 7h`, `period from 2026-11-30 changed, 5h 00m of 8h`, `paced by goal read-weekly`, `added: 8h a week` or `hours 84, taken job 10`."
+            "description": "The change in words, such as `amount 8h → 7h`, `period from 2026-11-30 changed, 5h 00m of 8h`, `paced by goal read-weekly`, `added: 8h a week`, `hours 84, taken job 10`, or a scenario's `version 3 saved` and `deleted`. A scenario's save names the `number` that GET /api/v1/scenarios/{name}/history gives its version."
           },
           "by": {
             "type": [

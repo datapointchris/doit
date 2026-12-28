@@ -1120,7 +1120,7 @@ reads what a person reads. A snapshot follows what its tab draws. A program that
 rows reads `doit desk-nudge panel show --json`, whose shape `schemas/desk-nudge-panel.schema.json`
 defines. With no terminal and neither flag, `doit tui` refuses with exit 2 and names both.
 
-## The page — the week, the goals and the documents in a browser, behind the service's login
+## The page — the week, the goals, the scenarios and the documents in a browser, behind the service's login
 
 doit's host serves a page beside the desks' CLI. Opening it with no session sends the browser
 through the identity provider's login and back to the page it asked for. The service holds the
@@ -1148,9 +1148,24 @@ The goals tab is `doit goals list` and `doit goals show`:
 - **A save names the version it loaded.** A stale one is refused, and the tab shows the stored
   goal against your edit.
 
-The history tab shows how the goals and their periods, the pursuits and the tracked week moved,
-newest first, each named as a person knows it, from `GET /api/v1/history`. A pursuit that a goal
-covers names the goal on the pursuits tab.
+The scenarios tab is `doit scenarios`:
+
+- **A new scenario starts from the goals in force and the tracked week**, as
+  `doit scenarios create` opens it to edit.
+- **Each scenario shows its text in an editor, its goals read every way, its five years by month
+  and what adopting it writes**, from `GET /api/v1/scenarios/{name}`. A save names the version it
+  loaded. A stale one is refused, and the tab shows the stored text against your edit.
+- **Adopting asks first**, then sends the version and the plan it showed, so the service writes
+  that plan whole or refuses it. A refusal reads the plan again.
+- **Compare sets any scenarios side by side**, one column each in the order picked, as
+  `doit scenarios compare` prints them. The page's address holds the picks.
+- **A delete takes a scenario off the list.** Its saved versions stay beside it, deletes among
+  them, and any two diff.
+
+The history tab shows how the goals and their periods, the pursuits, the tracked week and the
+scenarios moved, newest first, each named as a person knows it, from `GET /api/v1/history`. A
+pursuit that a goal covers names the goal on the pursuits tab. A scenario's save names its
+version's number, which the scenarios tab shows beside each saved version.
 
 The documents tab shows the review, sources and pursuits documents as their text, as
 `doit <name> edit` opens them:
@@ -1265,11 +1280,14 @@ is one copy of each.
   and writes nothing, and a plan already in force answers `changed: false`. `compare` is a route
   under `/api/v1/scenarios`, so no scenario takes that name. `schemas/scenario.schema.json`,
   `scenario-list`, `scenario-compare`, `scenario-history` and `scenario-writes` are the shapes.
-- **`GET /api/v1/history` is how the goals and their periods, the pursuits and the tracked week
-  moved**, oldest first. Each row names a goal or a pursuit by its name, or the tracked week, and
-  says the change in words. A pursuit's row says when a goal began or stopped pacing it, at the
-  start and stop of the goal's stretch, so a goal's first stretch starts on its first period's first
-  day. `schemas/change-history.schema.json` is its shape.
+- **`GET /api/v1/history` is how the goals and their periods, the pursuits, the tracked week and
+  the scenarios moved**, oldest first. Each row names a goal, a pursuit or a scenario by its name,
+  or the tracked week, and says the change in words. A pursuit's row says when a goal began or
+  stopped pacing it, at the start and stop of the goal's stretch, so a goal's first stretch starts
+  on its first period's first day. A scenario's row names a save by the `number` that
+  `GET /api/v1/scenarios/{name}/history` gives its version. A row's `kind` is an open set, so a
+  later kind arrives with no new version, and a reader shows a kind it does not know as its words.
+  `schemas/change-history.schema.json` is its shape.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a

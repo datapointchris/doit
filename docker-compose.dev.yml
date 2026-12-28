@@ -7,7 +7,8 @@
 # web/e2e/service-on-an-invented-week/serve.py, which seeds the store with the
 # week of 2026-12-07 and serves on a clock that starts on Saturday 12 Dec at
 # 19:30 and runs on. So the week tab, a closed period and the history read the
-# same on every run.
+# same on every run. life is a stand-in inside it that answers an invented
+# book catalog, which the scenarios tab reads.
 #
 #   docker compose -f docker-compose.dev.yml up --build --wait
 #
@@ -32,9 +33,12 @@ services:
       context: web/e2e/service-on-an-invented-week
       additional_contexts:
         service-image: service:doit-api-image
+        # life_books.py is the service's tests' book catalog, which serve.py's life answers.
+        service-tests: api/tests
       dockerfile_inline: |
         FROM service-image
         COPY serve.py /opt/doit-page-stack/serve.py
+        COPY --from=service-tests life_books.py /opt/doit-page-stack/life_books.py
     command: ['python', '/opt/doit-page-stack/serve.py']
     environment:
       # The browser and the service have to name the provider by one URL, and

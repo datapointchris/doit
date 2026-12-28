@@ -508,9 +508,9 @@ def create_app(
 
     @api.get('/history')
     def change_history(caller: Person) -> dict:
-        """How the goals and their periods, the pursuits and the tracked week moved, oldest first, each named as a person knows it.
+        """How the goals and their periods, the pursuits, the tracked week and the scenarios moved, each named as a person knows it.
 
-        schemas/change-history.schema.json describes it.
+        Oldest first. schemas/change-history.schema.json describes it.
         """
         return views.change_history()
 

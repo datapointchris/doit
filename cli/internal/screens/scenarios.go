@@ -71,6 +71,9 @@ func ScenarioShow(w io.Writer, shown service.Scenario, widths Widths, p gotermst
 	return pr.written
 }
 
+// planLineCodes colors a plan's line by the kind the service names for it. An end is final, so it reads red.
+var planLineCodes = map[string]string{"adds": gotermstyle.CodeGreen, "ends": gotermstyle.CodeRed, "keeps": codeDim}
+
 // ScenarioPlan prints what adopting a scenario writes, one line each, or why it would write nothing.
 func ScenarioPlan(w io.Writer, plan service.Adoption, widths Widths, p gotermstyle.Palette) {
 	pr := &printer{w: w, p: p, widths: widths}
@@ -78,17 +81,12 @@ func ScenarioPlan(w io.Writer, plan service.Adoption, widths Widths, p gotermsty
 		pr.wrap(line{}.add("  The goals and the tracked week already hold it, so adopting writes nothing.", codeDim))
 		return
 	}
-	for _, said := range plan.Lines {
-		code := ""
-		switch {
-		case strings.HasPrefix(said, "adds "):
-			code = gotermstyle.CodeGreen
-		case strings.HasPrefix(said, "ends "):
-			code = gotermstyle.CodeRed
-		case strings.HasPrefix(said, "keeps "):
-			code = codeDim
+	for at, said := range plan.Lines {
+		kind := ""
+		if at < len(plan.LineKinds) {
+			kind = plan.LineKinds[at]
 		}
-		pr.wrap(line{}.add("  "+said, code))
+		pr.wrap(line{}.add("  "+said, planLineCodes[kind]))
 	}
 	if plan.Refused != nil {
 		pr.wrap(line{}.add("  refused, so nothing would be written: "+*plan.Refused, gotermstyle.CodeYellow))

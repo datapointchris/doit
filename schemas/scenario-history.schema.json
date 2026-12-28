@@ -23,6 +23,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "number",
           "text",
           "version",
           "deleted_at",
@@ -31,6 +32,11 @@
           "valid_to"
         ],
         "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The version's place among the scenario's versions, oldest first, deletes counted. The change history names a save by it."
+          },
           "text": {
             "type": "string"
           },
