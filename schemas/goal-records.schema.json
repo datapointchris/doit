@@ -297,19 +297,20 @@
         },
         "measure": {
           "type": "string",
-          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done or slate.records_started.",
+          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done, slate.records_started or warehouse.hours_with_claude_in_repos.",
           "examples": [
             "pursuit",
             "life.habit_completions",
             "life.books_finished",
             "learning.items_done",
             "producer.steps_done",
-            "slate.records_started"
+            "slate.records_started",
+            "warehouse.hours_with_claude_in_repos"
           ]
         },
         "measure_of": {
           "type": "string",
-          "description": "What the measure counts: a pursuit's name, a habit's id, a learning track's name, or a slate pursuit's number."
+          "description": "What the measure counts: a pursuit's name, a habit's id, a learning track's name, a slate pursuit's number, or repo names, comma-separated, such as budget,investor."
         },
         "pursuit": {
           "type": "string",

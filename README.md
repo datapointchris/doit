@@ -275,6 +275,9 @@ what is left of the target, over the periods left. A measure is one of these:
 - `producer.steps_done`, the steps checked in producer's plan
 - `slate.records_started`, the initiatives started in the slate pursuit whose number `--measure-of`
   names, each once slate's burn-up of it counts a completed issue
+- `warehouse.hours_with_claude_in_repos`, the hours with Claude in the repos that `--measure-of`
+  names, comma-separated, such as `budget,investor`. They are the warehouse's typed-session hours,
+  so `doit fit` lists the goal inside the fleet row rather than adding its hours again
 
 ```sh
 doit goals set paint-weekly --statement 'Paint once a week' --measure pursuit \

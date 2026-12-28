@@ -32,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx2
 
 from doit import evidence as evidence_reads
+from doit import measures
 from doit import piles
 from doit import pursuits
 from doit.sources import Failure
@@ -114,6 +115,16 @@ class Readers:
             'learning-tracks': lambda measure_of: learning.overview(self.app('learning')),
             'producer-plan': lambda measure_of: producer.plan_steps(self.app('producer')),
             'slate-pursuit-records': lambda measure_of: slate.pursuit_records(self.app('slate'), str(measure_of)),
+        }
+        # One read per measure in `measures.MEASURES` that names a read of its own, each answering one row per day.
+        self.measure_reads: dict[str, Callable[[str | None, Bounds, dt.datetime], object]] = {
+            'hours-with-claude-in-repos': lambda measure_of, bounds, now: clickhouse.hours_with_claude_in_repos(
+                self.clickhouse_settings,
+                measures.repos_of(measures.HOURS_IN_REPOS, str(measure_of)),
+                bounds,
+                now,
+                self.clickhouse_client,
+            ),
         }
 
     def whole_set(self, read: str, measure_of: str | None) -> object:

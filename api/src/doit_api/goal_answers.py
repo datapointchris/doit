@@ -102,7 +102,8 @@ class MeasureReads:
         """What the goal's measure counts inside each of ``spans``, its rows read once over them all.
 
         ReadFailed names why where they cannot be read, logged as ``source``, or
-        as the goal where it names none. A measure with no completions adapter
+        as the goal where it names none. A measure with a read of its own is
+        read through `Readers.measure_reads`. One with no completions adapter
         counts its whole set's rows.
         """
         found = measures.MEASURES[goal.measure]
@@ -111,12 +112,14 @@ class MeasureReads:
                 return [self.pursuit_done(str(goal.measure_of), bounds) for bounds in spans]
             if goal.measure == 'life.habit_completions':
                 self.readers.habit(str(goal.measure_of))
-            if found.adapter is None:
+            whole = Bounds(min(bounds.start for bounds in spans), max(bounds.stop for bounds in spans))
+            if found.read is not None:
+                rows = self.readers.measure_reads[found.read](goal.measure_of, whole, self.now)
+            elif found.adapter is None:
                 if found.whole_set is None:
                     raise ReadFailed(f'{goal.measure} has no reader in this release of doit')
                 rows = self.readers.whole_set(found.whole_set.read, goal.measure_of)
             else:
-                whole = Bounds(min(bounds.start for bounds in spans), max(bounds.stop for bounds in spans))
                 rows = self.readers.completions_rows(found.adapter, whole, self.now)
             try:
                 return [measures.counted(goal.measure, goal.measure_of, rows, bounds, self.now) for bounds in spans]

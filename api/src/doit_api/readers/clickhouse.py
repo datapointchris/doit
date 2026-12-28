@@ -20,6 +20,11 @@ account is granted `SELECT` on that table alone, so no reader here reaches the
 prompts' text the table was computed from. `doit fit` reads the same table's
 `mean_hours` summed over each whole Monday week, through
 `hours_with_claude_by_week`, so `doit next`'s field keeps its shape.
+
+A goal on the hours with Claude in named repos reads
+`gold.hours_with_claude_by_day_and_repo` through `hours_with_claude_in_repos`.
+Those hours are the typed-session reading alone, split by repo, so they are no
+share of `mean_hours`. The account is granted `SELECT` on that table too.
 """
 
 from __future__ import annotations
@@ -34,6 +39,7 @@ from doit import lanes
 from doit.lanes import Lane
 from doit.lanes import Row
 from doit.lanes import Urgency
+from doit.window import Bounds
 
 from ..settings import USER_AGENT
 from ..settings import ClickHouseSettings
@@ -197,6 +203,64 @@ def hours_with_claude_by_week(settings: ClickHouseSettings, now: dt.datetime, we
         ],
         'as_of': None if built is None else dt.datetime.fromtimestamp(built / 1000, dt.UTC).isoformat(),
     }
+
+
+# Each named repo's hours on each day from `since` and before `until`, beside the
+# table's newest build and its row count, which an empty answer cannot carry.
+# Each row is one day and repo, so the day's hours over several repos are summed here.
+REPOS_QUERY = """
+SELECT
+    count() AS table_rows,
+    toString(toUnixTimestamp64Milli(max(as_of))) AS as_of_ms,
+    arraySort(groupArrayIf(
+        (toString(day), typed_session_active_hours),
+        has({repos:Array(String)}, repo) AND day >= {since:Date} AND day < {until:Date}
+    )) AS days
+FROM gold.hours_with_claude_by_day_and_repo
+FORMAT JSONEachRow
+"""
+REPOS_TABLE = 'gold.hours_with_claude_by_day_and_repo'
+# The warehouse rebuilds the table each hour, so a build further behind than this has stopped,
+# and the hours since it would read as none.
+REPOS_BUILD_STALE_AFTER = dt.timedelta(hours=3)
+
+
+def hours_with_claude_in_repos(
+    settings: ClickHouseSettings, repos: list[str], bounds: Bounds, now: dt.datetime, client: httpx2.Client | None = None
+) -> list[dict]:
+    """The typed-session hours with Claude in ``repos`` on each day that ``bounds`` touches, as `{'day', 'hours'}` rows.
+
+    A day with no row had no hours in those repos. The table's days are New
+    York's, and each is read as the service's own day, as `measures.counted`
+    dates a plain day. The deployment runs the service in the person's zone.
+    Each build rewrites the whole table, so a table with no row, or one last
+    built further behind the read than a stopped build, is refused with
+    `ReadFailed`, rather than read as hours that were never counted.
+    """
+    since = bounds.start.astimezone().date()
+    until = (bounds.stop - dt.timedelta(microseconds=1)).astimezone().date() + dt.timedelta(days=1)
+    params = {
+        'param_repos': '[' + ','.join(f"'{repo}'" for repo in repos) + ']',
+        'param_since': since.isoformat(),
+        'param_until': until.isoformat(),
+    }
+    rows = rows_of(settings, REPOS_QUERY, 'hours with Claude by repo read', client, params)
+    try:
+        (answer,) = rows
+        built = int(answer['as_of_ms']) if int(answer['table_rows']) > 0 else None
+        hours: dict[str, float] = {}
+        for day, each in answer['days']:
+            key = dt.date.fromisoformat(str(day)).isoformat()
+            hours[key] = hours.get(key, 0.0) + float(each)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ReadFailed(f'ClickHouse answered the hours with Claude by repo read with a row that does not parse: {error!r}') from error
+    if built is None:
+        raise ReadFailed(f'{REPOS_TABLE} holds no row, so it was never built')
+    built_at = dt.datetime.fromtimestamp(built / 1000, dt.UTC)
+    if built_at < min(bounds.stop, now - REPOS_BUILD_STALE_AFTER):
+        shown = built_at.astimezone(HOURS_ZONE)
+        raise ReadFailed(f'{REPOS_TABLE} was last built {shown:%a %d %b %H:%M %Z}, so the hours since would read short')
+    return [{'day': day, 'hours': hours[day]} for day in sorted(hours)]
 
 
 def reported_ago(reported_ms: str, now: dt.datetime) -> str:

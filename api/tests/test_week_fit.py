@@ -273,3 +273,44 @@ def test_the_forecast_takes_its_day_from_the_fit(store):
     assert (full['forecast_day_minutes'], full['forecast_day_text']) == (0, zero)
     assert (nothing_left['budget_minutes'], nothing_left['day_text']) == (0, zero)
     assert (asked['budget_minutes'], asked['day_source']) == (45, 'asked')
+
+
+def test_a_goal_on_hours_in_repos_reads_its_week_and_sits_inside_the_fleet_row(store):
+    """A goal on budget and investor reads their typed-session hours each week, and the fit lists it inside the fleet row.
+
+    It adds nothing to the priced hours. A build the warehouse stopped making reads as failed, never as fewer hours.
+    """
+    asked: list[dict] = []
+    built = {'ms': BUILT_MS}
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if b'hours_with_claude_by_day_and_repo' not in request.content:
+            return httpx2.Response(200, text='\n'.join(hours_by_day(FLEET_WEEKS)) + '\n')
+        asked.append(dict(request.url.params))
+        days = [['2026-12-21', 1.5], ['2026-12-21', 0.5], ['2026-12-23', 2.0]]
+        return httpx2.Response(200, text=json.dumps({'table_rows': 40, 'as_of_ms': str(built['ms']), 'days': days}) + '\n')
+
+    client = client_for(store, apps={'life': life([])}, clock=Clock(local('2026-12-26', 20)), clickhouse=served({'/': answer}))
+    set_week(client, hours=84)
+    measure = 'warehouse.hours_with_claude_in_repos'
+    set_goal(client, 'budget-and-investor-design', measure=measure, measure_of='budget, investor', amount=6)
+
+    found = client.get('/api/v1/fit').json()
+    week = client.get('/api/v1/week').json()
+    built['ms'] = STALE_BUILT_MS
+    stale = client.get('/api/v1/week').json()['goals'][0]
+
+    Draft7Validator(FIT_SCHEMA).validate(found)
+    Draft7Validator(WEEK_SCHEMA).validate(week)
+    row = by_name(found['rows'])['budget-and-investor-design']
+    assert (row['kind'], row['group'], row['hours'], row['basis']) == (
+        'inside fleet',
+        'taken',
+        None,
+        '6 hours a week, as typed-session hours in budget and investor, from the warehouse, counted inside the fleet row',
+    )
+    assert found['summary_text'] == 'priced rows ask 57.5h of 84h: 26.5h free'
+    (goal,) = week['goals']
+    assert (goal['done'], goal['done_text'], goal['failed']) == (4.0, '4 of 6 hours', None)
+    assert asked[0] == {'param_repos': "['budget','investor']", 'param_since': '2026-12-21', 'param_until': '2026-12-28'}
+    assert (stale['done'], 'was last built Tue 01 Dec' in str(stale['failed'])) == (None, True)
