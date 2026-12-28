@@ -535,7 +535,9 @@ printed, so a goal or the week that moved since refuses it and writes nothing. S
 first period has passed. A read still takes that goal, so a scenario saved last year still compares.
 
 `doit scenarios create <name>` opens the editor on the goals in force and the tracked week, written
-as a scenario, and `--from-goals` saves that text with no editor. `doit scenarios history <name>`
+as a scenario, and `--from-goals` saves that text with no editor. `create` and `edit` each take
+`--from-file <path>`. That flag saves the file's text with no editor, and a path of `-` reads
+stdin. So a script writes a scenario. `doit scenarios history <name>`
 prints each version as a diff of the one before, and `doit scenarios delete <name>` takes it off the
 list while its history keeps every version.
 

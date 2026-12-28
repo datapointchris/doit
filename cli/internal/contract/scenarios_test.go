@@ -94,7 +94,9 @@ func TestScenarioVerbsSaveCompareAdoptAndDeleteThroughTheService(t *testing.T) {
 	run(on, 2, "scenarios", "edit", "nobody")
 	run(typing("type-the-shelf", "cp '"+fixture("shelf-in-five-years")+"' \"$1\""), 0, "scenarios", "create", "shelf")
 	run(typing("type-a-note", "sed -i 's/^note: .*/note: Read the whole shelf by 2031/' \"$1\""), 0, "scenarios", "edit", "shelf")
-	run(typing("type-twenty", "cp '"+fixture("20-a-year")+"' \"$1\""), 0, "scenarios", "create", "20-a-year")
+	run(on, 2, "scenarios", "create", "20-a-year", "--from-file", fixture("20-a-year"), "--from-goals")
+	run(on, 0, "scenarios", "create", "20-a-year", "--from-file", fixture("shelf-in-five-years"))
+	run(on, 0, "scenarios", "edit", "20-a-year", "--from-file", fixture("20-a-year"))
 
 	var listed serviceclient.Scenarios
 	read("urn:doit:scenario-list:v1", &listed, "scenarios", "list")
