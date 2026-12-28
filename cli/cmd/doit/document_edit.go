@@ -20,31 +20,61 @@ import (
 	"github.com/datapointchris/doit/cli/internal/service"
 )
 
-// editDocument edits one of the service's documents in the editor, starting from
-// its template where none is written yet. It sends a save only once the editor
-// wrote the file and exited 0. The save names the version the edit loaded. The
-// service validates the whole text and writes nothing it refuses. A refusal
-// names the first fault and reopens the edit with the text as it was left. A
-// save on a version that another save moved past keeps the edit, shows it
-// beside the text now held, and asks which to start from. A save that fails any
-// other way keeps the text on this desk, beside the version it loaded. The next
-// edit starts from it while the service still holds that version, and
-// otherwise asks which text to start from. A kept edit goes once a save lands,
-// or where it holds the text the service holds. It reports whether a document
-// now stands.
-func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool, error) {
+// editedText is one text the service keeps whole, as an edit round-trips it
+// through the editor: a document, or a scenario.
+type editedText struct {
+	// name is the text in each message, such as review or scenario shelf.
+	name string
+	// file is the stem of the file the editor opens, and of the edit kept on this desk.
+	file string
+	// again is the command that edits it again, which a kept edit's message names.
+	again string
+	// load reads the text and its version, or the text to start from where
+	// none is saved, and whether one is saved.
+	load func(ctx context.Context) (service.Document, bool, error)
+	// save sends the text, built on the version loaded.
+	save func(ctx context.Context, text, version string) error
+}
+
+// documentText is the service's document called name, started from its template where none is written yet.
+func documentText(client *service.Client, name string) editedText {
+	return editedText{
+		name:  name,
+		file:  name,
+		again: fmt.Sprintf("doit %s edit", name),
+		load:  func(ctx context.Context) (service.Document, bool, error) { return loadDocument(ctx, client, name) },
+		save: func(ctx context.Context, text, version string) error {
+			_, err := client.SaveDocument(ctx, name, text, version)
+			return err
+		},
+	}
+}
+
+// editText edits one text the service keeps in the editor. It sends a save
+// only once the editor wrote the file and exited 0. The save names the
+// version the edit loaded. The service validates the whole text and writes
+// nothing it refuses. A refusal names the first fault and reopens the edit
+// with the text as it was left. A save on a version that another save moved
+// past keeps the edit, shows it beside the text now held, and asks which to
+// start from. A save that fails any other way keeps the text on this desk,
+// beside the version it loaded. The next edit starts from it while the
+// service still holds that version, and otherwise asks which text to start
+// from. A kept edit goes once a save lands, or where it holds the text the
+// service holds. It reports whether the text now stands.
+func editText(cmd *cobra.Command, edited editedText) (bool, error) {
 	ctx, out, errOut := cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr()
-	held, stored, err := loadDocument(ctx, client, name)
+	name := edited.name
+	held, stored, err := edited.load(ctx)
 	if err != nil {
 		return false, err
 	}
-	kept := keptEditOf(name)
+	kept := keptEditOf(edited.file)
 	text := held.Text
 	if keptText, loaded, found := kept.read(); found {
 		if loaded != nil && *loaded == held.Version {
 			text = keptText
 			_, _ = fmt.Fprintln(errOut, yellow(errOut, fmt.Sprintf("%s: starting from the edit kept at %s, which was never saved.", name, kept.text)))
-		} else if text, err = startingText(out, errOut, name, kept, keptText, loaded, held); err != nil {
+		} else if text, err = startingText(out, errOut, edited, kept, keptText, loaded, held); err != nil {
 			return false, err
 		}
 	}
@@ -53,7 +83,7 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 		return false, err
 	}
 	defer func() { _ = os.RemoveAll(folder) }()
-	editing := filepath.Join(folder, name+".yml")
+	editing := filepath.Join(folder, edited.file+".yml")
 	for {
 		if err := os.WriteFile(editing, []byte(text), 0o600); err != nil {
 			return false, err
@@ -72,17 +102,17 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 		if err != nil {
 			return false, err
 		}
-		edited, err := os.ReadFile(editing)
+		saved, err := os.ReadFile(editing)
 		if err != nil {
 			return false, err
 		}
-		text = string(edited)
+		text = string(saved)
 		wrote := !returned.ModTime().Equal(handed.ModTime())
 		if !wrote || (text == held.Text && stored) {
 			leftUnsaved(out, name, kept, held.Text, wrote)
 			return stored, nil
 		}
-		_, err = client.SaveDocument(ctx, name, text, held.Version)
+		err = edited.save(ctx, text, held.Version)
 		var refused *service.Refused
 		switch {
 		case err == nil:
@@ -103,17 +133,17 @@ func editDocument(cmd *cobra.Command, client *service.Client, name string) (bool
 				return false, fmt.Errorf("%w, and the edit could not be kept at %s: %w", err, kept.text, keepErr)
 			}
 			_, _ = fmt.Fprintln(errOut, yellow(errOut, name+": "+refused.Message))
-			if held, stored, err = loadDocument(ctx, client, name); err != nil {
-				return false, fmt.Errorf("%w, and the edit is kept at %s, where the next `doit %s edit` offers it", err, kept.text, name)
+			if held, stored, err = edited.load(ctx); err != nil {
+				return false, fmt.Errorf("%w, and the edit is kept at %s, where the next `%s` offers it", err, kept.text, edited.again)
 			}
-			if text, err = startingText(out, errOut, name, kept, text, &loaded, held); err != nil {
+			if text, err = startingText(out, errOut, edited, kept, text, &loaded, held); err != nil {
 				return false, err
 			}
 		default:
 			if keepErr := kept.write(text, held.Version); keepErr != nil {
 				return false, fmt.Errorf("%w, and the edit could not be kept at %s: %w", err, kept.text, keepErr)
 			}
-			return false, fmt.Errorf("%w, and the edit is kept at %s, where the next `doit %s edit` offers it", err, kept.text, name)
+			return false, fmt.Errorf("%w, and the edit is kept at %s, where the next `%s` offers it", err, kept.text, edited.again)
 		}
 	}
 }
@@ -153,9 +183,9 @@ func loadDocument(ctx context.Context, client *service.Client, name string) (ser
 // beside it the version of the document that the edit loaded.
 type keptEdit struct{ text, version string }
 
-func keptEditOf(name string) keptEdit {
+func keptEditOf(file string) keptEdit {
 	dir := deskfiles.StateDir()
-	return keptEdit{text: filepath.Join(dir, name+"-unsaved.yml"), version: filepath.Join(dir, name+"-unsaved.version")}
+	return keptEdit{text: filepath.Join(dir, file+"-unsaved.yml"), version: filepath.Join(dir, file+"-unsaved.version")}
 }
 
 // read is the kept text and the version it loaded, which is nil where none is
@@ -194,7 +224,8 @@ func (k keptEdit) remove() {
 // startingText shows a kept edit beside the text the service holds, as a diff,
 // and asks which one the edit starts from. loaded is nil where no version file
 // sits beside the kept text.
-func startingText(out, errOut io.Writer, name string, kept keptEdit, keptText string, loaded *string, held service.Document) (string, error) {
+func startingText(out, errOut io.Writer, edited editedText, kept keptEdit, keptText string, loaded *string, held service.Document) (string, error) {
+	name := edited.name
 	if keptText == held.Text {
 		return held.Text, nil
 	}
@@ -205,7 +236,7 @@ func startingText(out, errOut io.Writer, name string, kept keptEdit, keptText st
 	_, _ = fmt.Fprintln(errOut, yellow(errOut, fmt.Sprintf("%s: the edit kept at %s %s, and the service holds %s.", name, kept.text, built, versionNamed(held.Version))))
 	_, _ = fmt.Fprint(out, paintedDiff(out, udiff.Unified("the text the service holds", "the kept edit", held.Text, keptText)))
 	if !canAsk() {
-		return "", fmt.Errorf("%s: the edit kept at %s may undo a save it never saw, and nobody is here to choose. Run `doit %s edit` at a terminal to choose which text to start from", name, kept.text, name)
+		return "", fmt.Errorf("%s: the edit kept at %s may undo a save it never saw, and nobody is here to choose. Run `%s` at a terminal to choose which text to start from", name, kept.text, edited.again)
 	}
 	_, _ = fmt.Fprintf(out, "  The kept edit stays at %s until a save from either text lands.\n", kept.text)
 	for {

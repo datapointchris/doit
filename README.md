@@ -152,6 +152,9 @@ doit tracked-week set --hours 84 --taken job=10
                                               # the hours a week you track, and those no goal carries
 doit fit                                      # every row that asks hours of the week, against those hours
 doit fit --amount read-the-shelf=2            # the same, priced with two books a week, writing nothing
+doit fit --scenario shelf-in-five-years       # the same, priced with a saved scenario in force
+doit scenarios compare as-2026-went 20-a-year # goal sets side by side, each read over five years
+doit scenarios adopt shelf-in-five-years      # put one in force in one write, after a prompt
 doit week                                     # what each goal has left in its period, against even pace
 ```
 
@@ -478,6 +481,63 @@ A monthly goal names its month and marks the month's even pace in its bar. With 
 `doit week` draws each paced pursuit's week the same way, and names `doit goals set`. A converted
 goal whose count fails to read keeps its minutes and says why under its bar. A pursuit whose
 evidence fails to read says so in the strip, in place of its days.
+
+### A scenario is a goal set saved as text, read over five years, and adopted in one write
+
+A scenario is YAML you type: a note, the tracked week's `week_hours` and `taken` rows, and goals,
+each with the settings `doit goals set` takes. A goal left without an amount derives one from its
+target and its end, from what is done toward the target today. The service keeps the text as typed,
+and every read prices it again, so no projection is kept.
+
+```yaml
+# doit scenarios edit shelf-in-five-years
+note: Read the shelf in five years
+week_hours: 84
+taken: {job: 10}
+goals:
+  read-the-shelf: {statement: Read the shelf, measure: life.books_finished, pursuit: read, target: 258,
+                   starts_on: 2027-01-01, ends_on: 2031-12-31, period: 1mo, minutes_per_unit: 480}
+```
+
+`doit scenarios compare` sets scenarios side by side. These columns come from an invented catalog
+shaped like 2026-12-26's, with 258 owned books unread and 16 finished in 2026:
+
+```text
+                                as-2026-went  20-a-year  shelf-in-five-years
+read-the-shelf  a year                    16         20                   52
+                a month                  1.3        1.7                  4.3
+                a week                  0.31       0.38                 0.99
+                a day                   0.04       0.05                 0.14
+                258 books by            2043       2039                 2031
+                hours a week             2.5        3.1                  7.9  at an assumed 8h a book
+fit of 84h      priced rows             89.8       90.4                 95.3  read's 8.0h replaced by each
+                free                5.8 over   6.4 over            11.3 over
+```
+
+- **Each goal reads a year, a month, a week and a day**, the year its target is met at that
+  amount, and its hours a week as the fit prices it. A goal with no target reads `no target`
+  there, and a goal one scenario leaves out shows `—`.
+- **Each fit prices the scenario as adopting it would put it in force.** Every scenario goal counts
+  whatever its start. Each goal it ends or replaces leaves, and so does the row of each pursuit a
+  scenario goal takes over. `doit fit --scenario <name>` prints one of them whole.
+- **`doit scenarios show` reads one scenario month by month over five years.** The window opens on
+  the month holding today, or on the first goal's first month where every goal starts later. Each
+  month asks each goal's amount, cut to the days it runs, until its target is met.
+
+`doit scenarios adopt <name>` prints what it writes, then asks. It lists each goal it adds and
+changes, each running goal it ends because that goal covers a pursuit one of its goals paces, and
+the tracked week's new hours and taken rows. Every end, every set and the week land in one write,
+each end giving `replaced by scenario <name>` as its reason. An end is final, so no later set or
+adoption takes that goal's name again. Adopting a `--from-goals` text saved before the end is
+refused on that name.
+A goal the scenario does not name, on a pursuit it does not pace, stays. The write names the plan it
+printed, so a goal or the week that moved since refuses it and writes nothing. So does any goal a set would refuse, such as one whose
+first period has passed. A read still takes that goal, so a scenario saved last year still compares.
+
+`doit scenarios create <name>` opens the editor on the goals in force and the tracked week, written
+as a scenario, and `--from-goals` saves that text with no editor. `doit scenarios history <name>`
+prints each version as a diff of the one before, and `doit scenarios delete <name>` takes it off the
+list while its history keeps every version.
 
 ### `doit next` offers one item of a heading, from its stalest group
 
@@ -1175,7 +1235,8 @@ is one copy of each.
   came from. `schemas/tracked-week.schema.json` is the shape of the read.
   `GET /api/v1/history/tracked_week` is every version it held, with its stored fields alone.
 - **The fit and the week are computed views.** `GET /api/v1/fit` prices the week, and each
-  `?amount=<goal>=<n>` prices a goal at `n` without writing it. `GET /api/v1/week` answers each
+  `?amount=<goal>=<n>` prices a goal at `n` without writing it. `?scenario=<name>` prices a saved
+  scenario as adopting it would put it in force, and names it in `scenario`. `GET /api/v1/week` answers each
   goal's period and each uncovered pursuit's week, and closes each period that has ended. The
   shapes are `schemas/week-fit.schema.json` and `schemas/week.schema.json`.
 - **Goals and their periods are records, written on the version they were read at.**
@@ -1191,6 +1252,17 @@ is one copy of each.
   with 409. `history` and `periods` are routes under `/api/v1/goals`, so no goal takes either name.
   `schemas/goal-records.schema.json`,
   `goal-readings`, `goal-periods` and `goal-history` are the shapes of the reads.
+- **Scenarios are texts, written on the version they were read at, and adopted on the plan they
+  showed.** `GET /api/v1/scenarios` lists them, and `GET /api/v1/scenarios/{name}` answers one's text
+  and `version`, each goal read, its sixty months, and its `adoption`: what adopting it writes, with
+  a `plan_version`. `PUT /api/v1/scenarios/{name}` takes `{text, version}`, and `DELETE` takes
+  `?version=`, each refused with 409 and 428 as a document save is. A delete keeps every version at
+  `GET /api/v1/scenarios/{name}/history`. `GET /api/v1/scenarios/compare` repeats `?scenario=`.
+  `POST /api/v1/scenarios/{name}/adopt` takes `{version, plan_version}` and writes every end, every
+  goal and the tracked week in one transaction. A refused plan, or a version that moved, answers 409
+  and writes nothing, and a plan already in force answers `changed: false`. `compare` is a route
+  under `/api/v1/scenarios`, so no scenario takes that name. `schemas/scenario.schema.json`,
+  `scenario-list`, `scenario-compare`, `scenario-history` and `scenario-writes` are the shapes.
 - **`GET /api/v1/history` is how the goals and their periods, the pursuits and the tracked week
   moved**, oldest first. Each row names a goal or a pursuit by its name, or the tracked week, and
   says the change in words. A pursuit's row says when a goal began or stopped pacing it, at the

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:week-fit:v1",
   "title": "doit fit",
-  "description": "The week's fit, as GET /api/v1/fit answers it and doit fit --json prints it: every row that asks hours of the week, priced in hours against the tracked week's hours. Each amount=<goal>=<n> query value, which doit fit --amount sends, prices that goal at n in place of its own amount and writes nothing. A row whose hours cannot be found is unpriced and names why. A row whose read failed names the failure and shows no figure. Neither counts in priced_hours.",
+  "description": "The week's fit, as GET /api/v1/fit answers it and doit fit --json prints it: every row that asks hours of the week, priced in hours against the tracked week's hours. Each amount=<goal>=<n> query value, which doit fit --amount sends, prices that goal at n in place of its own amount and writes nothing. A scenario=<name> query value, which doit fit --scenario sends, prices that saved scenario as adopting it would put it in force: its goals in force whatever their start, each goal it replaces or ends gone, and its week's hours and taken rows. It writes nothing. A row whose hours cannot be found is unpriced and names why. A row whose read failed names the failure and shows no figure. Neither counts in priced_hours.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,6 +20,8 @@
     "failed_sources",
     "proposed",
     "proposed_text",
+    "scenario",
+    "scenario_text",
     "groups",
     "rows",
     "summary_text",
@@ -92,7 +94,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Each source whose read failed: clickhouse for the fleet row, life for the habits."
+      "description": "Each source whose read failed, once each: clickhouse for the fleet row, life for the habits, and with a scenario the read of each of its goals that could not count what is done toward its target, such as life-books."
     },
     "proposed": {
       "type": "object",
@@ -108,6 +110,20 @@
         "null"
       ],
       "description": "The proposed amounts in words, saying nothing is written. Null where none is given."
+    },
+    "scenario": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The saved scenario the fit priced in force, given with --scenario: its goals in place of each goal they replace and end, and its week's hours and taken rows. Null where none is given."
+    },
+    "scenario_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The scenario priced, in words, saying nothing is written. Null where none is given."
     },
     "groups": {
       "type": "array",

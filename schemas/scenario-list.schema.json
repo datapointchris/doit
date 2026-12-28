@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:scenario-list:v1",
+  "title": "GET /api/v1/scenarios",
+  "description": "Every saved scenario not deleted, newest edit first, as doit scenarios list --json prints it, and the text the goals in force and the tracked week make as one scenario.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scenarios",
+    "no_scenarios_text",
+    "from_goals_text"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "note",
+          "week_hours",
+          "goals",
+          "edited_by",
+          "valid_from",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The scenario's name."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null where it states none, or its text does not read."
+          },
+          "week_hours": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each goal's name in the scenario, empty where its text does not read."
+          },
+          "edited_by": {
+            "type": "string",
+            "description": "The login that last saved or deleted it."
+          },
+          "valid_from": {
+            "type": "string",
+            "description": "When that save or delete was written, UTC."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version a save, a delete or an adoption names: a hash of its text, or an empty string where it is deleted."
+          }
+        }
+      }
+    },
+    "no_scenarios_text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What to run where no scenario is saved. Null where one is."
+    },
+    "from_goals_text": {
+      "type": "string",
+      "description": "The goals in force and the tracked week as a scenario's text, as doit scenarios create --from-goals saves it and doit scenarios create opens it to edit."
+    }
+  }
+}

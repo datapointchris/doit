@@ -252,13 +252,6 @@ def period_answer(goal: goals.Goal, row: Mapping[str, Any], live: float | None, 
     return answer
 
 
-def cells(goal: goals.Goal, each: goals.Readings) -> list[str]:
-    """A reading row's year, month and week, as `doit goals show` prints them."""
-    if goal.unit == 'minutes':
-        return [goals.amount_text(value, goal.unit) for value in (each.per_year, each.per_month, each.per_week)]
-    return [f'{each.per_year:.0f}', f'{each.per_month:.1f}', f'{each.per_week:.2f}']
-
-
 def reading_row(goal: goals.Goal, label: str, amount: float, done: float, today: dt.date, in_force: bool) -> dict:
     each = goals.readings(goal, amount)
     finish = goals.finish_on(goal, done, amount, today)
@@ -271,7 +264,7 @@ def reading_row(goal: goals.Goal, label: str, amount: float, done: float, today:
         'per_day': each.per_day,
         'finish_on': None if finish is None else finish.isoformat(),
         'in_force': in_force,
-        'cells': [*cells(goal, each), '—' if finish is None else str(finish.year)],
+        'cells': [*goals.reading_cells(goal, each)[:3], '—' if finish is None else str(finish.year)],
     }
 
 
@@ -298,18 +291,6 @@ def reading_rows(
     return rows
 
 
-def changed_settings(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
-    """Each setting a write moved, as `amount 8h → 6h`, in the order the settings are written."""
-
-    def shown(key: str, value: Any) -> str:
-        if value is None:
-            return '—'
-        return goals.amount_text(value, str(after.get('unit'))) if key in ('target', 'amount', 'floor') else str(value)
-
-    moved = [key for key in goals.SETTINGS if before.get(key) != after.get(key)]
-    return [f'{key} {shown(key, before.get(key))} → {shown(key, after.get(key))}' for key in moved]
-
-
 def history_changes(goal_versions: list[dict], period_versions: list[dict], units: Mapping[str, str]) -> list[dict]:
     """Every change to each goal and its periods, oldest first, each named as a person knows it.
 
@@ -327,7 +308,7 @@ def history_changes(goal_versions: list[dict], period_versions: list[dict], unit
         elif version['ended_at'] is not None and before['ended_at'] is None:
             change = f'ended: {version["end_reason"]}'
         else:
-            change = '; '.join(changed_settings(json.loads(before['settings']), settings)) or 'set again'
+            change = '; '.join(goals.settings_changes(json.loads(before['settings']), settings)) or 'set again'
         last[version['name']] = version
         changes.append({'at': version['valid_from'], 'goal': version['name'], 'what': 'goal', 'change': change, 'by': version['set_by']})
     seen: set[tuple[str, str]] = set()

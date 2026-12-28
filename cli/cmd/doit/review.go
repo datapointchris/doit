@@ -251,7 +251,7 @@ func editedOrExit(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return err
 	}
-	stands, err := editDocument(cmd, client, name)
+	stands, err := editText(cmd, documentText(client, name))
 	if err != nil {
 		return err
 	}

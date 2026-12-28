@@ -1,0 +1,204 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:scenario-compare:v1",
+  "title": "GET /api/v1/scenarios/compare",
+  "description": "The scenarios named by each scenario=<name> query value side by side, in the order named, as doit scenarios compare --json prints it. rows is the printed table: for each goal a year, a month, a week and a day, the year its target is met and its hours a week, then the fit's priced rows and free hours. A goal one scenario leaves out shows `—` there, one with no target reads `no target` in its target row, and one whose read failed `unread`. A scenario whose text does not read answers 409, and a name not saved 404.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "scenarios",
+    "goals",
+    "rows"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "note",
+          "version",
+          "week_hours",
+          "taken",
+          "fit",
+          "hours_by_month"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "week_hours": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The tracked week's hours with the scenario in force."
+          },
+          "taken": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 168
+            },
+            "description": "Hours a week by a name of the person's own, such as {\"job\": 10}."
+          },
+          "fit": {
+            "description": "The week's fit with the scenario in force, as doit fit --scenario prices it.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stated_hours",
+              "priced_hours",
+              "free_hours",
+              "unpriced_rows",
+              "failed_sources",
+              "summary_text"
+            ],
+            "properties": {
+              "stated_hours": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "The tracked week's hours with the scenario in force."
+              },
+              "priced_hours": {
+                "type": "number"
+              },
+              "free_hours": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "stated_hours less priced_hours, below 0 where the rows ask more. Null where the week states no hours."
+              },
+              "unpriced_rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed_sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Each source whose read failed, such as life or clickhouse."
+              },
+              "summary_text": {
+                "type": "string"
+              }
+            }
+          },
+          "hours_by_month": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "month",
+                "hours_a_week"
+              ],
+              "properties": {
+                "month": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}$"
+                },
+                "hours_a_week": {
+                  "type": "number"
+                }
+              }
+            },
+            "description": "Each of the sixty months' hours a week, as the show read's months sum them."
+          }
+        }
+      }
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "goal",
+          "unit",
+          "by_scenario"
+        ],
+        "properties": {
+          "goal": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "by_scenario": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "urn:doit:scenario:v1#/definitions/goal_reading"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "The goal read in each scenario, in the order of scenarios, null where that scenario leaves it out."
+          }
+        }
+      },
+      "description": "Each goal any scenario names, in the order first named."
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "group",
+          "label",
+          "cells",
+          "note"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "The goal's name, or for the fit's rows `fit of <hours>h` where every scenario states the same hours, and `fit` otherwise."
+          },
+          "label": {
+            "type": "string",
+            "description": "A goal's rows are `a year`, `a month`, `a week`, `a day`, then its target's row, then `hours a week`. The target's row is `<target> <unit> by` where every scenario that sets the goal a target sets the same one, and `target met in` otherwise. The fit's rows are `priced rows` and `free`, then `failed reads` where any scenario's fit lost a read."
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One cell for each scenario, in the order of scenarios."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Words printed after the row, such as the hours' basis, or which row of today's fit the scenario goals replace."
+          }
+        }
+      }
+    }
+  }
+}

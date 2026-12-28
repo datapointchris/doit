@@ -328,6 +328,26 @@ CREATE TABLE review_entries_history (
         command TEXT,
         show TEXT,
      valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (id, valid_from, valid_to));
+CREATE TABLE scenarios (
+        -- The scenario's name, such as shelf-in-five-years, which every verb and route names it by.
+        name TEXT PRIMARY KEY,
+        -- The scenario as it was typed, comments included: its note, the week's hours and taken rows, and its goals, as YAML.
+        text TEXT NOT NULL,
+        -- The login that last saved or deleted it.
+        edited_by TEXT NOT NULL,
+        -- When `doit scenarios delete` took it off the list, UTC. Null while it is listed.
+        deleted_at TEXT,
+     valid_from TEXT NOT NULL);
+CREATE TABLE scenarios_history (
+        -- The scenario's name, such as shelf-in-five-years, which every verb and route names it by.
+        name TEXT NOT NULL,
+        -- The scenario as it was typed, comments included: its note, the week's hours and taken rows, and its goals, as YAML.
+        text TEXT NOT NULL,
+        -- The login that last saved or deleted it.
+        edited_by TEXT NOT NULL,
+        -- When `doit scenarios delete` took it off the list, UTC. Null while it is listed.
+        deleted_at TEXT,
+     valid_from TEXT NOT NULL, valid_to TEXT NOT NULL, CHECK (valid_from <= valid_to), UNIQUE (name, valid_from, valid_to));
 CREATE TABLE sources (
         id TEXT PRIMARY KEY,
         block TEXT NOT NULL CHECK (block IN ('sources', 'completions')),
@@ -684,6 +704,31 @@ CREATE TRIGGER review_entries_ships_each_update AFTER UPDATE ON review_entries
     BEGIN
         INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
         VALUES (lower(hex(randomblob(16))), 'review_entries', json_array(NEW.id), 'update', json_object('id', NEW.id, 'block', NEW.block, 'description', NEW.description, 'cadence', NEW.cadence, 'command', NEW.command, 'show', NEW.show, 'valid_from', NEW.valid_from), NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE INDEX scenarios_history_by_key ON scenarios_history (name, valid_from);
+CREATE TRIGGER scenarios_keeps_what_a_delete_removed AFTER DELETE ON scenarios
+    BEGIN
+        INSERT INTO scenarios_history (name, text, edited_by, deleted_at, valid_from, valid_to)
+        VALUES (OLD.name, OLD.text, OLD.edited_by, OLD.deleted_at, OLD.valid_from, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER scenarios_keeps_what_an_update_replaced AFTER UPDATE ON scenarios
+    BEGIN
+        INSERT INTO scenarios_history (name, text, edited_by, deleted_at, valid_from, valid_to) VALUES (OLD.name, OLD.text, OLD.edited_by, OLD.deleted_at, OLD.valid_from, NEW.valid_from);
+    END;
+CREATE TRIGGER scenarios_ships_each_delete AFTER DELETE ON scenarios
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'scenarios', json_array(OLD.name), 'delete', json_object('name', OLD.name, 'text', OLD.text, 'edited_by', OLD.edited_by, 'deleted_at', OLD.deleted_at, 'valid_from', OLD.valid_from), OLD.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER scenarios_ships_each_insert AFTER INSERT ON scenarios
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'scenarios', json_array(NEW.name), 'insert', json_object('name', NEW.name, 'text', NEW.text, 'edited_by', NEW.edited_by, 'deleted_at', NEW.deleted_at, 'valid_from', NEW.valid_from), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+    END;
+CREATE TRIGGER scenarios_ships_each_update AFTER UPDATE ON scenarios
+    BEGIN
+        INSERT INTO warehouse_outbox (event_id, table_name, record_key, operation, row, actor, changed_at)
+        VALUES (lower(hex(randomblob(16))), 'scenarios', json_array(NEW.name), 'update', json_object('name', NEW.name, 'text', NEW.text, 'edited_by', NEW.edited_by, 'deleted_at', NEW.deleted_at, 'valid_from', NEW.valid_from), NEW.edited_by, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     END;
 CREATE INDEX sources_history_by_key ON sources_history (id, valid_from);
 CREATE TRIGGER sources_keeps_what_a_delete_removed AFTER DELETE ON sources

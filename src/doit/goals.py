@@ -91,6 +91,9 @@ SETTINGS = (
 # Settings a goal keeps once one of its periods has closed, because each closed row was counted by them.
 FIXED_ONCE_CLOSED = ('measure', 'measure_of', 'starts_on', 'period')
 
+# The path segments a URL resolves away, so a record named either is reachable from no page.
+DOT_SEGMENTS = ('.', '..')
+
 
 class Span(NamedTuple):
     """One period: its first day and its last, both inside it."""
@@ -198,9 +201,57 @@ def current_span(goal: Goal, today: dt.date) -> Span | None:
     return span_holding(goal, today)
 
 
+def runs(goal: Goal, today: dt.date) -> bool:
+    """Whether the goal still runs: not ended, and not past its last day."""
+    return goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
+
+
 def holds_its_pursuit(goal: Goal, today: dt.date) -> bool:
-    """Whether the goal still paces its pursuit: not ended, and not past its last day."""
-    return goal.pursuit is not None and goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
+    """Whether the goal still paces its pursuit: it names one, and it runs."""
+    return goal.pursuit is not None and runs(goal, today)
+
+
+def set_refusal(
+    name: str,
+    settings: Mapping[str, Any],
+    held: Goal | None,
+    beside: Iterable[Goal],
+    closed: bool,
+    register: Mapping[str, dict],
+    cycles: Sequence[pursuits.Cycle],
+    today: dt.date,
+) -> str | None:
+    """Why a set that writes ``settings`` to goal ``name`` is refused, or None where nothing refuses it.
+
+    ``held`` is the goal as it stands, ``beside`` every other goal as it will
+    stand once the write lands, and ``closed`` whether ``held`` has a closed
+    period. The refusals, in order: an ended name, a pursuit that the register
+    keeps from being paced, another goal pacing the same pursuit, and a setting
+    that a closed period fixed. A set that changes nothing is never refused, so
+    a caller asks this only of a write that moves the goal.
+    """
+    if held is not None and held.ended_at is not None:
+        return (
+            f'goal {name} ended at {held.ended_at.isoformat()}: {held.end_reason}. Its history keeps it, so a new goal takes another name'
+        )
+    draft = goal_of(name, {**settings, 'amount': settings.get('amount') or 0.0})
+    pursuit = draft.pursuit
+    if pursuit is not None and pursuit in register:
+        conflict = pace_conflict(draft, register[pursuit], cycles, today)
+        if conflict is not None:
+            return f'{conflict}, so goal {name} cannot pace it. Change that with `doit pursuits edit` first, or pace another pursuit'
+    if pursuit is not None:
+        pacing = next((other.name for other in beside if other.pursuit == pursuit and holds_its_pursuit(other, today)), None)
+        if pacing is not None:
+            return f'pursuit {pursuit} is paced by goal {pacing}, and a pursuit takes one goal at a time. End {pacing} first'
+    if held is not None and closed:
+        fixed = fixed_since_closed(held, settings)
+        if fixed:
+            return (
+                f'goal {name} has closed periods counted by its {", ".join(fixed)}, so those stay. '
+                'A new goal by another name can count another way'
+            )
+    return None
 
 
 class Stretch(NamedTuple):
@@ -501,6 +552,18 @@ def readings(goal: Goal, amount: float) -> Readings:
     return Readings(per_year, per_year / MONTHS_A_YEAR, per_week, per_week / DAYS_A_WEEK)
 
 
+def reading_cells(goal: Goal, each: Readings) -> list[str]:
+    """``each`` read a year, a month, a week and a day, as table cells.
+
+    A goal in minutes reads each as a duration. Any other reads whole units a
+    year, one decimal a month, and two a week and a day.
+    """
+    values = (each.per_year, each.per_month, each.per_week, each.per_day)
+    if goal.unit == 'minutes':
+        return [amount_text(value, goal.unit) for value in values]
+    return [f'{each.per_year:.0f}', f'{each.per_month:.1f}', f'{each.per_week:.2f}', f'{each.per_day:.2f}']
+
+
 def amount_for(goal: Goal, per_year: float) -> float:
     """The amount a goal's period asks at ``per_year`` a year, the inverse of `readings`."""
     if goal.period.unit == 'month':
@@ -570,6 +633,18 @@ def span_text(goal: Goal, span: Span) -> str:
         return week_text(span.starts_on) if goal.period.length == 1 else f'{goal.period.length} weeks from {span.starts_on:%a %d %b}'
     start = span.starts_on.strftime('%b %Y')
     return f'month of {start}' if goal.period.length == 1 else f'{goal.period.length} months from {start}'
+
+
+def settings_changes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[str]:
+    """Each setting a write moves, as `amount 8h → 6h`, in the order the settings are written."""
+
+    def shown(key: str, value: Any) -> str:
+        if value is None:
+            return '—'
+        return amount_text(value, str(after.get('unit'))) if key in ('target', 'amount', 'floor') else str(value)
+
+    moved = [key for key in SETTINGS if before.get(key) != after.get(key)]
+    return [f'{key} {shown(key, before.get(key))} → {shown(key, after.get(key))}' for key in moved]
 
 
 def done_text(done: float, amount: float, unit: str) -> str:
@@ -670,6 +745,8 @@ def checked(
     today: dt.date,
     held: Goal | None = None,
     taken: Collection[str] = (),
+    *,
+    starts_any_period: bool = False,
 ) -> dict[str, Any]:
     """A goal's settings as its record holds them, refused with a ValueError naming the first fault.
 
@@ -680,11 +757,14 @@ def checked(
     target and an end can derive it, which the caller does with what is done.
     ``held`` is the goal as it stands, where one does. ``taken`` holds each
     name the service's routes take, which no goal can be named.
+    ``starts_any_period`` lets the goal start before the period holding today.
+    A scenario's read takes it, because a scenario saved before its first
+    period began still reads after it, and only a set must start no earlier.
     """
     unknown = sorted(set(asked) - set(SETTINGS))
     if unknown:
         raise ValueError(f'{", ".join(unknown)}: not a goal setting; a goal holds {", ".join(SETTINGS)}')
-    if not name.strip() or '/' in name:
+    if not name.strip() or '/' in name or name in DOT_SEGMENTS:
         raise ValueError(f'{name!r}: a goal is named by a word or two, such as read-the-shelf')
     if name in taken:
         raise ValueError(f'{name}: a route under /goals is named so, so no goal can be; name it another way')
@@ -739,7 +819,7 @@ def checked(
         later = boundary + dt.timedelta(weeks=1) if period.unit == 'week' else months_after(boundary, 1)
         raise ValueError(f'starts_on={starts_on}: a {period} period starts on a {first}, such as {boundary} or {later}')
     current = period_start_holding(period, today)
-    if starts_on != (None if held is None else held.starts_on) and starts_on < current:
+    if not starts_any_period and starts_on != (None if held is None else held.starts_on) and starts_on < current:
         raise ValueError(
             f'starts_on={starts_on}: a goal starts in the period holding today or later, from {current}, '
             'so no period closes before the goal was set'

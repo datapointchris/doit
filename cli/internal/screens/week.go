@@ -31,6 +31,9 @@ func Fit(w io.Writer, fit service.Fit, widths Widths, p gotermstyle.Palette) err
 		stated = hoursText(*fit.StatedHours) + "h stated"
 	}
 	pr.rule(line{}.add("Weekly fit", gotermstyle.CodeCyan).add(" · "+stated+" · "+fit.WeekText, ""))
+	if fit.ScenarioText != nil {
+		pr.wrap(line{}.add("  "+*fit.ScenarioText, gotermstyle.CodeYellow))
+	}
 	if fit.ProposedText != nil {
 		pr.wrap(line{}.add("  "+*fit.ProposedText, gotermstyle.CodeYellow))
 	}

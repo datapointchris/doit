@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:doit:scenario-history:v1",
+  "title": "GET /api/v1/scenarios/{name}/history",
+  "description": "Every saved version of one scenario, deletes among them, oldest first, as doit scenarios history --json prints it. The current one has no valid_to. A name never saved answers 404.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "name",
+    "versions"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string"
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "version",
+          "deleted_at",
+          "edited_by",
+          "valid_from",
+          "valid_to"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "A hash of the version's text."
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a delete took it off the list. Null for a save."
+          },
+          "edited_by": {
+            "type": "string"
+          },
+          "valid_from": {
+            "type": "string"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the next version replaced it. Null for the current one."
+          }
+        }
+      }
+    }
+  }
+}
