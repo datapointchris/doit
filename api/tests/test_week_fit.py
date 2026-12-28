@@ -36,8 +36,9 @@ FLEET_WEEKS = {'2026-11-23': 87, '2026-11-30': 47, '2026-12-07': 52, '2026-12-14
 NINE_HABITS = [{'id': index, 'name': f'habit {index}', 'is_current': True, 'minutes': None} for index in range(1, 10)]
 
 
-# A build on Sat 26 Dec 2026 at 18:00 UTC, after the four weeks a read on that day asks for.
-BUILT_MS = 1798308000000
+# A build on Sat 26 Dec 2026 at 18:00 in the machine's zone, after the four weeks a read on that day asks for.
+# The tests read at 20:00 in that zone, so the build sits two hours behind the read wherever they run.
+BUILT_MS = int(local('2026-12-26', 18).timestamp() * 1000)
 # A build on Tue 01 Dec 2026 at 12:00 UTC, which a read on 26 Dec finds stale: three of its weeks had not ended.
 STALE_BUILT_MS = 1796126400000
 
