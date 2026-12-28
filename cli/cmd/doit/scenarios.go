@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 
@@ -135,15 +136,48 @@ func savedScenario(ctx context.Context, client *service.Client, name string) (se
 	return listed, false, nil
 }
 
+// textFromFile is a scenario's text as a file holds it, or as stdin does where the path is "-".
+func textFromFile(cmd *cobra.Command, path string) (string, error) {
+	if path == "-" {
+		text, err := io.ReadAll(cmd.InOrStdin())
+		return string(text), err
+	}
+	text, err := os.ReadFile(path)
+	return string(text), err
+}
+
+// saveScenarioFromFile saves the text a file holds as the scenario, built on
+// version, with no editor. When the service refuses the text, nothing is
+// saved, and the refusal names its first fault.
+func saveScenarioFromFile(cmd *cobra.Command, client *service.Client, name, path, version string) error {
+	text, err := textFromFile(cmd, path)
+	if err != nil {
+		return goclikit.UsageError(err)
+	}
+	_, saved, err := client.SaveScenario(cmd.Context(), name, text, version)
+	if err != nil {
+		return refusedAsTyped(err)
+	}
+	said := "saved"
+	if !saved.Changed {
+		said = "holds that text already, so nothing was written"
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "scenario %s: %s.\n", name, said)
+	return err
+}
+
 func newScenariosCreateCommand() *cobra.Command {
 	var fromGoals bool
+	var fromFile string
 	cmd := &cobra.Command{
 		Use:   "create <scenario>",
-		Short: "Write a new scenario in the editor, starting from the goals in force, or save those goals as one",
+		Short: "Write a new scenario in the editor, starting from the goals in force, or save those goals or a file as one",
 		Long: "Open the editor on the goals in force and the tracked week, written as a scenario, and save\n" +
-			"what the editor leaves. --from-goals saves that text as it is, with no editor.",
-		Example: "  doit scenarios create shelf-in-five-years\n  doit scenarios create as-it-stands --from-goals",
-		Args:    cobra.ExactArgs(1),
+			"what the editor leaves. --from-goals saves that text as it is, with no editor. --from-file\n" +
+			"saves the text a file holds, or stdin's with -, with no editor.",
+		Example: "  doit scenarios create shelf-in-five-years\n  doit scenarios create as-it-stands --from-goals\n" +
+			"  doit scenarios create paint-weekly --from-file paint-weekly.yml",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := service.Open(cmd.Context())
 			if err != nil {
@@ -157,6 +191,9 @@ func newScenariosCreateCommand() *cobra.Command {
 			if found {
 				return goclikit.UsageError(fmt.Errorf("scenario %s is saved; `doit scenarios edit %s` edits it", name, name))
 			}
+			if fromFile != "" {
+				return saveScenarioFromFile(cmd, client, name, fromFile, "")
+			}
 			if !fromGoals {
 				_, err := editText(cmd, scenarioText(client, name))
 				return refusedAsTyped(err)
@@ -169,17 +206,22 @@ func newScenariosCreateCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&fromGoals, "from-goals", false, "Save the goals in force and the tracked week as the scenario, with no editor")
+	cmd.Flags().StringVar(&fromFile, "from-file", "", "Save the text this file holds as the scenario, with no editor; - reads stdin")
+	cmd.MarkFlagsMutuallyExclusive("from-goals", "from-file")
 	return cmd
 }
 
 func newScenariosEditCommand() *cobra.Command {
-	return &cobra.Command{
+	var fromFile string
+	cmd := &cobra.Command{
 		Use:   "edit <scenario>",
-		Short: "Edit a scenario's text in the editor, comments and all",
+		Short: "Edit a scenario's text in the editor, comments and all, or replace it with a file's",
 		Long: "Open the scenario's text in $VISUAL or $EDITOR, and save it once the editor writes and exits.\n" +
 			"The service checks the whole text first, and a refusal names the first fault and reopens the\n" +
-			"edit. A save that another save moved past keeps the edit and asks which text to start from.",
-		Example: "  doit scenarios edit shelf-in-five-years",
+			"edit. A save that another save moved past keeps the edit and asks which text to start from.\n" +
+			"--from-file replaces the text with a file's, or stdin's with -, with no editor. When the\n" +
+			"service refuses that text, nothing is saved.",
+		Example: "  doit scenarios edit shelf-in-five-years\n  doit scenarios edit shelf-in-five-years --from-file shelf.yml",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, err := service.Open(cmd.Context())
@@ -187,15 +229,27 @@ func newScenariosEditCommand() *cobra.Command {
 				return err
 			}
 			name := args[0]
-			if _, found, err := savedScenario(cmd.Context(), client, name); err != nil {
+			listed, found, err := savedScenario(cmd.Context(), client, name)
+			if err != nil {
 				return err
 			} else if !found {
 				return goclikit.UsageError(fmt.Errorf("no scenario named %s; `doit scenarios create %s` writes one", name, name))
 			}
-			_, err = editText(cmd, scenarioText(client, name))
-			return refusedAsTyped(err)
+			if fromFile == "" {
+				_, err = editText(cmd, scenarioText(client, name))
+				return refusedAsTyped(err)
+			}
+			version := ""
+			for _, scenario := range listed.Scenarios {
+				if scenario.Name == name {
+					version = scenario.Version
+				}
+			}
+			return saveScenarioFromFile(cmd, client, name, fromFile, version)
 		},
 	}
+	cmd.Flags().StringVar(&fromFile, "from-file", "", "Replace the text with the one this file holds, with no editor; - reads stdin")
+	return cmd
 }
 
 func newScenariosHistoryCommand() *cobra.Command {
