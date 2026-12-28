@@ -265,6 +265,7 @@ func newWeekCommand() *cobra.Command {
 
 func newFitCommand() *cobra.Command {
 	var amounts []string
+	var scenario string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "fit",
@@ -279,9 +280,13 @@ func newFitCommand() *cobra.Command {
 			"minutes in life. A row whose read failed says so and shows no figure. A taken row named\n" +
 			"for a pursuit holds that pursuit, which then leaves its own row.\n\n" +
 			"--amount <goal>=<n> prices a goal at n a period in place of its own amount, and writes\n" +
-			"nothing. It repeats for each goal.",
+			"nothing. It repeats for each goal.\n\n" +
+			"--scenario <name> prices a saved scenario as `doit scenarios adopt` would put it in force:\n" +
+			"each of its goals in force whatever its start, each goal it ends or replaces gone, and its\n" +
+			"week's hours and taken rows. It writes nothing.",
 		Example: "  doit fit                                 the week's rows against the tracked hours\n" +
 			"  doit fit --amount read-the-shelf=2       priced with two books a week, writing nothing\n" +
+			"  doit fit --scenario shelf-in-five-years  priced with that scenario in force, writing nothing\n" +
 			"  doit fit --json                          the same, as data",
 		Args:    cobra.NoArgs,
 		GroupID: whatYouDeclared,
@@ -297,10 +302,10 @@ func newFitCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			raw, fit, err := client.Fit(cmd.Context(), amounts)
-			// The service refuses an amount naming no goal in force, which is a mistake in what was typed.
+			raw, fit, err := client.Fit(cmd.Context(), amounts, scenario)
+			// The service refuses an amount naming no goal in force, or a scenario never saved, which is a mistake in what was typed.
 			var refused *service.Refused
-			if errors.As(err, &refused) && refused.Status == http.StatusUnprocessableEntity {
+			if errors.As(err, &refused) && (refused.Status == http.StatusUnprocessableEntity || refused.Status == http.StatusNotFound) {
 				return goclikit.UsageError(err)
 			}
 			if err != nil {
@@ -313,6 +318,7 @@ func newFitCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringArrayVar(&amounts, "amount", nil, "A goal's amount a period to price in place of its own, as <goal>=<n>; repeat for each")
+	cmd.Flags().StringVar(&scenario, "scenario", "", "A saved scenario to price as adopting it would put it in force, writing nothing")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }

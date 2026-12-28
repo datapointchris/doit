@@ -195,6 +195,15 @@ still asks of. `goals.pace_conflict` names each one, and `doit goals set` asks i
 in force beside them. A register write is refused only where it brings a conflict the register
 did not already hold, so an edit elsewhere in the register never meets it.
 
+**Read a scenario's goals as a read checks them, and adopt them as a set checks them.** A save, a
+show, a compare and `doit fit --scenario` pass each goal through `goals.checked` with
+`starts_any_period`, which takes a first period that has passed. So a scenario saved last year still
+reads, and an edit of its note still saves. An adoption checks without it, as `doit goals set`
+does, and the show's `adoption.refused` carries that refusal before anyone adopts. An adoption
+names the `plan_version` its prompt showed, a hash of what it writes and of the versions it read.
+So an amount derived from a target, which moves as books are finished, refuses a stale prompt
+rather than writing what nobody saw.
+
 **Write no pace record while a goal covers a pursuit, and write nothing when the goal ends.**
 `goals.stretches` reads each stretch a goal paced a pursuit over from the goal's versions in
 `goals_history`. So a set that moves the goal to another pursuit leaves each past stretch where it
@@ -288,6 +297,10 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
   and `doit/measures.py` names each measure and the read that counts it.
   `schemas/goal-records.schema.json` describes each setting, and its descriptions are the help
   `doit goals set --help` prints.
+- **Scenarios** — one row for each scenario in `scenarios`, its text kept as typed, comments and
+  all, and its version a hash of the text. A delete sets `deleted_at`, so `scenarios_history` keeps
+  every version. `doit/scenarios.py` reads the text, projects it and builds what adopting it writes.
+  No projection is kept, because every read prices it again from the text.
 - **Records** — the journal, review completions, offered counts, forecast readings and the desk
   nudge's answers, in the service's store. A Go verb reaches them only through `cli/internal/service`.
   Each change to them ships to the warehouse as it commits, except in the tables
@@ -422,7 +435,8 @@ Shapes that look wrong and are not:
   stays out of it. `Store.goal_period_history` reads its history, and `/goals/history` answers it.
 - **No goal takes the name of a fixed route under `/api/v1/goals`, such as `history`.** The set
   route reads the words from its router's own routes, in `fixed_goal_routes`, and hands them to
-  `goals.checked`. So a new route there is refused as a goal's name with no other edit.
+  `goals.checked`. So a new route there is refused as a goal's name with no other edit. A scenario's
+  name meets `fixed_scenario_routes` the same way, so none is named `compare`.
 - **`readers/projects.py` picks the focus project itself.** projects serves its items and which
   are blocked, and its CLI picks the focus in `projects next`. The module copies that rule, so a
   change to it in projects is made here too.

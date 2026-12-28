@@ -13,7 +13,9 @@ type Fit struct {
 	// StatedHours is the tracked week's hours, or nil where it states none.
 	StatedHours *float64 `json:"stated_hours"`
 	// ProposedText names each amount --amount priced in place of a goal's own, or nil.
-	ProposedText *string    `json:"proposed_text"`
+	ProposedText *string `json:"proposed_text"`
+	// ScenarioText names the scenario --scenario priced in force, or nil.
+	ScenarioText *string    `json:"scenario_text"`
 	Groups       []FitGroup `json:"groups"`
 	Rows         []FitRow   `json:"rows"`
 	SummaryText  string     `json:"summary_text"`
@@ -91,11 +93,15 @@ type WeekRow struct {
 }
 
 // Fit reads the week's fit. Each amount, as <goal>=<n>, prices that goal at n
-// in place of its own amount, and the service writes nothing.
-func (c *Client) Fit(ctx context.Context, amounts []string) (json.RawMessage, Fit, error) {
-	var query url.Values
+// in place of its own amount. A scenario other than "" prices that saved
+// scenario as adopting it would put it in force. The service writes nothing.
+func (c *Client) Fit(ctx context.Context, amounts []string, scenario string) (json.RawMessage, Fit, error) {
+	query := url.Values{}
 	if len(amounts) > 0 {
-		query = url.Values{"amount": amounts}
+		query["amount"] = amounts
+	}
+	if scenario != "" {
+		query.Set("scenario", scenario)
 	}
 	var answer Fit
 	raw, err := c.Get(ctx, "/fit", query, &answer)
