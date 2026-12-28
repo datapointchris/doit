@@ -19,7 +19,7 @@
       class="scenarios__panel"
       aria-label="scenarios side by side">
       <ScenarioCompare
-        :listed="list?.scenarios ?? []"
+        :listed="list ? list.scenarios : null"
         :picked="picked"
         @pick="pick" />
     </section>
@@ -90,7 +90,7 @@
           <ActionButton
             kind="primary"
             data-testid="scenario-save"
-            :disabled="!newScenario.name.trim()"
+            :disabled="!newScenario.name.trim() || !newScenario.text.trim()"
             :busy="saving"
             @click="saveNew">
             save
@@ -128,7 +128,11 @@
           <p
             class="scenarios__hint"
             data-testid="scenario-loaded">
-            Loaded the version saved by {{ draft.loaded.edited_by }} at {{ when(draft.loaded.valid_from) }}.
+            {{
+              draft.loaded.version
+                ? `Loaded the version saved by ${draft.loaded.edited_by} at ${when(draft.loaded.valid_from)}.`
+                : `No saved version holds ${name} now, so a save adds it again.`
+            }}
           </p>
           <textarea
             v-model="draft.text"
@@ -150,7 +154,7 @@
               save
             </ActionButton>
             <ActionButton
-              v-if="!confirmingDelete"
+              v-if="!confirmingDelete && draft.loaded.version"
               data-testid="scenario-delete"
               :disabled="saving"
               @click="confirmingDelete = true">
@@ -239,11 +243,10 @@
               <h2 class="scenarios__title">adopting it</h2>
               <ScenarioAdoption
                 :name="shown.name"
-                :version="shown.version"
                 :adoption="shown.adoption"
+                :adopting="adopting === shown.name"
                 :held="unsaved ? 'Your edit is not saved, and adopting puts the saved text in force. Save it first, or take it back.' : ''"
-                @adopted="adopted"
-                @stale="staleAdoption" />
+                @adopt="(planVersion) => shown && adopt(shown.name, shown.version, planVersion)" />
             </section>
           </template>
         </template>
@@ -258,15 +261,24 @@
   </section>
 </template>
 
+<script lang="ts">
+type Notice = { kind: 'refusal' | 'saved' | 'note'; text: string }
+
+// A notice a write leaves for the page it moves to, or for the tab's next open
+// where the person left the tab before the write answered.
+let noticeAfterMove: Notice | null = null
+</script>
+
 <script setup lang="ts">
 // Each scenario's text in an editor beside its goals read every way, its five
 // years by month and what adopting it writes; a new scenario from the goals in
 // force; and any scenarios side by side. The service derives every figure and
-// words every row. The page draws them.
-import { computed, ref, watch } from 'vue'
+// words the adoption and the compare. The page words the week line and each
+// month's cell as `doit scenarios show` prints them.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Refused } from '../api/request'
-import { listScenarios, readScenario, saveScenario, deleteScenario, scenarioVersions } from '../api/scenarios'
+import { adoptScenario, listScenarios, readScenario, saveScenario, deleteScenario, scenarioVersions } from '../api/scenarios'
 import type { Scenario, ScenarioList } from '../api/scenarios'
 import ActionButton from '../components/ActionButton.vue'
 import { lineDiff } from '../components/line-diff'
@@ -286,15 +298,11 @@ const props = defineProps<{ name: string | null; comparing: boolean }>()
 const route = useRoute()
 const router = useRouter()
 
-type Notice = { kind: 'refusal' | 'saved' | 'note'; text: string }
-
 const list = ref<ScenarioList | null>(null)
 const listRefusal = ref('')
 const shown = ref<Scenario | null>(null)
 const loadRefusal = ref('')
 const notice = ref<Notice | null>(null)
-// A notice a write leaves for the page it moves to.
-let noticeAfterMove: Notice | null = null
 const saving = ref(false)
 const deleting = ref(false)
 const confirmingDelete = ref(false)
@@ -303,6 +311,13 @@ const stored = ref<LoadedScenario | null>(null)
 // Null until a read of the current scenario's versions answers.
 const versions = ref<SavedVersion[] | null>(null)
 const versionsRefusal = ref('')
+// The scenario whose adoption the tab has posted and not heard back on.
+const adopting = ref<string | null>(null)
+// Whether the person has left the tab, so a write's outcome waits for its next open.
+let left = false
+onBeforeUnmount(() => {
+  left = true
+})
 
 const draft = computed(() => (props.name === null ? undefined : drafts[props.name]))
 const unsaved = computed(() => isUnsaved(props.name))
@@ -326,7 +341,7 @@ const scenarioLinks = computed(() => [
     current: !props.comparing && props.name === null,
     testid: 'scenario-add',
   },
-  { to: '/scenarios/compare', label: 'compare', current: props.comparing, testid: 'scenario-compare' },
+  { to: '/compare-scenarios', label: 'compare', current: props.comparing, testid: 'scenario-compare' },
 ])
 
 // The week as the scenario sets it, as `doit scenarios show` says it.
@@ -360,8 +375,9 @@ async function readList() {
   try {
     list.value = await listScenarios()
     listRefusal.value = ''
-    // A new scenario starts from the goals in force, until the person types.
-    if (!isUnsaved(null)) Object.assign(newScenario, { text: list.value.from_goals_text, from: list.value.from_goals_text })
+    // A new scenario starts from the goals in force, until the person types its text.
+    if (newScenario.text === newScenario.from)
+      Object.assign(newScenario, { text: list.value.from_goals_text, from: list.value.from_goals_text })
   } catch (error) {
     listRefusal.value = messageOf(error)
   }
@@ -372,6 +388,7 @@ async function readVersions(name: string) {
     const read = await scenarioVersions(name)
     if (!isCurrent(name)) return
     versions.value = (read ?? []).map((version) => ({
+      number: version.number,
       text: version.text,
       edited_by: version.edited_by,
       valid_from: version.valid_from,
@@ -391,6 +408,16 @@ async function readTheScenario(name: string) {
     shown.value = read
     loadRefusal.value = ''
     if (read === null) {
+      const editing = drafts[name]
+      if (editing && isUnsaved(name)) {
+        // Another writer deleted it under an edit that holds input, so the edit stays, and its save adds the scenario again.
+        editing.loaded = { text: '', version: '', edited_by: '', valid_from: '' }
+        notice.value = {
+          kind: 'note',
+          text: `${name} was deleted since your edit loaded it. Your edit is kept, and saving it adds ${name} again.`,
+        }
+        return
+      }
       delete drafts[name]
       loadRefusal.value = `The service lists no scenario named ${name}. A deleted one keeps its saved versions, which show beside.`
       return
@@ -428,7 +455,7 @@ watch(
 )
 
 async function pick(names: string[]) {
-  await router.replace({ path: '/scenarios/compare', query: names.length ? { scenario: names } : {} })
+  await router.replace({ path: '/compare-scenarios', query: names.length ? { scenario: names } : {} })
 }
 
 async function saveNew() {
@@ -518,21 +545,35 @@ async function remove() {
   }
 }
 
-async function adopted(changed: boolean) {
-  const name = props.name
-  if (name === null) return
-  notice.value = changed
-    ? { kind: 'saved', text: `${name} is adopted: its goals and its week are in force.` }
-    : { kind: 'note', text: `The goals and the tracked week already held ${name}, so nothing was written.` }
-  await readAgain(name)
+// Each notice an adoption leaves names its scenario, so it reads right on whatever page the person opened meanwhile.
+function report(said: Notice) {
+  if (left) noticeAfterMove = said
+  else notice.value = said
 }
 
-// A goal, the week or the scenario moved since the plan was read, so the page reads the plan again.
-async function staleAdoption() {
-  const name = props.name
-  if (name === null) return
-  await readAgain(name)
-  if (isCurrent(name)) notice.value = { kind: 'note', text: `${name} or what it replaces moved, so the page read its plan again.` }
+async function adopt(name: string, version: string, planVersion: string) {
+  if (adopting.value !== null) return
+  adopting.value = name
+  try {
+    const adopted = await adoptScenario(name, version, planVersion)
+    report(
+      adopted.changed
+        ? { kind: 'saved', text: `${name} is adopted: its goals and its week are in force.` }
+        : { kind: 'note', text: `The goals and the tracked week already held ${name}, so nothing was written.` },
+    )
+    // An adoption moves the goals in force, so the plan of whichever scenario shows is read again.
+    if (!left && props.name !== null && !props.comparing) await readAgain(props.name)
+  } catch (error) {
+    // A 409 says a goal, the week or the scenario moved since the plan was read, so the page reads the plan again.
+    const stale = error instanceof Refused && error.status === 409
+    report({
+      kind: 'refusal',
+      text: `Adopting ${name} was refused${stale ? ', so the page read its plan again' : ''}: ${messageOf(error)}`,
+    })
+    if (stale && !left && isCurrent(name)) await readAgain(name)
+  } finally {
+    adopting.value = null
+  }
 }
 
 function saveOnShortcut(event: KeyboardEvent) {

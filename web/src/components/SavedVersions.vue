@@ -80,14 +80,14 @@ const props = withDefaults(
 
 const compared = ref<number[]>([])
 
-const newestFirst = computed(() => (props.versions ?? []).map((version, index) => ({ version, number: index + 1 })).reverse())
+const numbered = computed(() => (props.versions ?? []).map((version, index) => ({ version, number: version.number ?? index + 1 })))
+const newestFirst = computed(() => [...numbered.value].reverse())
 
 const comparison = computed(() => {
   const [from, to] = [...compared.value].sort((a, b) => a - b)
-  if (from === undefined || to === undefined || !props.versions) return null
-  const before = props.versions[from - 1]
-  const after = props.versions[to - 1]
-  if (!before || !after) return null
+  const before = numbered.value.find((row) => row.number === from)?.version
+  const after = numbered.value.find((row) => row.number === to)?.version
+  if (from === undefined || to === undefined || !before || !after) return null
   return { from, to, lines: lineDiff(before.text, after.text) }
 })
 

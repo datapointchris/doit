@@ -11,9 +11,9 @@
       v-else
       class="scenario-adoption__lines">
       <li
-        v-for="line in adoption.lines"
+        v-for="(line, at) in adoption.lines"
         :key="line"
-        :class="`scenario-adoption__line--${kindOf(line)}`"
+        :class="`scenario-adoption__line--${adoption.line_kinds?.[at] ?? 'unmarked'}`"
         data-testid="adoption-line">
         {{ line }}
       </li>
@@ -49,7 +49,7 @@
           kind="primary"
           data-testid="scenario-adopt-yes"
           :busy="adopting"
-          @click="adopt">
+          @click="emit('adopt', adoption.plan_version)">
           adopt {{ name }}
         </ActionButton>
         <ActionButton
@@ -59,37 +59,30 @@
         </ActionButton>
       </div>
     </div>
-    <NoticeLine
-      v-if="refusal"
-      kind="refusal">
-      {{ refusal }}
-    </NoticeLine>
   </div>
 </template>
 
 <script setup lang="ts">
 // What adopting a scenario writes, as `doit scenarios adopt` prompts with it,
-// and the adoption once the person says yes. It names the scenario's version
-// and the plan's, so the service writes what was shown or refuses with 409,
-// which asks the tab to read the scenario and its plan again.
+// marked by what the service says each line does, and the ask before the
+// adoption. Once the person says yes it emits the plan's version, and the tab
+// posts the adoption, so its outcome reaches the tab whatever the person opens next.
 import { ref, watch } from 'vue'
-import { Refused } from '../api/request'
-import { adoptScenario, type Adoption } from '../api/scenarios'
+import type { Adoption } from '../api/scenarios'
 import ActionButton from './ActionButton.vue'
 import NoticeLine from './NoticeLine.vue'
 
 const props = defineProps<{
   name: string
-  version: string
   adoption: Adoption
+  // Whether the tab's post of this adoption has yet to answer.
+  adopting: boolean
   // Why the person may not adopt now, such as an edit not saved. Empty where they may.
   held?: string
 }>()
-const emit = defineEmits<{ adopted: [changed: boolean]; stale: [refusal: string] }>()
+const emit = defineEmits<{ adopt: [planVersion: string] }>()
 
 const confirming = ref(false)
-const adopting = ref(false)
-const refusal = ref('')
 
 // A plan read again asks again before it is written.
 watch(
@@ -98,28 +91,6 @@ watch(
     confirming.value = false
   },
 )
-
-// Each line opens on what it does to a goal, or names the tracked week.
-const VERBS = ['adds', 'changes', 'ends', 'keeps'] as const
-
-function kindOf(line: string): string {
-  return VERBS.find((verb) => line.startsWith(`${verb} `)) ?? 'week'
-}
-
-async function adopt() {
-  adopting.value = true
-  refusal.value = ''
-  try {
-    const adopted = await adoptScenario(props.name, props.version, props.adoption.plan_version)
-    confirming.value = false
-    emit('adopted', adopted.changed)
-  } catch (error) {
-    refusal.value = error instanceof Error ? error.message : String(error)
-    if (error instanceof Refused && error.status === 409) emit('stale', refusal.value)
-  } finally {
-    adopting.value = false
-  }
-}
 </script>
 
 <style scoped>

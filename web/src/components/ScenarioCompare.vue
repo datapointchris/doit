@@ -3,12 +3,17 @@
     <fieldset class="scenario-compare__picker">
       <legend>set side by side, in the order picked</legend>
       <p
-        v-if="listed.length === 0"
+        v-if="listed === null"
+        class="scenario-compare__hint">
+        The saved scenarios are not read yet.
+      </p>
+      <p
+        v-else-if="listed.length === 0"
         class="scenario-compare__hint">
         No scenario is saved yet, so none can be set side by side.
       </p>
       <label
-        v-for="scenario in listed"
+        v-for="scenario in listed ?? []"
         :key="scenario.name"
         class="scenario-compare__pick">
         <input
@@ -18,10 +23,22 @@
           @change="toggle(scenario.name)" />
         {{ scenario.name }}
         <span
-          v-if="picked.includes(scenario.name)"
+          v-if="asked.includes(scenario.name)"
           class="scenario-compare__order">
-          {{ picked.indexOf(scenario.name) + 1 }}
+          {{ asked.indexOf(scenario.name) + 1 }}
         </span>
+      </label>
+      <label
+        v-for="name in notSaved"
+        :key="`not-saved/${name}`"
+        class="scenario-compare__pick">
+        <input
+          type="checkbox"
+          :data-testid="`compare-pick-${name}`"
+          checked
+          @change="toggle(name)" />
+        {{ name }}
+        <span class="scenario-compare__gone">not saved, so left out</span>
       </label>
     </fieldset>
 
@@ -31,7 +48,7 @@
       The scenarios could not be set side by side: {{ refusal }}
     </NoticeLine>
     <p
-      v-else-if="picked.length === 0"
+      v-else-if="asked.length === 0"
       class="scenario-compare__hint">
       Pick a scenario or more to set them side by side.
     </p>
@@ -109,12 +126,22 @@
 <script setup lang="ts">
 // Any saved scenarios side by side, one column each in the order picked, as
 // `doit scenarios compare` prints them. The service words every row and cell.
-import { ref, watch } from 'vue'
+// A pick the address holds that no saved scenario is named stays ticked and
+// marked, so the person sees it and can clear it, and the compare leaves it out.
+import { computed, ref, watch } from 'vue'
 import { compareScenarios, type Compared, type ScenarioSummary } from '../api/scenarios'
 import NoticeLine from './NoticeLine.vue'
 
-const props = defineProps<{ listed: ScenarioSummary[]; picked: string[] }>()
+// `listed` is null until the list of saved scenarios answers, so a list not read never reads as none saved.
+const props = defineProps<{ listed: ScenarioSummary[] | null; picked: string[] }>()
 const emit = defineEmits<{ pick: [names: string[]] }>()
+
+const notSaved = computed(() => {
+  const listed = props.listed
+  return listed === null ? [] : props.picked.filter((name) => !listed.some((scenario) => scenario.name === name))
+})
+// The picks the compare asks for, in the order picked.
+const asked = computed(() => props.picked.filter((name) => !notSaved.value.includes(name)))
 
 const compared = ref<Compared | null>(null)
 const refusal = ref('')
@@ -131,18 +158,18 @@ function startsGroup(index: number): boolean {
 }
 
 watch(
-  () => props.picked.join('\n'),
+  () => asked.value.join('\n'),
   async () => {
-    const asked = ++latest
-    const names = [...props.picked]
+    const reading = ++latest
+    const names = [...asked.value]
     refusal.value = ''
     compared.value = null
     if (names.length === 0) return
     try {
       const read = await compareScenarios(names)
-      if (asked === latest) compared.value = read
+      if (reading === latest) compared.value = read
     } catch (error) {
-      if (asked === latest) refusal.value = error instanceof Error ? error.message : String(error)
+      if (reading === latest) refusal.value = error instanceof Error ? error.message : String(error)
     }
   },
   { immediate: true },
@@ -177,6 +204,10 @@ watch(
   align-items: center;
   font-family: var(--font-mono);
   font-size: var(--size-small);
+}
+
+.scenario-compare__gone {
+  color: var(--refusal);
 }
 
 .scenario-compare__order {

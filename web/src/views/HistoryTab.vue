@@ -13,7 +13,7 @@
     <p
       v-else-if="changes.length === 0"
       class="history__hint">
-      Nothing has moved yet: no goal, pursuit, tracked week or scenario is set.
+      Nothing has moved yet.
     </p>
     <table
       v-else
@@ -41,6 +41,11 @@
               :to="linkOf(change) ?? ''">
               {{ change.name }}
             </RouterLink>
+            <span
+              v-else-if="change.name"
+              class="history__name">
+              {{ change.name }}
+            </span>
           </td>
           <td>{{ change.change }}</td>
           <td class="history__by">{{ change.by ?? '' }}</td>
@@ -51,10 +56,10 @@
 </template>
 
 <script setup lang="ts">
-// How the goals, the pursuits, the tracked week and the scenarios moved, newest
-// first, each named as a person knows it. The service words every change.
+// How each record the service names moved, newest first, each named as a
+// person knows it. The service words every change.
 import { computed, onMounted, ref } from 'vue'
-import { readChangeHistory, type Change } from '../api/history'
+import { PAGE_OF_KIND, readChangeHistory, type Change } from '../api/history'
 import NoticeLine from '../components/NoticeLine.vue'
 import { when } from '../components/when'
 
@@ -65,11 +70,8 @@ const refusal = ref('')
 const newestFirst = computed(() => [...(changes.value ?? [])].reverse())
 
 function linkOf(change: Change): string | null {
-  if (!change.name) return null
-  if (change.kind === 'goal') return `/goals/${encodeURIComponent(change.name)}`
-  if (change.kind === 'pursuit') return `/pursuits/${encodeURIComponent(change.name)}`
-  if (change.kind === 'scenario') return `/scenarios/${encodeURIComponent(change.name)}`
-  return null
+  const page = PAGE_OF_KIND[change.kind]
+  return change.name && page ? page(change.name) : null
 }
 
 onMounted(async () => {

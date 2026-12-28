@@ -5,4 +5,6 @@ export interface SavedVersion {
   valid_from: string
   // What the version did where it was no save, such as `deleted`.
   label?: string
+  // The number the service gives it. Where it gives none, a version is numbered by its place.
+  number?: number
 }

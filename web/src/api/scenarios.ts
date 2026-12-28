@@ -55,11 +55,16 @@ export interface Month {
 }
 
 // What adopting a scenario writes, as `definitions/adoption` in schemas/scenario.schema.json describes it.
+// What each line of an adoption's plan does, as the service names it.
+export type AdoptionLineKind = 'adds' | 'changes' | 'ends' | 'keeps' | 'week'
+
 export interface Adoption {
   plan_version: string
   refused: string | null
   changes_nothing: boolean
   lines: string[]
+  // What each of `lines` does, at the same place. A service older than the field answers none.
+  line_kinds?: AdoptionLineKind[]
 }
 
 export interface Scenario {
@@ -79,6 +84,8 @@ export interface Scenario {
 
 // One saved version, deletes among them, as schemas/scenario-history.schema.json describes it, oldest first.
 export interface ScenarioVersion {
+  // Its place among the scenario's versions, deletes counted, as the change history names a save.
+  number: number
   text: string
   version: string
   deleted_at: string | null

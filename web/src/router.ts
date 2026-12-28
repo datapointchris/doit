@@ -49,8 +49,9 @@ const routes: RouteRecordRaw[] = [
     meta: { tab: 'goals' },
     props: (route) => ({ name: typeof route.params.name === 'string' && route.params.name ? route.params.name : null }),
   },
-  // `compare` names no scenario, because the service refuses it as a name, as its own route takes it.
-  { path: '/scenarios/compare', component: ScenariosTab, meta: { tab: 'scenarios' }, props: { name: null, comparing: true } },
+  // The compare sits outside /scenarios/, so no word of the page's own takes a scenario's name.
+  { path: '/compare-scenarios', component: ScenariosTab, meta: { tab: 'scenarios' }, props: { name: null, comparing: true } },
+  // Any name reaches the tab, and the tab says where the service holds none.
   {
     path: '/scenarios/:name?',
     component: ScenariosTab,
