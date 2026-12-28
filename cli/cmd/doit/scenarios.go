@@ -263,6 +263,7 @@ func newScenariosAdoptCommand() *cobra.Command {
 		Long: "Print what adopting the scenario writes, then ask: each goal it adds and changes, each running\n" +
 			"goal it ends because that goal covers a pursuit one of its goals paces, and the tracked week's\n" +
 			"new hours and taken rows. Every end, every set and the week land in one write, or none does.\n" +
+			"An end is final: no later set or adoption takes the name of a goal it ended.\n" +
 			"The write names the plan it printed, so a goal or the week that moved since refuses it.\n" +
 			"--yes adopts with no question, which is how a script adopts.",
 		Example: "  doit scenarios adopt shelf-in-five-years\n  doit scenarios adopt shelf-in-five-years --yes",
@@ -281,11 +282,14 @@ func newScenariosAdoptCommand() *cobra.Command {
 				return errors.New(*shown.ReadFailed)
 			}
 			plan := *shown.Adoption
-			widths, palette := screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout)
-			if !asJSON {
-				_, _ = fmt.Fprintf(out, "Adopting scenario %s:\n", name)
-				screens.ScenarioPlan(out, plan, widths, palette)
+			// Under --json, stdout carries only the answer, so the plan and the question go to stderr.
+			planOut, planTerminal := out, os.Stdout
+			if asJSON {
+				planOut, planTerminal = cmd.ErrOrStderr(), os.Stderr
 			}
+			widths, palette := screens.TerminalWidths(), gotermstyle.PaletteFor(planTerminal)
+			_, _ = fmt.Fprintf(planOut, "Adopting scenario %s:\n", name)
+			screens.ScenarioPlan(planOut, plan, widths, palette)
 			if plan.Refused != nil {
 				return fmt.Errorf("scenario %s cannot be adopted, so nothing is written: %s", name, *plan.Refused)
 			}
@@ -293,8 +297,8 @@ func newScenariosAdoptCommand() *cobra.Command {
 				if !canAsk() {
 					return goclikit.UsageError(fmt.Errorf("adopting %s writes goals and the tracked week, and nobody is here to answer; pass --yes to adopt", name))
 				}
-				if !confirmed(out, "Adopt it? [y/N] ") {
-					_, err := fmt.Fprintln(out, "Nothing was written.")
+				if !confirmed(planOut, "Adopt it? [y/N] ") {
+					_, err := fmt.Fprintln(planOut, "Nothing was written.")
 					return err
 				}
 			}
@@ -314,7 +318,7 @@ func newScenariosAdoptCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Adopt with no question")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Output the adoption's answer as JSON to stdout, with no plan printed before it")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Output the adoption's answer as JSON to stdout; the plan and the question go to stderr")
 	return cmd
 }
 

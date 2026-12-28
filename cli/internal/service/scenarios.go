@@ -47,6 +47,8 @@ type ScenarioGoal struct {
 	HoursAWeek *float64 `json:"hours_a_week"`
 	HoursBasis *string  `json:"hours_basis"`
 	Failed     *string  `json:"failed"`
+	// TowardFailed is why what is done toward the goal's target failed to read, so its months carry no done.
+	TowardFailed *string `json:"toward_failed"`
 }
 
 // ScenarioMonth is one month of a scenario's five years.
@@ -56,12 +58,14 @@ type ScenarioMonth struct {
 	Goals      []ScenarioMonthGoal `json:"goals"`
 }
 
-// ScenarioMonthGoal is what one goal asks in a month, and what is done toward it by the month's end.
+// ScenarioMonthGoal is what one goal asks in a month, and what is done toward
+// it by the month's end. DoneByEnd and TargetMet are nil where what is done
+// toward its target failed to read.
 type ScenarioMonthGoal struct {
-	Goal      string  `json:"goal"`
-	Asks      float64 `json:"asks"`
-	DoneByEnd float64 `json:"done_by_end"`
-	TargetMet bool    `json:"target_met"`
+	Goal      string   `json:"goal"`
+	Asks      float64  `json:"asks"`
+	DoneByEnd *float64 `json:"done_by_end"`
+	TargetMet *bool    `json:"target_met"`
 }
 
 // Adoption is what adopting a scenario writes, as its plan's lines print it.

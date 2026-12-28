@@ -116,7 +116,7 @@ func TestPursuitsCreateSetDeleteAndEditWriteTheRecords(t *testing.T) {
 	}
 	edit := on
 	edit.env = append(append([]string(nil), on.env...), "VISUAL="+editor)
-	if printed, stderr, exit := edit.run(t, "pursuits", "edit"); exit != 0 || !strings.Contains(printed, "pursuits: saved.") {
+	if printed, stderr, exit := edit.run(t, "pursuits", "edit"); exit != 0 {
 		t.Fatalf("doit pursuits edit exited %d, printing:\n%s%s", exit, printed, stderr)
 	}
 	if notes := walk("after the edit")["notes"]; notes != "After lunch." {

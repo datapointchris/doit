@@ -154,6 +154,12 @@ func scenarioGoals(pr *printer, readings []service.ScenarioGoal) {
 	for _, drawn := range table.Lines(pr.p) {
 		pr.write(drawn)
 	}
+	for _, reading := range readings {
+		if reading.Failed == nil && reading.TowardFailed != nil {
+			pr.wrap(line{}.add(fmt.Sprintf("  %s: what is done toward its target failed to read, so no month says what is done: %s",
+				reading.Goal, *reading.TowardFailed), gotermstyle.CodeYellow))
+		}
+	}
 }
 
 // scenarioMonths prints each month's hours a week, and each goal's done by the month's end.
@@ -172,13 +178,17 @@ func scenarioMonths(pr *printer, shown service.Scenario) {
 	for _, month := range shown.Months {
 		cells := []printedtable.Cell{printedtable.C(month.Month, gotermstyle.CodeWhite), printedtable.C(fmt.Sprintf("%.1f", month.HoursAWeek), "")}
 		for _, goal := range month.Goals {
+			if goal.DoneByEnd == nil {
+				cells = append(cells, printedtable.C("unread", gotermstyle.CodeYellow))
+				continue
+			}
 			code := ""
-			if goal.TargetMet {
+			if goal.TargetMet != nil && *goal.TargetMet {
 				code = gotermstyle.CodeGreen
 			}
-			done := fmt.Sprintf("%.1f", goal.DoneByEnd)
+			done := fmt.Sprintf("%.1f", *goal.DoneByEnd)
 			if units[goal.Goal] == "minutes" {
-				done = fmt.Sprintf("%.0fh", goal.DoneByEnd/60)
+				done = fmt.Sprintf("%.0fh", *goal.DoneByEnd/60)
 			}
 			cells = append(cells, printedtable.C(done, code))
 		}
