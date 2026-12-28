@@ -91,9 +91,6 @@ mypy_path = ["src", "api/src", "api/tests"]
 typeCheckingMode = "standard"
 analyzeUnannotatedFunctions = true
 
-[tool.bandit]
-exclude_dirs = ["tests"]
-
 [tool.codespell]
 check-filenames = true
 check-hidden = true
@@ -149,7 +146,6 @@ pinned = ["ruff"]
 
 [dependency-groups]
 dev = [
-    "bandit>=1.7.8",
     "jsonschema>=4.0",
     "mypy>=1.10.0",
     "pre-commit>=4.3.0",
