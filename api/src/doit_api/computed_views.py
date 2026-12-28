@@ -1138,11 +1138,13 @@ class Views:
         week, covered, sittings = self.fit_inputs(config, now)
         in_force = self.in_force(now)
         fleet, habits = app_reads if app_reads is not None else self.fit_reads(now)
+        unread: list[fit.Row] = []
         if priced is not None:
             in_force, covered = scenarios.priced_set(in_force, covered, priced.plan, priced.readings, config.pursuits)
             week = priced.week or TrackedWeek()
+            unread = scenarios.unread_rows(priced.readings)
         try:
-            found = fit.week_fit(week, config.pursuits, config.cycles, in_force, covered, sittings, habits, fleet, now, proposed)
+            found = fit.week_fit(week, config.pursuits, config.cycles, in_force, covered, sittings, habits, fleet, now, proposed, unread)
         except ValueError as error:
             raise BadRequest(str(error)) from error
         return found, habits
@@ -1567,27 +1569,16 @@ class Views:
             settings = goals.checked(name, asked, config.pursuits, today, held, taken)
         except ValueError as error:
             raise BadRequest(str(error)) from error
-        draft = goals.goal_of(name, {**settings, 'amount': settings['amount'] or 0.0})
-        unchanged = name in named and named[name]['settings'] == settings
-        if draft.pursuit is not None and not unchanged:
-            conflict = goals.pace_conflict(draft, config.pursuits[draft.pursuit], config.cycles, today)
-            if conflict is not None:
-                raise Conflict(
-                    f'{conflict}, so goal {name} cannot pace it. '
-                    'Change that with `doit pursuits edit` first, or set the goal on another pursuit'
-                )
         settings = self.prepared_goal(name, settings, held, held_periods.get(name, []), self.measure_reads(config, now), now)
         at = stamp(now)
         with self.store.write() as connection:
             rows = {row['name']: row for row in Store.goals_in(connection)}
             row = rows.get(name)
-            if row is not None and row['ended_at'] is not None:
-                raise Conflict(
-                    f'goal {name} ended at {row["ended_at"]}: {row["end_reason"]}. Its history keeps it, so set a new goal by another name'
-                )
-            changed = row is None or row['settings'] != settings
+            # Setting an ended goal would end its end, so it is a change, which the refusal meets.
+            changed = row is None or row['ended_at'] is not None or row['settings'] != settings
             if changed:
-                self.put_checked_goal(connection, name, settings, row, rows, loaded, set_by, today, at)
+                beside = [goal_of_row(found) for other, found in rows.items() if other != name]
+                self.put_checked_goal(connection, name, settings, row, beside, loaded, set_by, config, today, at)
             stored = next(found for found in Store.goals_in(connection) if found['name'] == name)
         if changed:
             self.retire_draw(now)
@@ -1644,40 +1635,25 @@ class Views:
         name: str,
         settings: dict,
         row: dict | None,
-        rows: dict[str, dict],
+        beside: list[goals.Goal],
         loaded: str,
         set_by: str,
+        config: documents.Config,
         today: dt.date,
         at: str,
     ) -> None:
         """Write a goal's new settings inside the set's transaction.
 
-        Refused where its version moved, its pursuit is paced by another goal,
-        or a closed period fixed a setting it changes.
+        Refused where its version moved, or where `goals.set_refusal` refuses
+        it beside ``beside``, every other goal as it stands once the write lands.
         """
         if loaded != goal_version(row):
             raise stale_goal(name, loaded, row)
-        pursuit = settings.get('pursuit')
-        pacing = next(
-            (
-                other
-                for other, found in rows.items()
-                if other != name
-                and pursuit
-                and goals.holds_its_pursuit(goal_of_row(found), today)
-                and found['settings'].get('pursuit') == pursuit
-            ),
-            None,
-        )
-        if pacing is not None:
-            raise Conflict(f'pursuit {pursuit} is paced by goal {pacing}, and a pursuit takes one goal at a time. End {pacing} first')
-        if row is not None and Store.goal_periods_in(connection, name):
-            fixed = goals.fixed_since_closed(goal_of_row(row), settings)
-            if fixed:
-                raise Conflict(
-                    f'goal {name} has closed periods counted by its {", ".join(fixed)}, so those stay. '
-                    'End it and set a new goal to count another way'
-                )
+        held = None if row is None else goal_of_row(row)
+        closed = row is not None and bool(Store.goal_periods_in(connection, name))
+        refused = goals.set_refusal(name, settings, held, beside, closed, config.pursuits, config.cycles, today)
+        if refused is not None:
+            raise Conflict(refused)
         Store.put_goal(
             connection, {'name': name, 'settings': settings, 'ended_at': None, 'end_reason': None, 'set_by': set_by, 'set_at': at}, at
         )
@@ -1846,7 +1822,7 @@ class Views:
         now = self.now()
         today = now.date()
         held_rows, _ = self.goal_rows(now, freeze=False)
-        running = [(row['name'], row['settings']) for row in held_rows if running_goal(row, today)]
+        running = [(row['name'], row['settings']) for row in held_rows if goals.runs(goal_of_row(row), today)]
         from_goals = scenarios.text_from_goals(running, tracked_week.week_of(self.store.tracked_week()), today)
         rows = [row for row in self.store.scenarios() if row['deleted_at'] is None]
         return scenarios.listed_answer(rows, documents.version_of, from_goals)
@@ -2132,9 +2108,14 @@ class Views:
                 )
                 for freeze in freezes[goal]:
                     Store.freeze_period(connection, goal, freeze.starts_on, freeze.done, freeze.review, freeze.note, at)
-            for goal, settings in [*plan.added, *((goal, settings) for goal, settings, _ in plan.changed)]:
-                rows = {found['name']: found for found in Store.goals_in(connection)}
-                self.put_checked_goal(connection, goal, settings, rows.get(goal), rows, goal_version(rows.get(goal)), adopted_by, today, at)
+            # Each set is checked beside the goals as the whole adoption leaves them, as the plan was, so no write order refuses it.
+            written = {**dict(plan.added), **{goal: settings for goal, settings, _ in plan.changed}}
+            ending = {goal for goal, _ in plan.ended}
+            held = [goal_of_row(found) for found in rows.values()]
+            for goal, settings in written.items():
+                beside = scenarios.adopted_beside(goal, held, written, ending)
+                held_row = rows.get(goal)
+                self.put_checked_goal(connection, goal, settings, held_row, beside, goal_version(held_row), adopted_by, config, today, at)
             if plan.week is not None and plan.week != plan.week_was:
                 Store.put_tracked_week(connection, {**dc.asdict(plan.week), 'edited_by': adopted_by}, at)
         self.retire_draw(now)
@@ -2204,12 +2185,6 @@ def tracked_week_answer(row: dict | None, declared: Collection[str], day: foreca
         'valid_from': None if row is None else row['valid_from'],
         'version': documents.NOTHING_SAVED if week is None else documents.week_version(week),
     }
-
-
-def running_goal(row: dict, today: dt.date) -> bool:
-    """Whether a goal still runs: not ended, and not past its last day."""
-    goal = goal_of_row(row)
-    return goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
 
 
 def scenario_version(row: dict | None) -> str:

@@ -396,6 +396,7 @@ def week_fit(
     fleet: FleetHours | Failed,
     now: dt.datetime,
     proposed: Mapping[str, float] | None = None,
+    unread_goals: Sequence[Row] = (),
 ) -> Fit:
     """Every row that takes time in the Monday week holding ``now``, priced against the tracked week's hours.
 
@@ -404,16 +405,22 @@ def week_fit(
     pursuit's sitting length and whether it was measured, from
     `forecast.durations`. ``proposed`` prices a goal at another amount without
     writing it, refused with a ValueError where it names no goal in force.
+    ``unread_goals`` are goal rows that read no figure, each naming the read
+    that failed, which the fit names beside its own.
     """
     proposed = dict(proposed or {})
     rows = [
         *taken_rows(week, register, fleet),
         *goal_rows(in_force, register, covered, sittings, proposed),
+        *unread_goals,
         *pursuit_rows(week, register, cycles, covered, sittings, now.date()),
         *([] if isinstance(habits, Failed) else habit_rows(week, register, habits)),
     ]
     rows.sort(key=lambda row: [group for group, _, _ in GROUPS].index(row.group))
-    failed = [found for found in (fleet, habits) if isinstance(found, Failed)]
+    failed: list[Failed] = []
+    for found in (fleet, habits, *(row.failed for row in unread_goals)):
+        if isinstance(found, Failed) and found.source not in {failure.source for failure in failed}:
+            failed.append(found)
     return Fit(monday_of(now.date()), week.hours, rows, failed, proposed)
 
 

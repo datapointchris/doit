@@ -94,7 +94,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Each source whose read failed: clickhouse for the fleet row, life for the habits."
+      "description": "Each source whose read failed, once each: clickhouse for the fleet row, life for the habits, and with a scenario the read of each of its goals that could not count what is done toward its target, such as life-books."
     },
     "proposed": {
       "type": "object",

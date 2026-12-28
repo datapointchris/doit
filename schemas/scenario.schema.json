@@ -337,14 +337,21 @@
         },
         "asks": {
           "type": "number",
-          "description": "What the goal asks in the month, cut to the days it runs and to what is left of its target."
+          "description": "What the goal asks in the month, cut to the days it runs and to what is left of its target. Where done_by_end is null, nothing cuts it to what is left."
         },
         "done_by_end": {
-          "type": "number",
-          "description": "What counts toward the goal by the month's end, at this pace, from done_toward_target."
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What counts toward the goal by the month's end, at this pace, from done_toward_target. Null where the goal has a target and its done_toward_target failed to read."
         },
         "target_met": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether the goal's target is met by the month's end, false for a goal with no target. Null where done_by_end is."
         },
         "hours_a_week": {
           "type": [
@@ -385,7 +392,7 @@
         },
         "changes_nothing": {
           "type": "boolean",
-          "description": "Whether the goals and the tracked week already hold what the scenario says, so an adoption writes nothing."
+          "description": "Whether the goals and the tracked week already hold what the scenario says, so an adoption writes nothing. Always false where refused is set, because a goal that could not be read may be missing."
         },
         "added": {
           "type": "array",

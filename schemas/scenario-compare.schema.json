@@ -177,11 +177,11 @@
         "properties": {
           "group": {
             "type": "string",
-            "description": "The goal's name, or `fit of <hours>h` for the fit's rows."
+            "description": "The goal's name, or for the fit's rows `fit of <hours>h` where every scenario states the same hours, and `fit` otherwise."
           },
           "label": {
             "type": "string",
-            "description": "`a year`, `a month`, `a week`, `a day`, `<target> <unit> by`, `hours a week`, `priced rows` or `free`."
+            "description": "A goal's rows are `a year`, `a month`, `a week`, `a day`, then its target's row, then `hours a week`. The target's row is `<target> <unit> by` where every scenario that sets the goal a target sets the same one, and `target met in` otherwise. The fit's rows are `priced rows` and `free`, then `failed reads` where any scenario's fit lost a read."
           },
           "cells": {
             "type": "array",

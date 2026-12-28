@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 
+import httpx2
 from jsonschema import Draft7Validator
 from referencing import Registry
 from referencing import Resource
 from stand_ins import client_for
+from stand_ins import stand_in
 from test_goals import FINISHED
 from test_goals import Clock
 from test_goals import book
@@ -36,6 +38,28 @@ note: Paint weekly since November
 goals:
   paint-weekly: {statement: Paint weekly, measure: pursuit, measure_of: art, pursuit: art, period: 1w, amount: 1, starts_on: 2026-11-02}
 """
+
+
+# A goal that takes read by the hour, which a scenario adds while it moves the shelf goal off read.
+SWAP_IN = '  read-hours: {statement: Read an hour a day, measure: pursuit, measure_of: read, pursuit: read, period: 1w, amount: 420}\n'
+
+
+# Shelf goals that count books from 1 Dec 2026, so each reads what is done toward its target from life's books.
+SHELF_FROM_DECEMBER = """\
+week_hours: 84
+taken: {job: 10}
+goals:
+  read-the-shelf: {statement: Read the shelf, measure: life.books_finished, pursuit: read, target: 258,
+    starts_on: 2026-12-01, ends_on: 2031-11-30, period: 1mo, minutes_per_unit: 480}
+"""
+TWENTY_FROM_DECEMBER = """\
+goals:
+  twenty-a-year: {statement: Twenty a year, measure: life.books_finished, target: 258, amount: 20, starts_on: 2026-12-01, period: 12mo}
+"""
+
+
+def saved_version(client, name: str) -> str:
+    return client.get(f'/api/v1/scenarios/{name}').json()['version']
 
 
 def valid(urn: str, answer: dict) -> dict:
@@ -107,11 +131,11 @@ def test_a_scenario_is_created_edited_compared_adopted_and_deleted(store):
     shown = valid('urn:doit:scenario:v1', client.get('/api/v1/scenarios/shelf').json())
     plan = shown['adoption']
     assert (shown['note'], shown['read_failed'], plan['refused']) == ('Read the whole shelf by 2031', None, None)
-    assert plan['lines'] == [
-        'adds read-the-shelf: 4.3 books a month, paces read, from 2027-01-01 to 2031-12-31',
-        'ends read-eight-hours, which paces read: replaced by scenario shelf',
-        'tracked week: hours 80h → 84h, taken job 12h → 10h',
-    ]
+    assert (
+        [(added['goal'], added['settings']['amount']) for added in plan['added']],
+        [(ended['goal'], ended['pursuit']) for ended in plan['ended']],
+        (plan['week']['hours'], plan['week']['taken']),
+    ) == ([('read-the-shelf', 4.3)], [('read-eight-hours', 'read')], (84, {'job': 10}))
     months = shown['months']
     assert (len(months), months[0]['month'], months[-1]['month'], months[-1]['goals'][0]['target_met']) == (60, '2027-01', '2031-12', True)
 
@@ -146,14 +170,63 @@ def test_a_scenario_is_created_edited_compared_adopted_and_deleted(store):
     assert (goals['read-the-shelf']['settings']['amount'], week['hours'], week['taken']) == (4.3, 84, {'job': 10})
     assert client.post('/api/v1/scenarios/shelf/adopt', json=body).json()['changed'] is False
 
+    # A --from-goals text edited so the shelf goal leaves read and a new goal takes it: the plan and the write agree.
+    saved(client, 'swap', BOOK_SCENARIOS['shelf-in-five-years'].replace('pursuit: read', 'pursuit: art') + SWAP_IN)
+    swap = valid('urn:doit:scenario:v1', client.get('/api/v1/scenarios/swap').json())['adoption']
+    assert (swap['refused'], [added['goal'] for added in swap['added']], [changed['goal'] for changed in swap['changed']]) == (
+        None,
+        ['read-hours'],
+        ['read-the-shelf'],
+    )
+    swapped = client.post(
+        '/api/v1/scenarios/swap/adopt', json={'version': saved_version(client, 'swap'), 'plan_version': swap['plan_version']}
+    )
+    assert swapped.status_code == 200, swapped.text
+    paced = {name: goal['settings']['pursuit'] for name, goal in by_name(client.get('/api/v1/goals').json()['goals']).items()}
+    assert (paced['read-hours'], paced['read-the-shelf']) == ('read', 'art')
+
     assert client.delete('/api/v1/scenarios/shelf').status_code == 428
     deleted = client.delete('/api/v1/scenarios/shelf', params={'version': second['scenario']['version']})
     assert valid('urn:doit:scenario-writes:v1#/definitions/saved', deleted.json())['scenario']['version'] == ''
     assert client.get('/api/v1/scenarios/shelf').status_code == 404
-    assert [scenario['name'] for scenario in client.get('/api/v1/scenarios').json()['scenarios']] == ['late', '20-a-year']
+    assert [scenario['name'] for scenario in client.get('/api/v1/scenarios').json()['scenarios']] == ['swap', 'late', '20-a-year']
     history = valid('urn:doit:scenario-history:v1', client.get('/api/v1/scenarios/shelf/history').json())
     assert [(version['text'] == shelf, version['deleted_at'] is not None) for version in history['versions']] == [
         (True, False),
         (False, False),
         (False, True),
     ]
+
+
+def test_a_scenario_whose_books_fail_to_read_reads_them_unread_and_refuses_its_adoption(store):
+    """With life's books answering 503 during an outage, a goal counting them reads no done and derives no amount.
+
+    The fit names the failed read and prices no pace for read in the goal's place. The months carry no done,
+    and an adoption that would set no goal is refused rather than read as already in force.
+    """
+    down = [False]
+
+    def books(request):
+        return httpx2.Response(503, json={'message': 'life is down'}) if down[0] else CATALOG
+
+    life_app = stand_in('life', {'/habits': lambda request: NINE_HABITS, '/books': books})
+    client = client_for(store, apps={'life': life_app}, clock=Clock(local('2026-12-26', 20)), clickhouse=warehouse(FLEET_WEEKS))
+    registered(client, PITCH_PURSUITS)
+    set_week(client, hours=84, taken={'job': 10})
+    saved(client, 'shelf', SHELF_FROM_DECEMBER)
+    saved(client, 'twenty', TWENTY_FROM_DECEMBER)
+    down[0] = True
+
+    priced = valid('urn:doit:week-fit:v1', client.get('/api/v1/fit', params={'scenario': 'shelf'}).json())
+    shelf_row = by_name(priced['rows'])['read-the-shelf']
+    assert (shelf_row['hours'], shelf_row['source'], priced['failed_sources']) == (None, 'life-books', ['life-books'])
+    assert [row['kind'] for row in priced['rows'] if row['name'] == 'read'] == []
+
+    twenty = valid('urn:doit:scenario:v1', client.get('/api/v1/scenarios/twenty').json())
+    assert {(goal['done_by_end'], goal['target_met']) for month in twenty['months'] for goal in month['goals']} == {(None, None)}
+
+    shown = valid('urn:doit:scenario:v1', client.get('/api/v1/scenarios/shelf').json())
+    plan = shown['adoption']
+    assert (plan['refused'].startswith('goal read-the-shelf: '), plan['changes_nothing']) == (True, False)
+    adopted = client.post('/api/v1/scenarios/shelf/adopt', json={'version': shown['version'], 'plan_version': plan['plan_version']})
+    assert (adopted.status_code, client.get('/api/v1/goals').json()['goals']) == (409, [])

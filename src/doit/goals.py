@@ -91,6 +91,9 @@ SETTINGS = (
 # Settings a goal keeps once one of its periods has closed, because each closed row was counted by them.
 FIXED_ONCE_CLOSED = ('measure', 'measure_of', 'starts_on', 'period')
 
+# The path segments a URL resolves away, so a record named either is reachable from no page.
+DOT_SEGMENTS = ('.', '..')
+
 
 class Span(NamedTuple):
     """One period: its first day and its last, both inside it."""
@@ -198,9 +201,57 @@ def current_span(goal: Goal, today: dt.date) -> Span | None:
     return span_holding(goal, today)
 
 
+def runs(goal: Goal, today: dt.date) -> bool:
+    """Whether the goal still runs: not ended, and not past its last day."""
+    return goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
+
+
 def holds_its_pursuit(goal: Goal, today: dt.date) -> bool:
-    """Whether the goal still paces its pursuit: not ended, and not past its last day."""
-    return goal.pursuit is not None and goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
+    """Whether the goal still paces its pursuit: it names one, and it runs."""
+    return goal.pursuit is not None and runs(goal, today)
+
+
+def set_refusal(
+    name: str,
+    settings: Mapping[str, Any],
+    held: Goal | None,
+    beside: Iterable[Goal],
+    closed: bool,
+    register: Mapping[str, dict],
+    cycles: Sequence[pursuits.Cycle],
+    today: dt.date,
+) -> str | None:
+    """Why a set that writes ``settings`` to goal ``name`` is refused, or None where nothing refuses it.
+
+    ``held`` is the goal as it stands, ``beside`` every other goal as it will
+    stand once the write lands, and ``closed`` whether ``held`` has a closed
+    period. The refusals, in order: an ended name, a pursuit that the register
+    keeps from being paced, another goal pacing the same pursuit, and a setting
+    that a closed period fixed. A set that changes nothing is never refused, so
+    a caller asks this only of a write that moves the goal.
+    """
+    if held is not None and held.ended_at is not None:
+        return (
+            f'goal {name} ended at {held.ended_at.isoformat()}: {held.end_reason}. Its history keeps it, so a new goal takes another name'
+        )
+    draft = goal_of(name, {**settings, 'amount': settings.get('amount') or 0.0})
+    pursuit = draft.pursuit
+    if pursuit is not None and pursuit in register:
+        conflict = pace_conflict(draft, register[pursuit], cycles, today)
+        if conflict is not None:
+            return f'{conflict}, so goal {name} cannot pace it. Change that with `doit pursuits edit` first, or pace another pursuit'
+    if pursuit is not None:
+        pacing = next((other.name for other in beside if other.pursuit == pursuit and holds_its_pursuit(other, today)), None)
+        if pacing is not None:
+            return f'pursuit {pursuit} is paced by goal {pacing}, and a pursuit takes one goal at a time. End {pacing} first'
+    if held is not None and closed:
+        fixed = fixed_since_closed(held, settings)
+        if fixed:
+            return (
+                f'goal {name} has closed periods counted by its {", ".join(fixed)}, so those stay. '
+                'A new goal by another name can count another way'
+            )
+    return None
 
 
 class Stretch(NamedTuple):
@@ -502,7 +553,11 @@ def readings(goal: Goal, amount: float) -> Readings:
 
 
 def reading_cells(goal: Goal, each: Readings) -> list[str]:
-    """``each`` read a year, a month, a week and a day, as `doit goals show` and `doit scenarios compare` print them."""
+    """``each`` read a year, a month, a week and a day, as table cells.
+
+    A goal in minutes reads each as a duration. Any other reads whole units a
+    year, one decimal a month, and two a week and a day.
+    """
     values = (each.per_year, each.per_month, each.per_week, each.per_day)
     if goal.unit == 'minutes':
         return [amount_text(value, goal.unit) for value in values]
@@ -709,7 +764,7 @@ def checked(
     unknown = sorted(set(asked) - set(SETTINGS))
     if unknown:
         raise ValueError(f'{", ".join(unknown)}: not a goal setting; a goal holds {", ".join(SETTINGS)}')
-    if not name.strip() or '/' in name:
+    if not name.strip() or '/' in name or name in DOT_SEGMENTS:
         raise ValueError(f'{name!r}: a goal is named by a word or two, such as read-the-shelf')
     if name in taken:
         raise ValueError(f'{name}: a route under /goals is named so, so no goal can be; name it another way')

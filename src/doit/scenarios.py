@@ -37,6 +37,7 @@ from __future__ import annotations
 import dataclasses as dc
 import datetime as dt
 from collections.abc import Collection
+from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from typing import Any
@@ -170,8 +171,12 @@ def checked(
 
 
 def checked_name(name: str, routes: Collection[str]) -> str:
-    """A scenario's name, refused with a ValueError where no route could reach it."""
-    if not name.strip() or '/' in name or name != name.strip():
+    """A scenario's name, refused with a ValueError where no route could reach it.
+
+    That is a name that is blank, holds a `/` or outer space, is `.` or `..`,
+    which a URL resolves away, or is a word in ``routes``.
+    """
+    if not name.strip() or '/' in name or name != name.strip() or name in goals.DOT_SEGMENTS:
         raise ValueError(f'{name!r}: a scenario is named by a word or two, such as shelf-in-five-years')
     if name in routes:
         raise ValueError(f'{name}: a route under /scenarios is named so, so no scenario can be; name it another way')
@@ -266,10 +271,15 @@ def window_start(found: Sequence[Reading], today: dt.date) -> dt.date:
 
 
 def months(found: Sequence[Reading], today: dt.date) -> list[dict]:
-    """Each of the five years' months: what each goal asks in it, what it has done by its end, and the hours a week it asks."""
+    """Each of the five years' months: what each goal asks in it, what it has done by its end, and the hours a week it asks.
+
+    A goal with a target whose done so far failed to read has no done by any
+    month's end, and no month says whether its target is met. Its asks are
+    then its amount, because nothing caps them at what is left.
+    """
     start = window_start(found, today)
     drafts = [reading for reading in found if reading.goal is not None]
-    done = {reading.name: reading.toward.done or 0.0 for reading in drafts}
+    done: dict[str, float | None] = {reading.name: reading.toward.done for reading in drafts}
     answers = []
     for index in range(MONTHS):
         first, stop = goals.months_after(start, index), goals.months_after(start, index + 1)
@@ -281,9 +291,11 @@ def months(found: Sequence[Reading], today: dt.date) -> list[dict]:
             ends = stop if goal.ends_on is None else min(stop, goal.ends_on + dt.timedelta(days=1))
             full = goals.readings(goal, goal.amount).per_month
             asks = full * max((ends - begins).days, 0) / (stop - first).days
-            if goal.target is not None:
-                asks = min(asks, max(goal.target - done[reading.name], 0.0))
-            done[reading.name] += asks
+            so_far = done[reading.name]
+            if goal.target is not None and so_far is not None:
+                asks = min(asks, max(goal.target - so_far, 0.0))
+            if so_far is not None:
+                so_far = done[reading.name] = so_far + asks
             priced = None
             if reading.weekly is not None and reading.weekly.minutes is not None:
                 priced = reading.weekly.minutes / fit.MINUTES_AN_HOUR * (asks / full if full else 0.0)
@@ -292,8 +304,8 @@ def months(found: Sequence[Reading], today: dt.date) -> list[dict]:
                 {
                     'goal': reading.name,
                     'asks': asks,
-                    'done_by_end': done[reading.name],
-                    'target_met': goal.target is not None and done[reading.name] >= goal.target - 1e-9,
+                    'done_by_end': so_far,
+                    'target_met': None if so_far is None else goal.target is not None and so_far >= goal.target - 1e-9,
                     'hours_a_week': priced,
                 }
             )
@@ -379,7 +391,11 @@ class Adoption:
 
     @property
     def changes_nothing(self) -> bool:
-        return not (self.added or self.changed or self.ended) and self.week == self.week_was
+        """Whether the goals and the week already hold the scenario.
+
+        A refused plan never does, because a goal it could not read may be missing.
+        """
+        return self.refused is None and not (self.added or self.changed or self.ended) and self.week == self.week_was
 
 
 def adoption(
@@ -400,46 +416,34 @@ def adoption(
     ``failed`` names each goal whose settings could not be made ready, and why.
     ``held`` is every goal the store holds, ended ones too, ``held_settings``
     their settings as stored, and ``closed`` each goal with a closed period. A
-    goal held by a scenario goal's name is changed, unless it ended, which
-    refuses the adoption. Every other running goal that paces a pursuit a
-    scenario goal names is ended, so no clash stops the write halfway. The
-    refusal names the first fault, so nothing is written where any goal would
-    be refused.
+    goal held by a scenario goal's name is changed. Every other running goal
+    that paces a pursuit a scenario goal names is ended. Each goal the
+    adoption writes meets `goals.set_refusal` beside the goals as the whole
+    adoption leaves them, as the write checks it, so the order of the writes
+    refuses nothing. The refusal names the first fault, so nothing is written
+    where any goal would be refused.
     """
     by_name = {goal.name: goal for goal in held}
+    paced = {str(settings['pursuit']) for settings in found.goals.values() if settings.get('pursuit') is not None}
+    running = [goal for goal in held if goal.name not in found.goals and goals.runs(goal, today)]
+    ended = [(goal.name, str(goal.pursuit)) for goal in running if goal.pursuit in paced and goals.holds_its_pursuit(goal, today)]
+    ending = {name for name, _ in ended}
+    kept = [goal.name for goal in running if goal.name not in ending]
     refusals = [f'goal {name}: {reason}' for name, reason in failed.items()]
     added, changed, unchanged = [], [], []
     for name, settings in wanted.items():
         goal = by_name.get(name)
-        if goal is not None and goal.ended_at is not None:
-            refusals.append(
-                f'goal {name} ended at {goal.ended_at.isoformat()}, and its history keeps it, so name the scenario goal another way'
-            )
+        if goal is not None and goal.ended_at is None and held_settings[name] == settings:
+            unchanged.append(name)
             continue
-        draft = goals.goal_of(name, settings)
-        moves = goal is None or held_settings[name] != settings
-        if moves and draft.pursuit is not None and draft.pursuit in register:
-            conflict = goals.pace_conflict(draft, register[draft.pursuit], cycles, today)
-            if conflict is not None:
-                refusals.append(f'{conflict}, so goal {name} cannot pace it. Change that with `doit pursuits edit` first')
+        beside = adopted_beside(name, held, wanted, ending)
+        refused = goals.set_refusal(name, settings, goal, beside, name in closed, register, cycles, today)
+        if refused is not None:
+            refusals.append(refused)
         if goal is None:
             added.append((name, settings))
-        elif held_settings[name] == settings:
-            unchanged.append(name)
         else:
-            fixed = goals.fixed_since_closed(goal, settings) if name in closed else []
-            if fixed:
-                refusals.append(
-                    f'goal {name} has closed periods counted by its {", ".join(fixed)}, so those stay; name the scenario goal another way'
-                )
             changed.append((name, settings, held_settings[name]))
-    paced = {str(settings['pursuit']) for settings in found.goals.values() if settings.get('pursuit') is not None}
-    running = [
-        goal for goal in held if goal.name not in found.goals and goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
-    ]
-    ended = [(goal.name, goal.pursuit) for goal in running if goal.pursuit in paced and goals.holds_its_pursuit(goal, today)]
-    ending = {name for name, _ in ended}
-    kept = [goal.name for goal in running if goal.name not in ending]
     put = found.week_from(week)
     if put is not None:
         try:
@@ -461,6 +465,14 @@ def adoption(
         week,
         refusals[0] if refusals else None,
     )
+
+
+def adopted_beside(
+    name: str, held: Iterable[goals.Goal], wanted: Mapping[str, Mapping[str, Any]], ending: Collection[str]
+) -> list[goals.Goal]:
+    """Every goal but ``name`` as an adoption leaves it: each held goal it neither ends nor sets, then each goal it sets."""
+    kept = [goal for goal in held if goal.name != name and goal.name not in wanted and goal.name not in ending]
+    return [*kept, *(goals.goal_of(other, settings) for other, settings in wanted.items() if other != name)]
 
 
 def week_changes(was: TrackedWeek | None, put: TrackedWeek | None) -> list[str]:
@@ -493,7 +505,10 @@ def adoption_answer(plan: Adoption) -> dict:
     week = week_changes(plan.week_was, plan.week)
     lines = [f'adds {name}: {asks(name, settings)}' for name, settings in plan.added]
     lines += [f'changes {name}: {"; ".join(goals.settings_changes(was, settings))}' for name, settings, was in plan.changed]
-    lines += [f'ends {name}, which paces {pursuit}: {plan.reason}' for name, pursuit in plan.ended]
+    lines += [
+        f'ends {name}, which paces {pursuit}: {plan.reason}. An end is final, so no later set or adoption takes the name {name} again'
+        for name, pursuit in plan.ended
+    ]
     lines += [f'keeps {name}' for name in [*plan.unchanged, *plan.kept]]
     lines.append(f'tracked week: {", ".join(week)}' if week else 'tracked week: stays as it is')
     return {
@@ -530,12 +545,15 @@ def priced_set(
     Each scenario goal counts as in force whatever its start. A goal in force
     that the adoption ends or replaces leaves, and so does the pursuit it
     covers, which the scenario goal pacing it takes where its amount converts.
+    A scenario goal that reads no figure still takes its pursuit, so the fit
+    prices no pace in its place. `unread_rows` gives it its row.
     """
     drafts = [reading.goal for reading in found if reading.goal is not None]
     leaving = {name for name, _ in plan.ended} | {reading.name for reading in found}
     priced = [goal for goal in in_force if goal.name not in leaving]
     covering = {name: goal for name, goal in covered.items() if goal not in leaving}
-    for goal in drafts:
+    for reading in found:
+        goal = reading.goal or goals.goal_of(reading.name, {**reading.settings, 'amount': reading.settings.get('amount') or 0.0})
         pursuit = goal.pursuit
         if (
             pursuit is not None
@@ -544,6 +562,30 @@ def priced_set(
         ):
             covering[pursuit] = goal.name
     return [*priced, *drafts], covering
+
+
+def unread_rows(found: Sequence[Reading]) -> list[fit.Row]:
+    """A fit row for each scenario goal that reads no figure, with no hours.
+
+    Where what is done toward its target failed to read, the row names that
+    read as failed, so the fit counts it among its failed reads. Any other
+    reason leaves the row unpriced, saying why.
+    """
+    rows = []
+    for reading in found:
+        if reading.goal is not None:
+            continue
+        kind = fit.GOAL if reading.counted_inside is None else fit.INSIDE_FLEET
+        pursuit = reading.settings.get('pursuit')
+        if reading.toward.done is None:
+            failure = fit.Failed(measures.read_of(str(reading.settings['measure'])), str(reading.toward.failed))
+            rows.append(
+                fit.Row(reading.name, kind, None, f'failed to read: {failure.reason}', failed=failure, pursuit=pursuit, goal=reading.name)
+            )
+        else:
+            said = str(reading.failed)
+            rows.append(fit.Row(reading.name, kind, None, said, unpriced=said, pursuit=pursuit, goal=reading.name))
+    return rows
 
 
 def flow(value: Mapping[str, Any]) -> str:
@@ -559,7 +601,9 @@ def text_from_goals(running: Sequence[tuple[str, Mapping[str, Any]]], week: Trac
     """The goals in force and the tracked week as a scenario's text, as `doit scenarios create --from-goals` saves it.
 
     Each goal keeps its settings but its unit, which the measure fills, so the
-    text adopts back into the goals it was read from.
+    text adopts back into the goals it was read from while each still runs.
+    An end is final, so once an adoption ends one of them, adopting this text
+    is refused on that goal's name.
     """
     lines = [f'# The goals in force and the tracked week on {today.isoformat()}, as a scenario.', *HEADER]
     lines.append(f'note: The goals in force on {today.isoformat()}')
@@ -632,10 +676,12 @@ def compare_answer(columns: Sequence[Column], current: fit.Fit) -> dict:
     """The scenarios set side by side, as schemas/scenario-compare.schema.json describes it.
 
     Each goal reads a row a year, a month, a week and a day, the year its
-    target is met, and its hours a week. A goal one scenario leaves out shows
+    target is met, and its hours a week. The target's row reads `<target>
+    <unit> by` where every scenario that sets the goal a target sets the same
+    one, and `target met in` otherwise. A goal one scenario leaves out shows
     `—` there, and one with no target reads `no target`. The fit's rows end
     it, beside the hours of each pursuit's row today that a scenario goal
-    takes over.
+    takes over, with a `failed reads` row where any scenario's fit lost one.
     """
     names: list[str] = []
     for column in columns:
@@ -689,6 +735,9 @@ def compare_answer(columns: Sequence[Column], current: fit.Fit) -> dict:
         }
     )
     rows.append({'group': group, 'label': 'free', 'cells': [free_cell(column.fit) for column in columns], 'note': None})
+    if any(column.fit.failed for column in columns):
+        cells = [', '.join(failure.source for failure in column.fit.failed) or '—' for column in columns]
+        rows.append({'group': group, 'label': 'failed reads', 'cells': cells, 'note': 'each priced figure above leaves these out'})
     return {
         'schema_version': SCHEMA_VERSION,
         'scenarios': [
@@ -733,8 +782,12 @@ def free_cell(found: fit.Fit) -> str:
 
 
 def replaced_text(columns: Sequence[Column], current: fit.Fit) -> str | None:
-    """Which row of today's fit each scenario's goals take over, as `read's 8.0h replaced by each`."""
-    paced = []
+    """Which row of today's fit each scenario's goals take over, as `read's 8.0h replaced by each`.
+
+    A pursuit is replaced by each scenario whose goal pacing it reads a
+    figure. Where only some do, the note names them.
+    """
+    paced: list[str] = []
     for column in columns:
         paced += [
             str(pursuit) for reading in column.readings if (pursuit := reading.settings.get('pursuit')) is not None and pursuit not in paced
@@ -744,6 +797,11 @@ def replaced_text(columns: Sequence[Column], current: fit.Fit) -> str | None:
         row = next(
             (row for row in current.rows if row.pursuit == pursuit and row.kind in (fit.PURSUIT, fit.GOAL) and row.hours is not None), None
         )
-        if row is not None:
-            said.append(f"{pursuit}'s {row.hours:.1f}h")
-    return f'{", ".join(said)} replaced by each' if said else None
+        by = [
+            column.name
+            for column in columns
+            if any(reading.goal is not None and reading.settings.get('pursuit') == pursuit for reading in column.readings)
+        ]
+        if row is not None and by:
+            said.append(f"{pursuit}'s {row.hours:.1f}h replaced by {'each' if len(by) == len(columns) else ' and '.join(by)}")
+    return '; '.join(said) if said else None

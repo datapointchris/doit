@@ -202,7 +202,12 @@ reads, and an edit of its note still saves. An adoption checks without it, as `d
 does, and the show's `adoption.refused` carries that refusal before anyone adopts. An adoption
 names the `plan_version` its prompt showed, a hash of what it writes and of the versions it read.
 So an amount derived from a target, which moves as books are finished, refuses a stale prompt
-rather than writing what nobody saw.
+rather than writing what nobody saw. `goals.set_refusal` holds every refusal a set meets once its
+settings are prepared. `doit goals set`, the adoption's plan and its write each ask it. The plan
+and the write ask it beside the goals as the whole adoption leaves them, from
+`scenarios.adopted_beside`, so the order of the writes never refuses what the plan allowed. A plan
+whose goal failed to read is refused and never reads as `changes_nothing`, so an outage cannot
+pass for a scenario already in force.
 
 **Write no pace record while a goal covers a pursuit, and write nothing when the goal ends.**
 `goals.stretches` reads each stretch a goal paced a pursuit over from the goal's versions in
@@ -277,9 +282,9 @@ goselfupdate runs `$GITHUB_TOKEN_COMMAND`, which defaults to `gh auth token`, fo
 ## Documents and records are the service's, and a machine keeps its login, its caches and its desk nudge
 
 - **Documents** — the review register and the sources. The service stores each as its text, so
-  comments and layout survive, and `editDocument` in `cli/cmd/doit/document_edit.go` round-trips
-  it through the editor. `doit pursuits edit` round-trips the pursuits the same way, as the text
-  their records render. Never in the repo: it is personal, and the repo is public.
+  comments and layout survive, and `editText` in `cli/cmd/doit/document_edit.go` round-trips each
+  text the service keeps whole through the editor: a document, the pursuits text and a scenario.
+  `doit pursuits edit` round-trips the pursuits as the text their records render. Never in the repo: it is personal, and the repo is public.
   A save names the version it loaded, and an edit kept on a desk keeps that version beside it in
   `$XDG_STATE_HOME/doit/<name>-unsaved.version`.
 - **The tracked week** — one versioned row in `tracked_week`, which `doit tracked-week set` and

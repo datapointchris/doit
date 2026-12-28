@@ -527,9 +527,11 @@ fit of 84h      priced rows             89.8       90.4                 95.3  re
 `doit scenarios adopt <name>` prints what it writes, then asks. It lists each goal it adds and
 changes, each running goal it ends because that goal covers a pursuit one of its goals paces, and
 the tracked week's new hours and taken rows. Every end, every set and the week land in one write,
-each end giving `replaced by scenario <name>` as its reason. A goal the scenario does not name, on a
-pursuit it does not pace, stays. The write names the plan it printed, so a goal or the week that
-moved since refuses it and writes nothing. So does any goal a set would refuse, such as one whose
+each end giving `replaced by scenario <name>` as its reason. An end is final, so no later set or
+adoption takes that goal's name again. Adopting a `--from-goals` text saved before the end is
+refused on that name.
+A goal the scenario does not name, on a pursuit it does not pace, stays. The write names the plan it
+printed, so a goal or the week that moved since refuses it and writes nothing. So does any goal a set would refuse, such as one whose
 first period has passed. A read still takes that goal, so a scenario saved last year still compares.
 
 `doit scenarios create <name>` opens the editor on the goals in force and the tracked week, written
