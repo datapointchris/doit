@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:change-history:v1",
   "title": "GET /api/v1/history",
-  "description": "How the goals and their periods, the pursuits and the tracked week moved, oldest first, each row naming what moved as a person knows it. The page's history tab draws it. A goal's and its periods' changes are worded as GET /api/v1/goals/history words them.",
+  "description": "How the goals and their periods, the pursuits, the tracked week and the scenarios moved, oldest first, each row naming what moved as a person knows it. The page's history tab draws it. A goal's and its periods' changes are worded as GET /api/v1/goals/history words them.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -34,7 +34,8 @@
             "enum": [
               "goal",
               "pursuit",
-              "tracked week"
+              "tracked week",
+              "scenario"
             ],
             "description": "What moved. A goal's period moves under its goal."
           },
@@ -43,11 +44,11 @@
               "string",
               "null"
             ],
-            "description": "The goal's or the pursuit's name. Null for the tracked week, which is one."
+            "description": "The goal's, the pursuit's or the scenario's name. Null for the tracked week, which is one."
           },
           "change": {
             "type": "string",
-            "description": "The change in words, such as `amount 8h → 7h`, `period from 2026-11-30 changed, 5h 00m of 8h`, `paced by goal read-weekly`, `added: 8h a week` or `hours 84, taken job 10`."
+            "description": "The change in words, such as `amount 8h → 7h`, `period from 2026-11-30 changed, 5h 00m of 8h`, `paced by goal read-weekly`, `added: 8h a week`, `hours 84, taken job 10`, or a scenario's `version 3 saved` and `deleted`, numbered by its place among the scenario's versions."
           },
           "by": {
             "type": [

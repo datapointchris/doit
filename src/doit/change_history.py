@@ -1,9 +1,9 @@
-"""How the goals, the pursuits and the tracked week moved, each change named as a person knows it.
+"""How the goals, the pursuits, the tracked week and the scenarios moved, each change named as a person knows it.
 
 `GET /api/v1/history` answers these rows, and the page's history tab draws them.
-Each row names a goal or a pursuit by its name, or the tracked week, and never a
-table or a key. A goal's own changes and its periods' arrive already worded, as
-`doit goals history` prints them.
+Each row names a goal, a pursuit or a scenario by its name, or the tracked week,
+and never a table or a key. A goal's own changes and its periods' arrive already
+worded, as `doit goals history` prints them.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from . import goals
 GOAL = 'goal'
 PURSUIT = 'pursuit'
 TRACKED_WEEK = 'tracked week'
+SCENARIO = 'scenario'
 
 # A setting's text longer than this reads as changed, rather than quoted whole.
 LONGEST_QUOTED = 40
@@ -118,6 +119,22 @@ def tracked_week_changes(versions: Iterable[Mapping[str, Any]]) -> list[dict]:
     return changes
 
 
+def scenario_changes(versions: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """Each save and delete of a scenario, from the scenarios' versions oldest first.
+
+    A save is named by its place among the scenario's versions, deletes counted,
+    as the scenarios tab numbers its saved versions.
+    """
+    changes = []
+    counted: dict[str, int] = {}
+    for version in versions:
+        name = version['name']
+        counted[name] = counted.get(name, 0) + 1
+        change = 'deleted' if version['deleted_at'] is not None else f'version {counted[name]} saved'
+        changes.append(row(version['valid_from'], SCENARIO, name, change, version['edited_by']))
+    return changes
+
+
 def instant_of(text: str) -> dt.datetime:
     return dt.datetime.fromisoformat(text.replace('Z', '+00:00'))
 
@@ -164,8 +181,9 @@ def changes(
     pacing: Iterable[dict],
     pursuit_versions: Iterable[Mapping[str, Any]],
     week_versions: Iterable[Mapping[str, Any]],
+    scenario_versions: Iterable[Mapping[str, Any]],
 ) -> list[dict]:
-    """Every change to the goals and their periods, the pursuits and the tracked week, oldest first.
+    """Every change to the goals and their periods, the pursuits, the tracked week and the scenarios, oldest first.
 
     ``goal_changes`` are the goals' and periods' changes as `doit goals history`
     words them, each with its `at`, `goal`, `change` and `by`. ``pacing`` is
@@ -175,5 +193,6 @@ def changes(
     joined += pacing
     joined += pursuit_changes(pursuit_versions)
     joined += tracked_week_changes(week_versions)
-    order = {GOAL: 0, PURSUIT: 1, TRACKED_WEEK: 2}
+    joined += scenario_changes(scenario_versions)
+    order = {GOAL: 0, PURSUIT: 1, TRACKED_WEEK: 2, SCENARIO: 3}
     return sorted(joined, key=lambda change: (change['at'], order[change['kind']], change['name'] or ''))
