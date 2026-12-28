@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 import process from 'node:process'
 
 // The smoke runs against the stack in docker-compose.dev.yml: Caddy serving the
-// build, the service on a fresh store, and a stand-in identity provider.
+// build, the service on a store holding an invented week, and a stand-in
+// identity provider.
 const baseURL = process.env.DOIT_WEB_STACK_URL || 'http://localhost:8098'
 
 export default defineConfig({

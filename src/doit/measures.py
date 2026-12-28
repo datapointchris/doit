@@ -2,9 +2,8 @@
 
 A measure names one thing a goal counts. `measure` is an open string on the
 wire, so a later release adds a measure without changing a goal's shape. Each
-measure this release counts is in `MEASURES`, with the completions adapter that
-reads it. A goal on a measure in `WITHOUT_READER` is refused when it is set,
-saying this release has no reader for it.
+measure this release counts is in `MEASURES`, with the read that counts it. A
+goal on any other measure is refused when it is set.
 
 | Measure | `measure_of` | Unit | Read from |
 | --- | --- | --- | --- |
@@ -14,6 +13,7 @@ saying this release has no reader for it.
 | `learning.items_done` | a track, or none | items | the `learning-completed` adapter, by `completed_at` |
 | `producer.steps_done` | none | steps | producer's plan, by each step's `done_at` |
 | `slate.records_started` | a slate pursuit's number | records | slate's initiatives and ideas in it, by its burn-up |
+| `warehouse.hours_with_claude_in_repos` | repo names, comma-separated | hours | the warehouse's typed-session hours by day and repo |
 
 A log pays its pursuit, never a goal's count. An hour of reading pays the `read`
 pursuit's minutes, and only a book finished in life pays a books goal.
@@ -23,12 +23,18 @@ such as the owned books. The long-run rows of `doit goals list` count against
 that set, as `doit.long_run` reads it. The set's `read` names its parser in
 `long_run.HELD` and its read in the service's `Readers.whole_set_reads`.
 
+A measure with a `read` of its own is read by the service's `Readers.measure_reads`,
+which answers one row per day with an amount, such as a day's hours. The hours
+with Claude in named repos count inside the fit's fleet row, so a goal on them
+adds no hours of its own.
+
 Nothing here reads an app or a store. The service hands each function what it read.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -37,6 +43,10 @@ from doit import pursuits
 from doit.window import Bounds
 
 PURSUIT = 'pursuit'
+HOURS_IN_REPOS = 'warehouse.hours_with_claude_in_repos'
+
+# A repo's name as an issue's footprint spells it.
+REPO_NAME = re.compile(r'[A-Za-z0-9._-]+')
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,12 @@ class Measure:
     whole_set: WholeSet | None = None
     # Whether measure_of is a whole number, such as a habit's id.
     numbered: bool = False
+    # Whether measure_of names repos, comma-separated.
+    repos: bool = False
+    # The service's own read that counts it, where neither an adapter nor a whole set does.
+    read: str | None = None
+    # The field of a row that holds its amount, where a row counts more than one, such as a day's hours.
+    amount_field: str | None = None
 
 
 MEASURES = {
@@ -142,19 +158,46 @@ MEASURES = {
         whole_set=WholeSet('slate-pursuit-records', 'records', 'started'),
         numbered=True,
     ),
+    HOURS_IN_REPOS: Measure(
+        HOURS_IN_REPOS,
+        'hours',
+        'hour',
+        'typed-session hours in {of}, from the warehouse',
+        None,
+        'day',
+        'required',
+        None,
+        'repo names, comma-separated, as issue footprints name them, such as budget,investor',
+        counted_inside='fleet',
+        repos=True,
+        read='hours-with-claude-in-repos',
+        amount_field='hours',
+    ),
 }
-
-# Measures the design names that need a read no release holds yet.
-WITHOUT_READER = ('warehouse.hours_with_claude_in_repos',)
 
 
 def refusal(name: str) -> str | None:
     """Why a goal cannot be set on the measure ``name``, or None where a reader counts it."""
     if name in MEASURES:
         return None
-    if name in WITHOUT_READER:
-        return f'measure {name} has no reader in this release of doit, so a goal on it cannot be counted yet'
     return f'{name!r} is not a measure; the measures are {", ".join(MEASURES)}'
+
+
+def repos_of(measure: str, measure_of: str) -> list[str]:
+    """Each repo a measure_of lists, in order, refused with a ValueError naming the first that does not read."""
+    names = [name.strip() for name in measure_of.split(',')]
+    for name in names:
+        if not REPO_NAME.fullmatch(name):
+            raise ValueError(f'measure_of={measure_of!r}: {MEASURES[measure].of}; {name!r} is no repo name')
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise ValueError(f'measure_of={measure_of!r} names {", ".join(repeated)} twice')
+    return names
+
+
+def listed(names: list[str]) -> str:
+    """Names as a sentence lists them: `budget`, `budget and investor`, `a, b and c`."""
+    return names[0] if len(names) == 1 else f'{", ".join(names[:-1])} and {names[-1]}'
 
 
 def unit_of(measure: str, measure_of: str | None, register: Mapping[str, dict]) -> str:
@@ -171,9 +214,9 @@ def counted_inside(measure: str) -> str | None:
 
 
 def read_of(measure: str) -> str:
-    """The read that counts ``measure``, as a failed read's log names it: its adapter, its whole set's read, or the journal."""
+    """The read that counts ``measure``, as a failed read's log names it: its adapter, its own read, its whole set's, or the journal."""
     found = MEASURES[measure]
-    return found.adapter or (found.whole_set.read if found.whole_set else 'journal')
+    return found.adapter or found.read or (found.whole_set.read if found.whole_set else 'journal')
 
 
 def one_of(measure: str, unit: str) -> str:
@@ -183,20 +226,25 @@ def one_of(measure: str, unit: str) -> str:
 
 def words(measure: str, measure_of: str | None) -> str:
     """How a goal's header names what it counts, such as `books finished, from life`."""
-    return MEASURES[measure].words.format(of=measure_of or 'every track')
+    found = MEASURES[measure]
+    of = listed(repos_of(measure, measure_of)) if found.repos and measure_of else measure_of
+    return found.words.format(of=of or 'every track')
 
 
 def counted(measure: str, measure_of: str | None, rows: object, bounds: Bounds, now: dt.datetime) -> float:
-    """How many of an app's completions rows are the measure's, dated inside ``bounds``.
+    """How many of an app's completions rows are the measure's, dated inside ``bounds``, or the sum of their amounts.
 
     The adapter asked the app for the window already. The rows are filtered
     here again, so an app that ignored the window cannot report a backlog as
-    one period's work.
+    one period's work. A measure with an `amount_field` sums that field rather
+    than counting rows.
     """
     found = MEASURES[measure]
     if not isinstance(rows, list):
         raise ValueError(f'{read_of(measure)} answered {type(rows).__name__}, where a list of rows was asked for')
     within = happened.rows_within(rows, str(found.date_field), bounds, now)
+    if found.amount_field is not None:
+        return float(sum(float(row[found.amount_field]) for row in within))
     if found.subject_field is None or measure_of is None:
         return float(len(within))
     return float(sum(1 for row in within if str(row.get(found.subject_field)) == str(measure_of)))

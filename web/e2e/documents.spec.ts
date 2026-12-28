@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 // One roundtrip through the page's own stack: the stand-in provider logs the
 // browser in, Caddy serves the page and passes /api on, and the service writes
-// a fresh store. The provider names every login `dev`.
+// its store. The provider names every login `dev`.
 const CSRF = { 'X-CSRF': '1' }
 
 const reviewSaying = (cadence: string) => `items:\n  stretch:\n    description: Stretch\n    cadence: ${cadence}\n`
@@ -20,7 +20,7 @@ async function expectSaved(page: Page) {
 
 test('logs in, edits the review and sources documents, is refused, diffs two versions and logs out', async ({ page }) => {
   // No session yet, so the page's first read sends the browser through the login and back.
-  await page.goto('/')
+  await page.goto('/documents/review')
   await expect(page).toHaveURL(/\/documents\/review$/)
 
   await saveText(page, reviewSaying('1w'))

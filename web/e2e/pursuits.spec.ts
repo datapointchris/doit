@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-// The pursuits tab through the page's own stack, on the service's fresh store.
+// The pursuits tab through the page's own stack, on the service's invented week.
 // The provider names every login `dev`.
 const CSRF = { 'X-CSRF': '1' }
 

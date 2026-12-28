@@ -163,17 +163,12 @@ def test_a_pursuit_takes_one_goal_and_stays_while_the_goal_paces_it(store):
         '/api/v1/documents/pursuits', json={'text': edit['text'].replace('  read:\n', '  reading:\n'), 'version': edit['version']}
     )
     reserved = client.put('/api/v1/goals/history', json={'settings': {**READ_EIGHT_HOURS, 'measure_of': 'paint'}, 'version': ''})
-    unread = client.put(
-        '/api/v1/goals/design-hours',
-        json={'settings': {**READ_EIGHT_HOURS, 'measure': 'warehouse.hours_with_claude_in_repos', 'measure_of': None}, 'version': ''},
-    )
 
     assert (second.status_code, 'read-weekly' in second.json()['message']) == (409, True)
     assert (deleted.status_code, 'read by goal read-weekly' in deleted.json()['message']) == (422, True)
     assert (untimed.status_code, 'counted in minutes by goal read-weekly' in untimed.json()['message']) == (422, True)
     assert (renamed.status_code, 'read by goal read-weekly' in renamed.json()['message']) == (422, True)
     assert reserved.status_code == 422
-    assert (unread.status_code, 'warehouse.hours_with_claude_in_repos' in unread.json()['message']) == (422, True)
 
 
 def test_a_set_sent_again_answers_while_a_failed_evidence_read_leaves_the_count_unread(store):

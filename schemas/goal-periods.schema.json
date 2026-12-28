@@ -161,6 +161,10 @@
             "null"
           ],
           "description": "The answers a pending period takes, as `doit goals periods list` prints them."
+        },
+        "goal_version": {
+          "type": "string",
+          "description": "The version of the goal the period belongs to, which an answer to its review sends. Only GET /api/v1/goals/periods carries it, because a goal's own read carries the version on the goal."
         }
       }
     }

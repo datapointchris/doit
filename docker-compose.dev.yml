@@ -1,7 +1,13 @@
-# The page's development stack, built from this checkout: the service on a fresh
-# store, the page's image, and a stand-in identity provider. The browser reaches
-# only the page, at http://localhost:8098, as it reaches doit's host in
-# production. Nothing here holds real data.
+# The page's development stack, built from this checkout: the service on a store
+# holding an invented week, the page's image, and a stand-in identity provider.
+# The browser reaches only the page, at http://localhost:8098, as it reaches
+# doit's host in production. Nothing here holds real data.
+#
+# The service runs the release's image through
+# web/e2e/service-on-an-invented-week/serve.py, which seeds the store with the
+# week of 2026-12-07 and serves on a clock that starts on Saturday 12 Dec at
+# 19:30 and runs on. So the week tab, a closed period and the history read the
+# same on every run.
 #
 #   docker compose -f docker-compose.dev.yml up --build --wait
 #
@@ -11,11 +17,25 @@
 name: doit-web-dev
 
 services:
-  # Named as the cluster's Service is, because the page's Caddyfile proxies to it.
-  doit-api:
+  # The service's image as the release builds it, which doit-api below is
+  # built on. A scale of 0 starts no container of it. A profile would keep it
+  # out of the project, and some Compose releases then refuse doit-api's context.
+  doit-api-image:
     build:
       context: .
       dockerfile: api/Dockerfile
+    scale: 0
+
+  # Named as the cluster's Service is, because the page's Caddyfile proxies to it.
+  doit-api:
+    build:
+      context: web/e2e/service-on-an-invented-week
+      additional_contexts:
+        service-image: service:doit-api-image
+      dockerfile_inline: |
+        FROM service-image
+        COPY serve.py /opt/doit-page-stack/serve.py
+    command: ['python', '/opt/doit-page-stack/serve.py']
     environment:
       # The browser and the service have to name the provider by one URL, and
       # the login takes http only on a loopback host. So the provider shares

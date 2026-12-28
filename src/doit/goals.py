@@ -67,6 +67,10 @@ ASSUMED = 'assumed'
 MEASURED = 'measured'
 RATE_BASES = (ASSUMED, MEASURED)
 
+# The unit of a measure that counts time in hours, which a week prices at 60 minutes each.
+HOURS = 'hours'
+MINUTES_AN_HOUR = 60
+
 # Every key a goal's settings hold, in the order they are written.
 SETTINGS = (
     'statement',
@@ -613,6 +617,8 @@ def weekly_minutes(goal: Goal, amount: float, timed: bool | None, sitting: tuple
         length, source = sitting
         shown = 'a measured' if source == 'measured' else 'an assumed'
         return WeeklyMinutes(each * length, f'at {shown} {duration_text(length).removesuffix(" 00m")} a sitting of {goal.measure_of}')
+    if goal.unit == HOURS:
+        return WeeklyMinutes(each * MINUTES_AN_HOUR, '')
     one = measures.one_of(goal.measure, goal.unit)
     if goal.minutes_per_unit is None:
         return WeeklyMinutes(
@@ -633,6 +639,8 @@ def rate_line(goal: Goal, amount: float, timed: bool | None, sitting: tuple[floa
     """
     priced = weekly_minutes(goal, amount, timed, sitting)
     if goal.measure == measures.PURSUIT and (goal.unit == 'minutes' or priced.minutes is None):
+        return None
+    if goal.unit == HOURS:
         return None
     if priced.minutes is None:
         return priced.basis
@@ -697,6 +705,8 @@ def checked(
         raise ValueError(f'measure_of={measure_of!r}: {measure} counts every one, so it names nothing')
     if found.numbered and not str(measure_of).isdigit():
         raise ValueError(f'measure_of={measure_of!r}: {found.of}')
+    if found.repos and measure_of is not None:
+        measure_of = ','.join(measures.repos_of(measure, measure_of))
     if measure == measures.PURSUIT and measure_of not in register:
         raise ValueError(f'measure_of={measure_of!r}: not a pursuit in the register; `doit pursuits list` names them')
     pursuit = asked.get('pursuit')
@@ -707,6 +717,11 @@ def checked(
             raise ValueError(f'pursuit={pursuit}: a goal on the pursuit measure paces the pursuit it counts, {measure_of}')
     if pursuit is not None and pursuit not in register:
         raise ValueError(f'pursuit={pursuit!r}: not a pursuit in the register; `doit pursuits list` names them')
+    if pursuit is not None and found.counted_inside is not None:
+        raise ValueError(
+            f"pursuit={pursuit}: {measure} counts inside the fit's {found.counted_inside} row, "
+            'so a goal on it paces no pursuit, whose own row would leave the fit'
+        )
     unit = measures.unit_of(measure, measure_of, register)
     if asked.get('unit') not in (None, unit):
         raise ValueError(f'unit={asked["unit"]!r}: a goal on {measure} counts in {unit}')
@@ -749,6 +764,8 @@ def checked(
         raise ValueError(
             'minutes_per_unit: a goal on the pursuit measure counts in its own unit, so its sitting length prices it rather than a rate'
         )
+    if unit == HOURS and (minutes_per_unit is not None or rate_basis is not None):
+        raise ValueError(f'minutes_per_unit: a goal on {measure} counts hours, which are time already, so no rate prices it')
     if rate_basis is not None and rate_basis not in RATE_BASES:
         raise ValueError(f'rate_basis={rate_basis!r}: {" or ".join(RATE_BASES)}')
     if minutes_per_unit is not None and rate_basis is None:

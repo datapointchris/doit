@@ -285,7 +285,8 @@ def goal_rows(
         asks = goals.asks_text(goal, amount)
         inside = measures.counted_inside(goal.measure)
         if inside is not None:
-            rows.append(goal_row(goal, amount, shown, INSIDE_FLEET, None, f'{asks}, counted inside the {inside} row'))
+            said = measures.words(goal.measure, goal.measure_of)
+            rows.append(goal_row(goal, amount, shown, INSIDE_FLEET, None, f'{asks}, as {said}, counted inside the {inside} row'))
             continue
         if goal.pursuit is not None and goal.pursuit not in register:
             rows.append(goal_row(goal, amount, shown, GOAL, None, asks, unpriced=f'{goal.pursuit} is not in the register'))

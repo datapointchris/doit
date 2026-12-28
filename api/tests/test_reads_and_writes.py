@@ -310,6 +310,8 @@ def test_every_adapter_doit_registers_has_a_read():
     assert set(sources.ADAPTERS) == set(readers.adapter_reads)
     declared = {found.whole_set.read for found in measures.MEASURES.values() if found.whole_set is not None}
     assert declared == set(readers.whole_set_reads) == set(long_run.HELD), 'every whole set a measure declares has a read and a parser'
+    own = {found.read for found in measures.MEASURES.values() if found.read is not None}
+    assert own == set(readers.measure_reads), 'every read a measure names is registered'
 
 
 def test_the_desk_check_lane_names_only_the_machines_with_a_failing_check():

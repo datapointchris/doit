@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from doit import actor
+from doit import change_history
 from doit import dashboard
 from doit import desk_nudge
 from doit import desk_panel
@@ -1451,7 +1452,7 @@ class Views:
             if goals.waiting(goal_of_row(row), closed) is not None:
                 found = self.goal_answer(row, closed, reads, now, priced=True)['waiting']
                 if found is not None:
-                    waiting.append(found)
+                    waiting.append({**found, 'goal_version': goal_version(row)})
         return waiting
 
     def goal_periods_waiting_named(self, now: dt.datetime) -> list[tuple[str, str]]:
@@ -1474,6 +1475,32 @@ class Views:
         units = {found: row['settings']['unit'] for found, row in held.items()}
         changes = history_changes(self.store.history('goals', name), self.store.goal_period_history(name), units)
         return {'schema_version': goals.SCHEMA_VERSION, 'changes': changes}
+
+    def change_history(self) -> dict:
+        """`GET /api/v1/history`: every change to the goals and their periods, the pursuits and the tracked week, by name, oldest first."""
+        now = self.now()
+        rows, _ = self.goal_rows(now, freeze=False)
+        units = {row['name']: row['settings']['unit'] for row in rows}
+        goal_versions = self.store.history('goals')
+        goal_changes = history_changes(goal_versions, self.store.goal_period_history(None), units)
+        pacing = change_history.pacing_changes(self.goal_stretches(self.config().pursuits), goal_versions, now, stamp)
+        changes = change_history.changes(goal_changes, pacing, self.store.history('pursuits'), self.store.history('tracked_week'))
+        return {'schema_version': 1, 'changes': changes}
+
+    def goal_versions(self, name: str) -> list[dict]:
+        """Every saved version of one goal, oldest first, in the shape a record's versions answer, with when and why it ended."""
+        return [
+            {
+                'name': version['name'],
+                'settings': json.loads(version['settings']),
+                'ended_at': version['ended_at'],
+                'end_reason': version['end_reason'],
+                'edited_by': version['set_by'],
+                'valid_from': version['valid_from'],
+                'valid_to': version['valid_to'],
+            }
+            for version in self.store.history('goals', name)
+        ]
 
     def set_goal(self, name: str, asked: dict, loaded: str, set_by: str, taken: Collection[str] = ()) -> dict:
         """Set a goal from its whole settings, built on the version `loaded`, which another write moved past refuses with 409.

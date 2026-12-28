@@ -275,6 +275,9 @@ what is left of the target, over the periods left. A measure is one of these:
 - `producer.steps_done`, the steps checked in producer's plan
 - `slate.records_started`, the initiatives started in the slate pursuit whose number `--measure-of`
   names, each once slate's burn-up of it counts a completed issue
+- `warehouse.hours_with_claude_in_repos`, the hours with Claude in the repos that `--measure-of`
+  names, comma-separated, such as `budget,investor`. They are the warehouse's typed-session hours,
+  so `doit fit` lists the goal inside the fleet row rather than adding its hours again
 
 ```sh
 doit goals set paint-weekly --statement 'Paint once a week' --measure pursuit \
@@ -1055,12 +1058,37 @@ reads what a person reads. A snapshot follows what its tab draws. A program that
 rows reads `doit desk-nudge panel show --json`, whose shape `schemas/desk-nudge-panel.schema.json`
 defines. With no terminal and neither flag, `doit tui` refuses with exit 2 and names both.
 
-## The page — the documents in a browser, behind the service's login
+## The page — the week, the goals and the documents in a browser, behind the service's login
 
 doit's host serves a page beside the desks' CLI. Opening it with no session sends the browser
 through the identity provider's login and back to the page it asked for. The service holds the
 session, so the browser keeps one HttpOnly cookie and no token. `log out` ends that session. The
-provider keeps its own, so a later login may not ask for anything.
+provider keeps its own, so a later login may not ask for anything. The page opens on the week tab.
+
+The week tab is `doit week` and `doit fit` at a glance:
+
+- **Each goal's period is a bar of what it has done**, with even pace marked, its figures, and
+  the strip of the Monday week's days that carried it. A monthly goal names its month in the row.
+  Each paced pursuit that no goal covers has a bar below. A row whose read failed says why, and
+  shows no figure.
+- **The fit's line opens the fit**, every group and row it priced.
+- **Each closed period that waits for review takes the four answers** `doit goals periods` takes,
+  through the same route.
+- **The tracked week is a form beside the week**, saved whole on the version it loaded.
+
+The goals tab is `doit goals list` and `doit goals show`:
+
+- **Its index shows each goal's long run**, from `GET /api/v1/goals`, and a form to set a goal.
+- **Each goal shows its readings both ways, its long run and its periods**, beside a form of its
+  settings and its saved versions. Each field's help is its description in
+  `schemas/goal-records.schema.json`, and the measures it offers are that schema's examples. The
+  schema marks the unit `readOnly`, because the service fills it, so the form never sends it.
+- **A save names the version it loaded.** A stale one is refused, and the tab shows the stored
+  goal against your edit.
+
+The history tab shows how the goals and their periods, the pursuits and the tracked week moved,
+newest first, each named as a person knows it, from `GET /api/v1/history`. A pursuit that a goal
+covers names the goal on the pursuits tab.
 
 The documents tab shows the review, sources and pursuits documents as their text, as
 `doit <name> edit` opens them:
@@ -1090,7 +1118,9 @@ The pursuits tab edits each pursuit, pile and cycle in a form:
 
 The page is a Vue app in `web/`. Its image is Caddy serving the build. `task web:test:e2e` drives
 it against the service and a stand-in provider, through `docker-compose.dev.yml`, and
-`task web:dev` serves it from source against the same stack.
+`task web:dev` serves it from source against the same stack. That stack's service holds an
+invented week of 2026-12-07, on a clock that starts on Saturday 12 Dec at 19:30, so every run
+reads the same week.
 
 ## The service — one store, and every view computed behind it
 
@@ -1152,7 +1182,8 @@ is one copy of each.
   `GET /api/v1/goals` answers every goal with its `version`, the period it stands in now, and its
   period that waits. `GET /api/v1/goals/{name}` adds the readings, and `?amount=` repeats to add a
   row. `GET /api/v1/goals/periods` answers each period that waits, with the amount `recalculate`
-  would set, and `GET /api/v1/goals/history` every change. `PUT /api/v1/goals/{name}` takes the
+  would set and its goal's `goal_version`. `GET /api/v1/goals/history` answers every change, and
+  `GET /api/v1/goals/{name}/versions` each saved version of one goal. `PUT /api/v1/goals/{name}` takes the
   settings whole, `POST /api/v1/goals/{name}/end` ends a goal, and
   `POST /api/v1/goals/{name}/periods/{starts_on}` answers a review. A period's answer and the
   goal's new amount land in one transaction. Each write sends the goal's `version` back, refused
@@ -1160,6 +1191,11 @@ is one copy of each.
   with 409. `history` and `periods` are routes under `/api/v1/goals`, so no goal takes either name.
   `schemas/goal-records.schema.json`,
   `goal-readings`, `goal-periods` and `goal-history` are the shapes of the reads.
+- **`GET /api/v1/history` is how the goals and their periods, the pursuits and the tracked week
+  moved**, oldest first. Each row names a goal or a pursuit by its name, or the tracked week, and
+  says the change in words. A pursuit's row says when a goal began or stopped pacing it, at the
+  start and stop of the goal's stretch, so a goal's first stretch starts on its first period's first
+  day. `schemas/change-history.schema.json` is its shape.
 - **The journal is an event log, and the views are read models of it.** A write appends an entry
   and never edits one. Every view replays the log.
 - **Apps are read over HTTP, with the service's own credential.** Each app is asked as a
