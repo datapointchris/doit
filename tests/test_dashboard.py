@@ -1,11 +1,11 @@
 """Tests for doit.dashboard — lane composition, degradation, and the JSON model.
 
-Backends are never invoked here: lanes are built from committed fixture payloads
-at a fixed date, and the subprocess layer is exercised with fabricated commands.
-Nothing in this file touches the network.
+Backends are never asked here: each lane is built from a committed fixture
+payload, handed in as a source's result, at a fixed date. Nothing in this file
+runs a program or touches the network.
 
-The module binds no paths at import time — every backend is a subprocess — so
-unlike its siblings it needs no fixture repointing at all.
+The module binds no paths at import time, because every read reaches it as a
+result handed in. So unlike its siblings it needs no fixture repointing at all.
 """
 
 import datetime as dt
