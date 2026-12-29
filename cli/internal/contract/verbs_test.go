@@ -143,8 +143,15 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 				t.Errorf("doit forecast %s exited %d without %q, printing:\n%s%s", verb, exit, wanted, printed, stderr)
 			}
 		}
-		if printed, stderr, exit := on.run(t, "forecast", "trend"); exit != 1 || printed != "" || !strings.Contains(stderr, "nothing can be graded") {
+		if printed, stderr, exit := on.run(t, "forecast", "trend"); exit != 0 || printed != "" {
 			t.Errorf("doit forecast trend exited %d before any window closed, printing:\n%s%s", exit, printed, stderr)
+		}
+		printed, stderr, exit = on.run(t, "forecast", "trend", "--json")
+		var trend struct {
+			Rows []json.RawMessage `json:"rows"`
+		}
+		if exit != 0 || json.Unmarshal([]byte(printed), &trend) != nil || trend.Rows == nil || len(trend.Rows) != 0 {
+			t.Errorf("doit forecast trend --json exited %d before any window closed, printing:\n%s%s", exit, printed, stderr)
 		}
 	})
 

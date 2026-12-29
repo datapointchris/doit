@@ -113,7 +113,8 @@ func newForecastListCommand() *cobra.Command {
 		Example: "  doit forecast list         every stored forecast and its timestamp, to pass to show\n" +
 			"  doit forecast list --json  the same forecasts as data",
 		Args: cobra.NoArgs,
-		// With nothing stored it says so on stderr and exits 1, --json or not.
+		// With nothing stored, --json prints the service's empty list and the
+		// text says so on stderr. Either way an empty answer exits 0.
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := service.Open(cmd.Context())
 			if err != nil {
@@ -123,12 +124,12 @@ func newForecastListCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(readings) == 0 {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No forecast stored yet:  doit forecast run")
-				return exitCode(1)
-			}
 			if asJSON {
 				return printJSON(cmd.OutOrStdout(), raw)
+			}
+			if len(readings) == 0 {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No forecast stored yet:  doit forecast run")
+				return nil
 			}
 			return screens.Forecasts(cmd.OutOrStdout(), readings, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
@@ -147,7 +148,8 @@ func newForecastTrendCommand() *cobra.Command {
 			"  doit forecast trend --days 30  how the month ahead held up\n" +
 			"  doit forecast trend --json     the same verdicts as data",
 		Args: cobra.NoArgs,
-		// With no reading old enough to grade it says so on stderr and exits 1, --json or not.
+		// With no reading old enough to grade, --json prints the trend with no
+		// rows and the text says so on stderr. Either way an empty answer exits 0.
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := service.Open(cmd.Context())
 			if err != nil {
@@ -161,12 +163,12 @@ func newForecastTrendCommand() *cobra.Command {
 			if err != nil {
 				return refusedAsTyped(err)
 			}
-			if len(trend.Rows) == 0 {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "No reading is %d days old yet, so nothing can be graded:  doit forecast run\n", trend.Days)
-				return exitCode(1)
-			}
 			if asJSON {
 				return printJSON(cmd.OutOrStdout(), raw)
+			}
+			if len(trend.Rows) == 0 {
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "No reading is %d days old yet, so nothing can be graded:  doit forecast run\n", trend.Days)
+				return nil
 			}
 			return screens.Trend(cmd.OutOrStdout(), trend, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 		},
