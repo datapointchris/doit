@@ -17,10 +17,11 @@ a sweep for a renamed route finds them. An entry in the sources document names t
 adapter and says nothing of how it reads; one that declares a `command` beside an
 adapter this doit has is told to delete the line.
 
-**Conforming** — the source emits a lane document (see `doit.lanes`) directly and
-doit renders it with no adapter. The service reads apps over HTTP and runs no
-command, so it refuses a conforming source declared as one. Each refusal is the
-source's lane, unavailable, saying so.
+**Conforming** — the adapter's read answers a lane document (see `doit.lanes`),
+and `lanes_from` draws it before the adapter's builder is reached. Such a source
+still names an adapter, because the adapter's read is how the service asks its
+app. The service runs no command, so it refuses a source declared by `command`
+alone. Each refusal is the source's lane, unavailable, saying so.
 
 Two blocks, and the difference is which question the entry answers. `sources:`
 answers what is outstanding and feeds `doit dashboard`. `completions:` answers

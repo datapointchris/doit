@@ -680,7 +680,7 @@ doit dashboard                 # every lane, three rows deep
 doit dashboard --lane tasks    # one lane, ten rows deep
 doit dashboard --json          # the dashboard's answer, for a script
 doit sources list              # which apps it asks, and whether each answers
-doit sources contract          # the lane document a source may print, so it needs no adapter
+doit sources contract          # the lane document that each adapter's read is shaped into
 ```
 
 Each lane is ordered by the app that owns it, and no lane is comparable to the one beside it. An

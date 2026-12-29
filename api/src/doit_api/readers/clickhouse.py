@@ -12,7 +12,8 @@ machine and check, however long the machine is silent in between. A machine
 with a failing check is a row naming the check and its summary. A machine whose checks all pass is counted and not listed, so the
 lane names only what needs a look.
 
-The answer is a lane document, which the dashboard draws with no adapter.
+The answer is a lane document, so the dashboard draws it before the dotfiles
+adapter's builder is reached.
 
 `doit next` reads the hours spent building with Claude from
 `gold.hours_with_claude_by_day`, which the warehouse rewrites each hour. The
