@@ -210,7 +210,7 @@ class Readers:
                 raise ReadFailed('resolve over HTTP reads JSON, so it needs a label field')
             document = self.declared(config['resolve'])
         except ReadFailed as error:
-            log.error('source_failed', extra={'source': f'{name}.resolve', 'reason': error.reason})
+            source_failed(f'{name}.resolve', backend, error.reason)
             return {'pursuit': name, 'error': error.reason, 'backend': backend}
         return pursuits.choices_from(name, config, document, backend)
 
@@ -256,6 +256,6 @@ class Readers:
             if check is not None:
                 check(read.get('query') or {}, document)
         except ReadFailed as error:
-            log.error('source_failed', extra={'source': f'{name}.evidence', 'reason': error.reason})
+            source_failed(f'{name}.evidence', str(read['app']), error.reason)
             return name, {'checked_at': now.isoformat(), 'error': error.reason}
         return name, evidence_reads.answer_from(document, config, now)
