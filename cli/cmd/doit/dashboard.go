@@ -32,7 +32,8 @@ func newDashboardCommand() *cobra.Command {
 		Args:    cobra.NoArgs,
 		// A read-only glance exits 0 once the service answers. Each lane says
 		// whether it was read, so a reader of --json checks a lane's status
-		// rather than the exit code.
+		// rather than the exit code. A --lane that names no lane is a mistake in
+		// what was typed, so it exits 2 with nothing on stdout.
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := service.Open(cmd.Context())
 			if err != nil {
@@ -42,7 +43,9 @@ func newDashboardCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			dashboardNotices(cmd.ErrOrStderr(), answer, lanes)
+			if unmatched := dashboardNotices(cmd.ErrOrStderr(), answer, lanes); len(unmatched) > 0 {
+				return exitCode(2)
+			}
 			if asJSON {
 				return printJSON(cmd.OutOrStdout(), raw)
 			}
@@ -57,10 +60,10 @@ func newDashboardCommand() *cobra.Command {
 
 // dashboardNotices say on stderr what the screen cannot: each problem in the
 // sources document, that none is configured, and each --lane that named no
-// lane, beside the lanes there are. A lane name is checked against what came
-// back rather than a closed set, because a conforming source offers lanes
-// doit has never heard of.
-func dashboardNotices(w io.Writer, answer service.Dashboard, asked []string) {
+// lane, beside the lanes there are. It answers each --lane that named no lane.
+// A lane name is checked against what came back rather than a closed set,
+// because a conforming source offers lanes doit has never heard of.
+func dashboardNotices(w io.Writer, answer service.Dashboard, asked []string) []string {
 	sourceProblems(w, answer.Problems)
 	if answer.Configured == 0 {
 		_, _ = fmt.Fprintln(w, "No sources configured. Write them with doit sources edit.")
@@ -72,7 +75,7 @@ func dashboardNotices(w io.Writer, answer service.Dashboard, asked []string) {
 		}
 	}
 	if len(unmatched) == 0 {
-		return
+		return nil
 	}
 	offered := "nothing"
 	if len(answer.LaneNames) > 0 {
@@ -80,4 +83,5 @@ func dashboardNotices(w io.Writer, answer service.Dashboard, asked []string) {
 	}
 	_, _ = fmt.Fprintln(w, terminalcontrol.Strip("No lane named "+strings.Join(unmatched, ", ")+"."))
 	_, _ = fmt.Fprintln(w, terminalcontrol.Strip("  Configured sources offered: "+offered))
+	return unmatched
 }

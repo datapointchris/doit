@@ -109,17 +109,13 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 		}
 	})
 
-	t.Run("dashboard draws the maintenance lane with no source and names a lane that matched none", func(t *testing.T) {
+	t.Run("dashboard draws the maintenance lane with no source and refuses a lane that matched none", func(t *testing.T) {
 		printed, stderr, exit := on.run(t, "dashboard")
 		if exit != 0 || !strings.Contains(printed, "MAINTENANCE") || !strings.Contains(stderr, "No sources configured") {
 			t.Fatalf("doit dashboard exited %d, printing:\n%s%s", exit, printed, stderr)
 		}
 		printed, stderr, exit = on.run(t, "dashboard", "--lane", "nonsense", "--json")
-		var board struct {
-			Lanes []json.RawMessage `json:"lanes"`
-		}
-		if exit != 0 || json.Unmarshal([]byte(printed), &board) != nil || len(board.Lanes) != 0 ||
-			!strings.Contains(stderr, "No lane named nonsense.") {
+		if exit != 2 || printed != "" {
 			t.Errorf("doit dashboard --lane nonsense --json exited %d, printing:\n%s%s", exit, printed, stderr)
 		}
 	})

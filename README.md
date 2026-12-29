@@ -699,7 +699,9 @@ command.
 A source that is not configured is silent. One that is configured and fails shows its error on its
 lane. A lane is never silently dropped, because a dashboard that quietly omits one reads as nothing
 outstanding. The command exits 0 whatever its lanes say. A script reading `--json` checks each
-lane's `status`. `doit sources list` exits 0 too, and names each source whose read failed.
+lane's `status`. A `--lane` that names no lane exits 2 and prints nothing on stdout, naming on
+stderr the lanes the sources offered. `doit sources list` exits 0 too, and names each source whose
+read failed.
 
 The dashboard computes no schedule. It mirrors the `overdue` each backend emits, because the backend
 owns due-ness. The MAINTENANCE lane shows three rows of review and practice items, and there are
