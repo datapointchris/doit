@@ -341,6 +341,12 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 		if _, err := os.Stat(marker); err == nil || len(served.journal(t, "tasks")) != 0 {
 			t.Fatal("a refused item ran on_log or wrote a log")
 		}
+		if printed, stderr, exit := on.run(t, "pursuits", "log", "tasks", "--item", "512"); exit != 2 {
+			t.Errorf("an on_log with nobody to ask and no --yes or --no-write exited %d:\n%s%s", exit, printed, stderr)
+		}
+		if _, err := os.Stat(marker); err == nil || len(served.journal(t, "tasks")) != 0 {
+			t.Fatal("an on_log with nobody to ask ran it or wrote a log")
+		}
 		printed, stderr, exit := on.run(t, "pursuits", "log", "tasks", "--item", "512", "--yes")
 		if exit != 0 {
 			t.Fatalf("doit pursuits log tasks --item 512 --yes exited %d, printing:\n%s%s", exit, printed, stderr)

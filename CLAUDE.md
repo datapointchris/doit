@@ -233,7 +233,8 @@ The Go binary starts these:
 - **A pursuit's `on_log`**, by `pursuits.Log` in `cli/internal/pursuits/log.go`, at
   `doit pursuits log`, stopped after 30 seconds by `OnLogBound`. It runs after the log's check has
   named the item and before the log is posted, so the journal records how it ended. It asks first
-  unless `--yes` is passed, and runs nothing where nobody can answer.
+  unless `--yes` is passed. Where nobody can answer, the log is refused with exit 2 before anything
+  is written, unless `--yes` or `--no-write` is passed.
 - **The browser**, through goclilogin's `OpenBrowser`, which runs pkg/browser's `xdg-open` or `open`,
   at `doit auth login`.
 - **`webviewrs -n doit-panel -t "doit panel" --dark --close-on-blur <url>`**, by `panelWindowArgv` in

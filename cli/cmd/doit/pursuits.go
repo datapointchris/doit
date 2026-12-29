@@ -167,7 +167,8 @@ func newPursuitsLogCommand() *cobra.Command {
 	on = addOnFlag(cmd)
 	cmd.MarkFlagsMutuallyExclusive("ago", "on")
 	cmd.Flags().Var((*minutesAboveZero)(&minutes), "minutes", "How long it took, in whole minutes (asked for when a pursuit is measured in time)")
-	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false, "Run the pursuit's on_log command without asking")
+	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false, "Run the pursuit's on_log command without asking. "+
+		"Where nobody can be asked, a log whose on_log would run is refused without it or --no-write")
 	cmd.Flags().BoolVar(&noWrite, "no-write", false, "Log only; never touch the owning app")
 	cmd.Flags().StringVar(&item, "item", "", "The id of the choice you did, among the pursuit's current ones. Refused, naming the ids "+
 		"it holds, where none carries it. Without it, several choices are asked about at a terminal and none is named otherwise")
@@ -250,6 +251,9 @@ func logPursuit(cmd *cobra.Command, wanted logWanted) error {
 	}
 	if wanted.noWrite {
 		check.OnLog = nil
+	}
+	if err := refuseUnaskedOnLog(check, chosen, note, wanted); err != nil {
+		return err
 	}
 	body, logged, err := pursuits.Log(ctx, client, pursuits.Run{
 		Check: check, Chosen: chosen, Held: held,
@@ -411,16 +415,29 @@ func askedChoice(out io.Writer, choices []service.LogChoice) map[string]any {
 	return nil
 }
 
+// refuseUnaskedOnLog refuses a log whose on_log would run where nobody can be
+// asked and neither --yes nor --no-write answered, before anything is written.
+// Running it unasked could complete a choice a quarter of an hour old, a wrong
+// completion in another app's data. Logging without it would leave the log
+// saying it wrote through when it did not.
+func refuseUnaskedOnLog(check service.LogCheck, chosen map[string]any, note string, wanted logWanted) error {
+	if wanted.assumeYes || canAsk() {
+		return nil
+	}
+	onLog, err := pursuits.OnLogFor(check.OnLog, chosen, note, wanted.minutes)
+	if err != nil || onLog == nil {
+		return err
+	}
+	return goclikit.UsageError(fmt.Errorf("on_log would run %s, and nobody can be asked: pass --yes to run it, or --no-write to log only",
+		terminalcontrol.Strip(onLog.Command)))
+}
+
 // approvedOnLog is whether the pursuit's on_log runs, asking first, and what
-// the log records where it does not. With --yes it runs unasked. With nobody
-// to ask it runs nothing, because the choice may be a quarter of an hour
-// old, and a wrong completion is a silent lie in another app's data.
+// the log records where it does not. With --yes it runs unasked. logPursuit
+// refuses the log before this where nobody can be asked.
 func approvedOnLog(cmd *cobra.Command, onLog *pursuits.OnLog, assumeYes bool) (bool, map[string]any) {
 	if assumeYes {
 		return true, nil
-	}
-	if !canAsk() {
-		return false, nil
 	}
 	palette := gotermstyle.PaletteFor(os.Stdout)
 	if !confirmed(cmd.OutOrStdout(), "  "+palette.Paint(gotermstyle.CodeCyan, terminalcontrol.Strip(onLog.Command))+"  run it? [y/N] ") {
