@@ -13,7 +13,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/datapointchris/goclikit v0.8.0
-	github.com/datapointchris/goclilogin v0.12.1
+	github.com/datapointchris/goclilogin v0.12.5-0.20261229023121-5610add3f827
 	github.com/datapointchris/goselfupdate v0.11.0
 	github.com/datapointchris/gotermboard v0.72.1
 	github.com/datapointchris/gotermstyle v0.7.0
