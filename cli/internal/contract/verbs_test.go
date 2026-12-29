@@ -215,17 +215,17 @@ func TestEachVerbReadsTheServiceFromThisCommit(t *testing.T) {
 		} else if !reading[0].OccurredAt.Equal(noon) {
 			t.Errorf("a log on yesterday happened at %s, wanting %s", reading[0].OccurredAt, noon)
 		}
-		for _, args := range [][]string{{"drift"}, {"dormant"}, {"evidence"}} {
+		for _, args := range [][]string{{"drift"}, {"list", "--dormant"}, {"evidence"}} {
 			if printed, stderr, exit := on.run(t, append([]string{"pursuits"}, args...)...); exit != 0 || printed == "" {
 				t.Errorf("doit pursuits %v exited %d, printing:\n%s%s", args, exit, printed, stderr)
 			}
 		}
-		printed, stderr, exit := on.run(t, "pursuits", "dormant", "--json")
+		printed, stderr, exit := on.run(t, "pursuits", "list", "--dormant", "--json")
 		var dormant struct {
 			SchemaVersion int `json:"schema_version"`
 		}
 		if exit != 0 || json.Unmarshal([]byte(printed), &dormant) != nil || dormant.SchemaVersion != 2 {
-			t.Errorf("doit pursuits dormant --json exited %d, printing:\n%s%s", exit, printed, stderr)
+			t.Errorf("doit pursuits list --dormant --json exited %d, printing:\n%s%s", exit, printed, stderr)
 		}
 		if _, stderr, exit := on.run(t, "pursuits", "drift", "--since", "6mo"); exit != 2 {
 			t.Errorf("a drift window with no month unit exited %d, wanting the usage exit 2: %s", exit, stderr)

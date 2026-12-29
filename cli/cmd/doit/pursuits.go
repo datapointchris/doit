@@ -51,7 +51,7 @@ func newPursuitsCommand() *cobra.Command {
 	})
 	cmd.AddCommand(
 		newPursuitsListCommand(), newPursuitsLogCommand(), newPursuitsSkipCommand(), newPursuitsResumeCommand(),
-		newPursuitsResetCommand(), newPursuitsDriftCommand(), newPursuitsDormantCommand(), newPursuitsEvidenceCommand(),
+		newPursuitsResetCommand(), newPursuitsDriftCommand(), newPursuitsEvidenceCommand(),
 		newPursuitsCreateCommand(), newPursuitsSetCommand(), newPursuitsDeleteCommand(), newPursuitsEditCommand(),
 		newPursuitsNamesCommand(),
 	)
@@ -59,17 +59,42 @@ func newPursuitsCommand() *cobra.Command {
 }
 
 func newPursuitsListCommand() *cobra.Command {
-	var asJSON bool
+	var asJSON, dormant bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "Every pursuit, its delay cost, goal and when it is next due, then every pile",
-		Example: "  doit pursuits list         every pursuit and pile, its delay cost, goal and when it is due\n" +
-			"  doit pursuits list --json  the same pursuits and the state behind them, as data",
+		Example: "  doit pursuits list                   every pursuit and pile, its delay cost, goal and when it is due\n" +
+			"  doit pursuits list --json            the same pursuits and the state behind them, as data\n" +
+			"  doit pursuits list --dormant         what has gone quiet, coldest first\n" +
+			"  doit pursuits list --dormant --json  the quiet pursuits as data",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return listPursuits(cmd, asJSON) },
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if dormant {
+				return listDormantPursuits(cmd, asJSON)
+			}
+			return listPursuits(cmd, asJSON)
+		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
+	cmd.Flags().BoolVar(&dormant, "dormant", false, "Only the pursuits gone quiet for more than three of their own intervals, "+
+		"coldest first. In --json, `days_since` is null for a pursuit never done")
 	return cmd
+}
+
+// listDormantPursuits prints the pursuits gone quiet, coldest first.
+func listDormantPursuits(cmd *cobra.Command, asJSON bool) error {
+	client, err := service.Open(cmd.Context())
+	if err != nil {
+		return err
+	}
+	raw, dormant, err := client.Dormant(cmd.Context())
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		return printJSON(cmd.OutOrStdout(), raw)
+	}
+	return screens.Dormant(cmd.OutOrStdout(), dormant, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
 }
 
 // listPursuits prints every pursuit, and rewrites the names the shell completes.
@@ -672,36 +697,6 @@ func newPursuitsDriftCommand() *cobra.Command {
 	cmd.Flags().StringVar(&since, "since", "", "Where the window starts: a span back from now (30m, 12h, 7d, 2w), a day or an RFC 3339 "+
 		"instant. The service's default where neither end is given, and the first record with only --until")
 	cmd.Flags().StringVar(&until, "until", "", "Where the window ends, in the same forms. A day includes all of itself. Now where omitted")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
-	return cmd
-}
-
-func newPursuitsDormantCommand() *cobra.Command {
-	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "dormant",
-		Short: "Pursuits gone quiet for more than three of their own intervals",
-		Long: "Pursuits gone quiet for more than three of their own intervals.\n\n" +
-			"In --json, `days_since` is null for a pursuit never done. `doit pursuits list` shows every\n" +
-			"pursuit, quiet or not.",
-		Example: "  doit pursuits dormant         what has gone quiet, coldest first\n" +
-			"  doit pursuits dormant --json  the same rows as data",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := service.Open(cmd.Context())
-			if err != nil {
-				return err
-			}
-			raw, dormant, err := client.Dormant(cmd.Context())
-			if err != nil {
-				return err
-			}
-			if asJSON {
-				return printJSON(cmd.OutOrStdout(), raw)
-			}
-			return screens.Dormant(cmd.OutOrStdout(), dormant, screens.TerminalWidths(), gotermstyle.PaletteFor(os.Stdout))
-		},
-	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON to stdout")
 	return cmd
 }

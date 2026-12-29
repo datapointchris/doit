@@ -9,7 +9,7 @@ var pursuitFields = []recordField{
 	},
 	{
 		key: "reason", kind: textField, form: "",
-		help: "Why it costs what it does. `doit pursuits list`, `drift`, `dormant` and `doit next --explain` print it, and nothing adjusts by it.",
+		help: "Why it costs what it does. `doit pursuits list`, `list --dormant`, `drift` and `doit next --explain` print it, and nothing adjusts by it.",
 	},
 	{
 		key: "delay_cost", kind: costField, form: "",

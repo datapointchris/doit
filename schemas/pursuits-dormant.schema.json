@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:doit:pursuits-dormant:v2",
-  "title": "doit pursuits dormant",
+  "title": "doit pursuits list --dormant",
   "description": "The pursuits gone quiet for more than three of their own intervals, coldest first.",
   "type": "object",
   "additionalProperties": false,

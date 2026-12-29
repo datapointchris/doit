@@ -719,7 +719,7 @@ class Views:
         }
 
     def dormant(self) -> dict:
-        """`doit pursuits dormant --json`, which `schemas/pursuits-dormant.schema.json` describes."""
+        """`doit pursuits list --dormant --json`, which `schemas/pursuits-dormant.schema.json` describes."""
         config, now = self.registered(), self.now()
         return {'schema_version': 2, 'dormant': pursuits.dormant_rows(self.state(config, now))}
 
