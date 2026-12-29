@@ -63,6 +63,9 @@ func newAuthLoginCommand() *cobra.Command {
 			defer cancel()
 
 			deployment, err := login.ForLogin(ctx, url, clientID)
+			if errors.Is(err, goclilogin.ErrMistypedAPI) {
+				return goclikit.UsageError(err)
+			}
 			if err != nil {
 				return err
 			}
