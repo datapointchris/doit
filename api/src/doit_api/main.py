@@ -36,8 +36,11 @@ from .readers.declared_reads import Readers
 from .readers.github import GitHub
 from .settings import LISTEN_PORT
 from .settings import USER_AGENT
+from .settings import DatabaseLogin
 from .settings import Settings
 from .store import Store
+from .store import release_head
+from .store import upgrade
 
 GRACEFUL_SHUTDOWN_SECONDS = 25
 
@@ -47,7 +50,7 @@ log = logging.getLogger(__name__)
 def factory():
     """The production app, wired from `Settings.from_environment()`."""
     settings = Settings.from_environment()
-    store = Store(settings.database_path)
+    store = Store(settings.database.url())
     readers = Readers(
         {name: App(app, settings.issuer) for name, app in settings.apps.items()},
         GitHub(settings.github),
@@ -100,3 +103,15 @@ def serve():
         forwarded_allow_ips='*',
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_SECONDS,
     )
+
+
+def migrate():
+    """Run each migration this release holds against the database the POSTGRES_ variables name, signed in as its owner.
+
+    The doit-migrate Job runs it from Secret postgres before the release serves.
+    """
+    logging.config.dictConfig(log_format.config())
+    login = DatabaseLogin.from_environment()
+    log.info('store_migrating', extra={'database': login.database, 'head': release_head()})
+    upgrade(login.url())
+    log.info('store_migrated', extra={'database': login.database, 'head': release_head()})

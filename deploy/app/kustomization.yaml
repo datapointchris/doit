@@ -1,4 +1,5 @@
 # doit's service and its page, as the release publishes them with each image pinned by digest.
+# ../migrate/ applies and finishes first, so the API starts on the release's schema.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

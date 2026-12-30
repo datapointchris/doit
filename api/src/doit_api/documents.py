@@ -343,7 +343,7 @@ def write(connection, name: str, text: str, edited_by: str, at: str, loaded: str
     not the version held.
     """
     tables = projections(name, text)
-    held = connection.execute('SELECT text, edited_by, valid_from FROM documents WHERE name = ?', (name,)).fetchone()
+    held = Store.document_in(connection, name)
     if held is not None and held['text'] == text:
         return {'document': name, 'changed': False, 'version': version_of(text)}
     if loaded != (NOTHING_SAVED if held is None else version_of(held['text'])):

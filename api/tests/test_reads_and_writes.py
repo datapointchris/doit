@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+import sqlalchemy as sa
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jsonschema import Draft7Validator
@@ -24,7 +25,6 @@ from doit_api.readers.github import GitHub
 from doit_api.settings import MACHINE
 from doit_api.settings import ClickHouseSettings
 from doit_api.settings import GitHubSettings
-from doit_api.store import Store
 from doit_api.store import stamp
 
 SOURCES = 'sources:\n  life:\n    adapter: life\n  prs:\n    adapter: prs\n'
@@ -220,6 +220,19 @@ def test_a_review_completion_taken_back_stays_in_history(store):
     history = client.get('/api/v1/history/review_completions', params={'key': 'stretch'}).json()
     assert sorted(row['done_on'] for row in history) == ['2026-10-20', '2026-10-30']
     assert all(row['valid_to'] for row in history)
+
+
+@pytest.mark.parametrize(
+    'statement',
+    [
+        "UPDATE review_completions_history SET done_on = '2026-01-01'",
+        'DELETE FROM review_completions_history',
+        'UPDATE warehouse_outbox SET actor = NULL',
+    ],
+)
+def test_the_service_login_from_secret_postgres_app_cannot_rewrite_history_or_the_outbox(store, statement):
+    with pytest.raises(sa.exc.ProgrammingError, match='permission denied'), store.connect() as connection:
+        connection.execute(sa.text(statement))
 
 
 def test_a_reason_reaches_every_read_of_a_pursuit_and_a_tracked_one_has_no_delay_cost_or_due_date(api):
@@ -739,7 +752,7 @@ def heading_items(answer: dict) -> dict[str, dict]:
     return {item['id']: item for item in answer['state']['headings']['learn-the-fleet']['items']}
 
 
-def test_a_quiz_answer_or_a_skill_run_pays_the_heading(store):
+def test_a_quiz_answer_or_a_skill_run_pays_the_heading(store, new_store):
     """Each item reads its own app, and a fleet that ignores `every_run` answers no runs, which reads as a failed read."""
     asked: list[dict] = []
     client = heading_client(store, RETRO_RUNS, asked)
@@ -760,7 +773,7 @@ def test_a_quiz_answer_or_a_skill_run_pays_the_heading(store):
     assert (evidence['errors'], evidence['undeclared']) == ({}, [])
     assert {'skill': 'initiative-retro', 'started_by': 'person', 'every_run': 'true'} in asked
 
-    older = heading_client(Store(store.path.with_name('older.db')), RETRO_SUMMARY_ONLY).get('/api/v1/next').json()
+    older = heading_client(new_store(), RETRO_SUMMARY_ONLY).get('/api/v1/next').json()
 
     failed = heading_items(older)['initiative-retro']
     assert (failed['done_at'], 'runs' in failed['error']) == (None, True)

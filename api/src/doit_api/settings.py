@@ -1,8 +1,8 @@
 """What the service is configured with, read from the environment and nowhere else.
 
 The same image runs under compose or as the Kubernetes StatefulSet in `deploy/`,
-so every value arrives as a variable. The issuer, the public URL and the database
-are required: a refusal at startup names the variable nothing set, where a
+so every value arrives as a variable. The issuer, the public URL and the database's
+login are required: a refusal at startup names the variable nothing set, where a
 compiled-in default would answer with an outage that reads like someone else's.
 
 Each app the service reads is optional. One left unset is a lane that says which
@@ -20,7 +20,8 @@ import datetime as dt
 import os
 from dataclasses import dataclass
 from dataclasses import field
-from pathlib import Path
+
+import sqlalchemy as sa
 
 from doit import window
 
@@ -76,6 +77,39 @@ def interval_env(name: str, default: dt.timedelta) -> dt.timedelta:
     if not interval:
         raise Unconfigured(f'{name}={text!r} is not an interval; write a whole number and one of m, h or d, like 4h')
     return interval
+
+
+@dataclass(frozen=True)
+class DatabaseLogin:
+    """A login to the store's Postgres, as the cluster's Secrets `postgres-app` and `postgres` hold it.
+
+    The service signs in as the database's app role, which holds no DDL. The
+    migrations sign in as its owner. Each Secret sets the same five variables.
+    """
+
+    host: str
+    port: int
+    username: str
+    password: str
+    database: str
+
+    @classmethod
+    def from_environment(cls) -> DatabaseLogin:
+        port = required_env('POSTGRES_PORT')
+        if not port.isdigit():
+            raise Unconfigured(f'POSTGRES_PORT={port!r} is not a port; a Service link sets a URL here unless enableServiceLinks is false')
+        return cls(
+            host=required_env('POSTGRES_HOST'),
+            port=int(port),
+            username=required_env('POSTGRES_USERNAME'),
+            password=required_env('POSTGRES_PASSWORD'),
+            database=required_env('POSTGRES_DB'),
+        )
+
+    def url(self) -> sa.URL:
+        return sa.URL.create(
+            'postgresql+psycopg', username=self.username, password=self.password, host=self.host, port=self.port, database=self.database
+        )
 
 
 @dataclass(frozen=True)
@@ -195,7 +229,7 @@ class Settings:
 
     issuer: str
     public_url: str
-    database_path: Path
+    database: DatabaseLogin
     forecast_interval: dt.timedelta = DEFAULT_FORECAST_INTERVAL
     draw_lifetime: dt.timedelta = DEFAULT_DRAW_LIFETIME
     apps: dict[str, AppSettings] = field(default_factory=dict)
@@ -216,7 +250,7 @@ class Settings:
         return cls(
             issuer=required_env('DOIT_API_ISSUER'),
             public_url=required_env('DOIT_API_PUBLIC_URL').rstrip('/'),
-            database_path=Path(required_env('DOIT_API_DATABASE')),
+            database=DatabaseLogin.from_environment(),
             forecast_interval=interval_env('DOIT_API_FORECAST_INTERVAL', DEFAULT_FORECAST_INTERVAL),
             draw_lifetime=interval_env('DOIT_API_DRAW_LIFETIME', DEFAULT_DRAW_LIFETIME),
             apps={

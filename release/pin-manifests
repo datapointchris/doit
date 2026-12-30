@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Copies deploy/ with both images pinned and the version labeled, and builds it.
+# Copies deploy/ with both images pinned and the version labeled, and builds each kustomize path in it.
 set -euo pipefail
 
 usage() {
   cat <<'USAGE'
 Usage: pin-manifests --image <name@sha256:...> --web-image <name@sha256:...> --version <version> --out <directory>
 
-Copies deploy/ into <directory>, which must be empty or absent. Names the image
-doit-api as --image and doit-web as --web-image, and labels every object and
-pod template app.kubernetes.io/version: --version. Then builds it, so a base
-that will not build, or a workload whose image no flag pinned, fails here.
+Copies deploy/ into <directory>, which must be empty or absent. In each of its
+kustomize paths, app/ and migrate/, names the image doit-api as --image and
+doit-web as --web-image where the path lists it, and labels every object and
+pod template app.kubernetes.io/version: --version. Then builds each path, so a
+base that will not build, or a workload whose image no flag pinned, fails here.
+Prints each path it built.
 
 The release pushes <directory> as the manifests artifact. validate.yml lints
 the committed deploy/ that this copies.
@@ -58,19 +60,25 @@ deploy=$(cd "$(dirname "${BASH_SOURCE[0]}")/../deploy" && pwd)
 mkdir -p "$out"
 [ -z "$(find "$out" -mindepth 1 -print -quit)" ] || die "$out is not empty"
 cp -R "$deploy/." "$out/"
-(
-  cd "$out"
-  kustomize edit set image "doit-api=$image"
-  kustomize edit set image "doit-web=$web_image"
-  # A template label reaches a StatefulSet's claim template, which cannot change once applied.
-  # So each workload's pod template is labeled by a patch of its own.
-  kustomize edit add label --without-selector "app.kubernetes.io/version:$version"
-  template_label="[{\"op\":\"add\",\"path\":\"/spec/template/metadata/labels/app.kubernetes.io~1version\",\"value\":\"$version\"}]"
-  kustomize edit add patch --kind StatefulSet --name doit-api --patch "$template_label"
-  kustomize edit add patch --kind Deployment --name doit-web --patch "$template_label"
-)
-rendered=$(kustomize build "$out")
-unpinned=$(sed -n 's/^[ -]*image: //p' <<<"$rendered" | grep -v '@sha256:' || true)
-[ -z "$unpinned" ] || die "deploy/ runs an image no flag pinned: $unpinned"
-zeros=$(grep -c '@sha256:0\{64\}' <<<"$rendered" || true)
-[ "$zeros" -eq 0 ] || die "deploy/ still names an image by the base's zero digest, which no flag here sets"
+
+shopt -s nullglob
+kustomizations=("$out"/*/kustomization.yaml)
+[ ${#kustomizations[@]} -gt 0 ] || die "deploy/ holds no kustomize path"
+for kustomization in "${kustomizations[@]}"; do
+  path=$(dirname "$kustomization")
+  (
+    cd "$path"
+    # Read before any edit, which rewrites the file in kustomize's own layout.
+    lists_web=false
+    if grep -Eq '^ *- name: doit-web$' kustomization.yaml; then lists_web=true; fi
+    kustomize edit set image "doit-api=$image"
+    if $lists_web; then kustomize edit set image "doit-web=$web_image"; fi
+    kustomize edit add label --without-selector --include-templates "app.kubernetes.io/version:$version"
+  )
+  rendered=$(kustomize build "$path")
+  unpinned=$(sed -n 's/^[ -]*image: //p' <<<"$rendered" | grep -v '@sha256:' || true)
+  [ -z "$unpinned" ] || die "$path runs an image no flag pinned: $unpinned"
+  zeros=$(grep -c '@sha256:0\{64\}' <<<"$rendered" || true)
+  [ "$zeros" -eq 0 ] || die "$path still names an image by the base's zero digest, which no flag here sets"
+  echo "$path"
+done

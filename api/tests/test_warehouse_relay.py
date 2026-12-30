@@ -1,22 +1,21 @@
 """Each change to the store reaches an OTLP collector as one `doit.resource_changed` record, and leaves the outbox once taken."""
 
 import json
-import sqlite3
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
-from pathlib import Path
 
 import pytest
+import sqlalchemy as sa
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceRequest
 from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import ExportLogsServiceResponse
 from stand_ins import client_for
 from stand_ins import save_document
 
-from doit_api.store import MIGRATIONS
-from doit_api.store import WAREHOUSE_OUTBOX_SCHEMA
 from doit_api.store import Store
+from doit_api.store import ship_each_table
+from doit_api.store import upgrade
 from doit_api.warehouse_relay import POLL_SECONDS
 from doit_api.warehouse_relay import WarehouseRelay
 from doit_api.warehouse_relay import otlp_sender
@@ -121,23 +120,21 @@ def test_a_refused_change_holds_back_no_other_and_nothing_is_passed_over_before_
     assert [record['body']['key'] for record in collector.records] == [['stretch', '2026-12-26']]
 
 
-def test_a_store_from_before_the_outbox_ships_each_row_it_held_once_with_its_day_and_minutes(tmp_path: Path):
-    path = tmp_path / 'doit.db'
-    connection = sqlite3.connect(path, isolation_level=None)
-    before = MIGRATIONS[: MIGRATIONS.index(WAREHOUSE_OUTBOX_SCHEMA)]
-    for number, migration in enumerate(before, start=1):
-        connection.executescript(f'BEGIN; {migration} PRAGMA user_version = {number}; COMMIT;')
-    at = '2026-12-01T17:00:00.000Z'
-    record = json.dumps({'occurred_at': '2026-12-01T12:00:00-05:00', 'duration_minutes': 45})
-    connection.execute(
-        'INSERT INTO journal_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', ('e1', 'walk', 'done', at, 'desk', None, record, 'chris', at)
-    )
-    connection.close()
+def test_a_migrate_run_that_applied_a_migration_ships_each_row_once_and_one_that_applied_none_ships_nothing(postgres, store):
+    """The run that applied a migration copies each shipped row in as a snapshot, since a migration may change rows unseen."""
+    with store.write() as connection:
+        Store.add_completion(connection, 'stretch', '2026-12-26', 'chris', '2026-12-26T12:00:00.000Z')
+    store.forget_shipped(store.unshipped(250, 1 << 20)[-1].seq)
+    owner = postgres.as_owner(store.engine.url.database)
 
-    Store(path)
-    reopened = Store(path)
+    upgrade(owner)
+    after_none = store.unshipped(250, 1 << 20)
+    engine = sa.create_engine(owner)
+    with engine.begin() as connection:
+        ship_each_table(connection, migrated=True)
+    engine.dispose()
 
-    shipped = reopened.unshipped(250, 1 << 20)
-    assert [(row.table_name, row.operation, row.key, row.row['occurred_on'], row.row['minutes']) for row in shipped] == [
-        ('journal_events', 'snapshot', ['e1'], '2026-12-01', 45.0)
+    assert after_none == []
+    assert [(row.table_name, row.operation, row.key, sorted(row.row)) for row in store.unshipped(250, 1 << 20)] == [
+        ('review_completions', 'snapshot', ['stretch', '2026-12-26'], ['done_on', 'entry', 'id', 'recorded_by', 'stored_at'])
     ]

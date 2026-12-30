@@ -19,8 +19,13 @@ dependencies = [
     # page's session cookie beside a token, and 0.2.0 is its first release.
     "pyapiauth[fastapi,browserlogin]>=0.2.0",
     # Logs the page's browser in as the confidential client doit-web, and keeps
-    # the session in the store. 0.2.0 is the first release with `Connecting`.
-    "pybrowserlogin[fastapi]>=0.2.0",
+    # the session in the store. 0.3.0 is the first release with `postgresstore`.
+    "pybrowserlogin[fastapi,postgres]>=0.3.0",
+    # The store: SQLAlchemy 2 Core on psycopg 3, with Alembic owning the schema,
+    # the Python stack every fleet store on Postgres runs.
+    "sqlalchemy>=2.1.10",
+    "psycopg[binary]>=3.3.11",
+    "alembic>=1.20.1",
     # The client-credentials token the service presents to each app it reads.
     "pyclilogin>=0.1.1",
     # Every request the service makes.
@@ -36,6 +41,8 @@ dependencies = [
 
 [project.scripts]
 doit-api = "doit_api.main:serve"
+# The doit-migrate Job's command, which runs Alembic as the database's owner.
+doit-api-migrate = "doit_api.main:migrate"
 
 [tool.uv.sources]
 doit = { workspace = true }
@@ -49,6 +56,8 @@ dev = [
     "jsonschema>=4.18",
     "pytest>=8.0",
     "referencing>=0.30",
+    # The tests' own Postgres, where TEST_DATABASE_URL names none.
+    "testcontainers>=4.16.0",
 ]
 
 [tool.pytest.ini_options]

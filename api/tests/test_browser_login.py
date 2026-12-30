@@ -1,5 +1,6 @@
 """The page's browser login, against pybrowserlogin's provider in the test process."""
 
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 from stand_ins import PUBLIC_URL
 from stand_ins import TOKEN
@@ -37,10 +38,9 @@ def test_a_browser_session_saves_a_document_as_its_person_needs_the_csrf_header_
 
     assert save(browser, REVIEW.replace('1w', '2w'), saved.json()['version'], headers={}).status_code == 403
     with store.connect() as connection:
-        marks = ','.join('?' * len(BROWSER_LOGIN_TABLES))
         shipped = connection.execute(
-            f'SELECT count(*) FROM warehouse_outbox WHERE table_name IN ({marks})', BROWSER_LOGIN_TABLES
-        ).fetchone()[0]
+            sa.text('SELECT count(*) FROM warehouse_outbox WHERE table_name = ANY(:tables)'), {'tables': list(BROWSER_LOGIN_TABLES)}
+        ).scalar()
     assert shipped == 0, 'a login row reached the outbox'
 
 

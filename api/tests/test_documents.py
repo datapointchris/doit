@@ -1,21 +1,19 @@
-import contextlib
 import json
-import logging
-import sqlite3
 
 import pytest
+import sqlalchemy as sa
 from stand_ins import client_for
 from stand_ins import save_document
 
 from doit import piles
-from doit_api import store as store_module
 from doit_api.readers.declared_reads import Readers
 from doit_api.readers.github import GitHub
 from doit_api.settings import ClickHouseSettings
 from doit_api.settings import GitHubSettings
-from doit_api.store import MIGRATIONS
 from doit_api.store import Store
 from doit_api.store import StoreAheadOfRelease
+from doit_api.store import StoreBehindRelease
+from doit_api.store import release_head
 
 PURSUITS = """\
 pursuits:
@@ -71,88 +69,34 @@ def test_saving_refuses_an_adapter_with_no_reader_and_a_weight_after_the_contrac
 
 
 HELD = """\
-# How to write the register: the template's instructions.
-
 forecast:
   budget_minutes: 90
 
 pursuits:
-  # Tasks wait in life.
-  #
-  # The oldest go first.
-  tasks:
-    description: Clear one task
-    cadence: 2d
-    delay_cost: 3
-    # The query keeps the list short.
-    resolve: {app: life, path: /tasks, query: {limit: 3}}
-    label: name
-    id: id
   stretch:
     description: Stretch
     cadence: 1d
-    delay_cost: 3
-
-cycles:
-  - name: tidy-up
-    until: 2026-09-05
-    cadence: {tasks: 1d}
-  - name: tidy-up
-    until: 2030-01-05
-    cadence: {tasks: 1d}
 """
 
 
-def test_the_move_makes_records_of_a_held_register_and_a_save_still_refuses_its_forecast_block(tmp_path, monkeypatch, caplog):
-    """A register saved before the records still holds its text, and the store's next open moves it once.
+def test_a_save_holding_a_forecast_block_is_refused_with_the_budget_the_tracked_week_states(store):
+    """A register edited before the tracked week held the forecast's day still carries its `forecast` block, and a save refuses it.
 
-    The text holds a lapsed `tidy-up` cycle and a copy given a new `until`,
-    which the release that saved it accepted. The move names the copy
-    `tidy-up-2`, so the service starts and each cycle keeps its effect.
-    Each comment in an entry lands in that entry's notes. The template's
-    header and the `forecast` block are dropped, and the documents history
-    keeps the text. A save of the held text still refuses the block, and
-    after `doit tracked-week set --budget-minutes 60` the refusal states the
-    60 and offers no command that would put the block's 90 back.
+    Where the tracked week states no budget, the refusal offers the block's 90
+    to set. After `doit tracked-week set --budget-minutes 60`, it states the 60
+    and offers no command that would put the 90 back.
     """
-    path = tmp_path / 'doit.db'
-    monkeypatch.setattr(store_module, 'MIGRATIONS', MIGRATIONS[:13])
-    with Store(path).write() as connection:
-        Store.put(connection, 'documents', 'pursuits', {'text': HELD, 'edited_by': 'chris'}, '2026-11-01T00:00:00.000Z')
-    monkeypatch.setattr(store_module, 'MIGRATIONS', MIGRATIONS)
-    with caplog.at_level(logging.INFO, logger='doit_api.store'):
-        store = Store(path)
-        Store(path)
-
     client = client_for(store)
-    views = [client.get(path) for path in ('/api/v1/pursuits', '/api/v1/next', '/api/v1/today', '/api/v1/pursuits/register')]
-    records = {record['name']: record for record in client.get('/api/v1/pursuits').json()['records']}
     refused_unset = save_document(client, 'pursuits', HELD).json()['message']
     week: dict[str, object] = {'hours': None, 'taken': {}, 'habits_inside': {}, 'budget_minutes': 60, 'version': ''}
     client.put('/api/v1/tracked-week', json=week).raise_for_status()
     refused_set = save_document(client, 'pursuits', HELD)
-    rendered = client.get('/api/v1/documents/pursuits').json()['text']
-    saved = save_document(client, 'pursuits', rendered)
 
-    moves = [record for record in caplog.records if record.getMessage() == 'register_moved_into_records']
-    assert [(move.pursuits, move.with_notes, move.blocks_dropped, move.cycles_renamed) for move in moves] == [
-        (2, 1, ['forecast'], ['tidy-up as tidy-up-2'])
-    ]
-    assert [view.status_code for view in views] == [200, 200, 200, 200]
-    assert [record['name'] for record in client.get('/api/v1/cycles').json()['records']] == ['tidy-up', 'tidy-up-2']
-    assert records['tasks']['settings']['notes'] == 'Tasks wait in life.\n\nThe oldest go first.\nThe query keeps the list short.'
-    assert (records['tasks']['edited_by'], 'notes' in records['stretch']['settings']) == ('chris', False)
-    versions = client.get('/api/v1/documents/pursuits/versions').json()
-    assert [(version['text'], version['edited_by'], version['valid_to'] is None) for version in versions] == [
-        (HELD, 'chris', False),
-        (rendered, 'chris', True),
-    ]
-    assert 'lines 3 to 4' in refused_unset
+    assert 'lines 1 to 2' in refused_unset
     assert '`doit tracked-week set --budget-minutes 90`' in refused_unset
     assert refused_set.status_code == 422
     assert 'takes 60 minutes a day' in refused_set.json()['message']
     assert '--budget-minutes 90' not in refused_set.json()['message']
-    assert (saved.status_code, saved.json()['changed']) == (200, False)
 
 
 STRETCH = 'items:\n  stretch:\n    description: Stretch\n    cadence: 1w\n'
@@ -176,13 +120,20 @@ def test_a_save_names_the_version_it_loaded_and_one_naming_another_or_none_is_re
     assert unnamed.status_code == 428
 
 
-def test_a_store_that_a_newer_release_migrated_is_refused_at_open(tmp_path):
-    path = tmp_path / 'doit.db'
-    Store(path)
-    with contextlib.closing(sqlite3.connect(path)) as connection:
-        connection.execute(f'PRAGMA user_version = {len(MIGRATIONS) + 1}')
+def test_a_store_a_newer_release_migrated_or_no_migration_reached_is_refused_at_open(postgres):
+    """The service's role holds no DDL, so a store short of this release's head is refused as surely as one past it."""
+    ahead, empty = postgres.migrated_database(), postgres.empty_database()
+    owner = sa.create_engine(postgres.as_owner(ahead))
+    with owner.begin() as connection:
+        connection.execute(sa.text("UPDATE alembic_version SET version_num = 'f0f0f0f0f0f0'"))
+    owner.dispose()
 
-    with pytest.raises(StoreAheadOfRelease) as refused:
-        Store(path)
+    with pytest.raises(StoreAheadOfRelease) as past:
+        Store(postgres.as_app(ahead))
+    with pytest.raises(StoreBehindRelease) as short:
+        Store(postgres.as_app(empty))
+    postgres.drop(ahead)
+    postgres.drop(empty)
 
-    assert (refused.value.ran, refused.value.held) == (len(MIGRATIONS) + 1, len(MIGRATIONS))
+    assert (past.value.revision, past.value.head) == ('f0f0f0f0f0f0', release_head())
+    assert (short.value.revision, short.value.head) == (None, release_head())

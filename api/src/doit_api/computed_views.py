@@ -16,11 +16,12 @@ import dataclasses as dc
 import datetime as dt
 import json
 import logging
-import sqlite3
 from collections.abc import Callable
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+
+import sqlalchemy as sa
 
 from doit import actor
 from doit import change_history
@@ -1637,7 +1638,7 @@ class Views:
 
     @staticmethod
     def put_checked_goal(
-        connection: sqlite3.Connection,
+        connection: sa.Connection,
         name: str,
         settings: dict,
         row: dict | None,
