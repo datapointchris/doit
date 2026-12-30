@@ -267,7 +267,8 @@ def refreshed(
         for name, entry in pile_answers:
             previous = readings.get(name) or {}
             same = previous.get('declaration') == due_piles[name]['adapter']
-            readings[name] = {**pile_rules.kept_reading(entry, previous if same else {}), 'declaration': due_piles[name]['adapter']}
+            kept = pile_rules.kept_reading(entry, previous if same else {})
+            readings[name] = {**pile_rules.worked_reading(kept, previous if same else {}), 'declaration': due_piles[name]['adapter']}
         for name, entry in answers:
             previous = entries.get(name) or {}
             entry['declaration'] = declaration(due[name])

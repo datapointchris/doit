@@ -211,7 +211,10 @@ def test_the_forecast_leaves_piles_out():
     records = [{'pursuit': 'a', 'event': 'reset', 'occurred_at': (NOW - dt.timedelta(days=3)).isoformat()}]
     inbox = {'adapter': 'fleet-inbox', 'limit': 1, 'delay_cost': 50.0}
     arrivals = [(NOW - dt.timedelta(days=day)).isoformat() for day in (1, 2, 3)]
-    observations = {'piles': {'inbox': {**piles.reading(piles.parsed(arrivals), NOW), 'declaration': 'fleet-inbox'}}}
+    unworked_since = (NOW - dt.timedelta(days=2)).isoformat()
+    observations = {
+        'piles': {'inbox': {**piles.reading(piles.parsed(arrivals), NOW), 'unworked_since': unworked_since, 'declaration': 'fleet-inbox'}}
+    }
     leaning = focus.Focus('f1', 'the inbox first', NOW.date() + dt.timedelta(days=2), {'inbox': 10.0})
     live = pursuits.build_state(
         register,

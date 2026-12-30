@@ -601,33 +601,39 @@ def row_named(answer: dict, name: str) -> dict:
 
 
 def test_next_ranks_the_inbox_from_the_rows_waiting_on_the_person(store):
-    """The saved answers of fleet and ingestion give each pile's days over its limit, as a hand count of their rows does."""
+    """The saved answers of fleet and ingestion give each pile's days over its limit, and a pile nobody works climbs the order."""
     asked = []
 
     def counts(request):
         asked.append(dict(request.url.params))
         return FLEET_COUNTS
 
-    client = pile_client(store, counts)
+    times = [PILE_NOW - dt.timedelta(days=3)]
+    client = pile_client(store, counts, clock=lambda: times[0])
+    client.get('/api/v1/next').raise_for_status()
+    times[0] = PILE_NOW
 
     answer = client.get('/api/v1/next').json()
 
     # By hand: 394 rows wait on the person, and 322 of them began waiting after 25 Nov, inside the 28 days before
     # 23 Dec. 36 items wait in ingestion's review, every one since 28 Nov.
-    assert answer['state']['days_overdue']['clear-the-inbox'] == pytest.approx((394 - 100) / (322 / 28), abs=0.01)
-    assert answer['state']['days_overdue']['clear-ingestion'] == pytest.approx((36 - 20) / (36 / 28), abs=0.01)
-    assert answer['offered'][:2] == ['clear-the-inbox', 'clear-ingestion']
+    assert answer['state']['piles']['clear-the-inbox']['days_over'] == pytest.approx((394 - 100) / (322 / 28), abs=0.01)
+    assert answer['state']['piles']['clear-ingestion']['days_over'] == pytest.approx((36 - 20) / (36 / 28), abs=0.01)
+    # Both reads found the same rows, so each pile has gone unworked since the first, three days back.
+    assert answer['state']['days_overdue']['clear-the-inbox'] == pytest.approx(3.0)
+    assert answer['state']['days_overdue']['clear-ingestion'] == pytest.approx(3.0)
+    assert answer['offered'][0] == 'clear-the-inbox'
     inbox = row_named(answer, 'clear-the-inbox')
     assert (inbox['kind'], inbox['command'], inbox['goal'], inbox['due'], inbox['score'], inbox['choices']) == (
         'pile',
         'claude /answer-waiting',
         '394 waiting, limit 100',
         '4w over',
-        '38.4',
+        '4.5',
         ['claude /answer-waiting'],
     )
-    assert answer['state']['scores']['clear-the-inbox'] == pytest.approx(1.5 * (394 - 100) / (322 / 28), abs=0.01)
-    assert asked == [{'rows': 'waits-on-person'}]
+    assert answer['state']['scores']['clear-the-inbox'] == pytest.approx(1.5 * 3.0)
+    assert asked == [{'rows': 'waits-on-person'}] * 2
 
 
 def test_a_failed_pile_read_keeps_its_newest_reading(store, caplog):

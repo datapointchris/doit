@@ -20,7 +20,7 @@
           "null"
         ]
       },
-      "description": "Days since each pursuit came due, negative before it does, or null where it has no due date. A pursuit a goal covers has its days behind even pace in the goal's period here, as `covered` holds them. A pile's is how far over its limit it is, in days of arrivals, while it is over. While it is under, it is its rows of room, negated. It is null where no read reached the pile, or where it is over its limit and no waiting row arrived in 28 days."
+      "description": "Days since each pursuit came due, negative before it does, or null where it has no due date. A pursuit a goal covers has its days behind even pace in the goal's period here, as `covered` holds them. A pile's is the days since a read last found rows gone from it, while it is over its limit. While it is under, it is its rows of room, negated. It is null where no read reached the pile, or where it is over its limit and no waiting row arrived in 28 days."
     },
     "delay_costs": {
       "type": "object",
@@ -44,7 +44,7 @@
         "type": "number",
         "minimum": 0
       },
-      "description": "Days overdue times delay cost times emphasis, 0 until a pursuit is past due. A pursuit a goal covers scores its days behind even pace in the goal's period, and orders by it once it owes. A pile has a score only where its days over are known."
+      "description": "Days overdue times delay cost times emphasis, 0 until a pursuit is past due. A pursuit a goal covers scores its days behind even pace in the goal's period, and orders by it once it owes. A pile has a score only where its days over its limit are known, and it scores the days since rows last left it."
     },
     "focus_id": {
       "type": [

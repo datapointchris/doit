@@ -229,11 +229,16 @@ piles:
 `fleet-inbox` counts the fleet inbox's rows that wait on a person. `ingestion-review` counts the
 items in ingestion's review queue. Each row counts from when it began to wait.
 
-A pile declares no pace. It is owed once more rows wait than its limit allows. Its days overdue
-are its rows over the limit, divided by the rows that arrived each day over the last 28 days. That
-is Little's law: the excess, read as days of arrivals. So 394 rows against a limit of 100, with 322
-arriving in 28 days, read as about 26 days over. Its score is those days times its delay cost and
-its emphasis, as a pursuit's is.
+A pile declares no pace. It is owed once more rows wait than its limit allows. Its days over are
+its rows over the limit, divided by the rows that arrived each day over the last 28 days. That is
+Little's law: the excess, read as days of arrivals. So 394 rows against a limit of 100, with 322
+arriving in 28 days, read as about 26 days over. Its row shows those days.
+
+The days over decide whether a pile is owed. They do not order it. Over its limit, its days
+overdue are the days since a read last found rows gone from it. Its score is those days times its
+delay cost and its emphasis, as a pursuit's is. So working a pile drops it behind the owed
+pursuits. It climbs back while nothing leaves it. Ordering by depth would keep a deep pile first,
+because rows arrive about as fast as they are answered.
 
 Over its limit with no arrival in 28 days, a pile stays owed and unpriced. It follows the scored
 rows with a blank score. Until a read reaches it, a pile stays owed after the scored rows, and its
@@ -242,7 +247,8 @@ row shows the read's refusal in red.
 The service reads each pile when it refreshes the pursuits' evidence. When a read fails, the pile
 keeps its newest reading. Its row then names the failure and the reading's age.
 
-Nothing logs a pile, because its depth is read live. Its row falls as rows leave the app.
+Nothing logs a pile, because its depth is read live. Rows that leave the app lower its depth and
+restart its clock.
 `doit pursuits skip` and `resume` take a pile, and `log` and `reset` refuse one. Picking a pile in
 the desk panel shows its `command` and records nothing. `doit pursuits list` prints each pile
 under the pursuits, with its rows against its limit and the age of its reading. The forecast

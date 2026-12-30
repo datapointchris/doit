@@ -13,9 +13,17 @@ divided by the rows arriving a day. The arrivals are the waiting rows that began
 to wait inside the last ARRIVALS_WINDOW_DAYS. So a pile's days grow with its
 depth against its limit, and while every row is younger than the window they
 read `ARRIVALS_WINDOW_DAYS × (1 − limit / rows)`.
+
+The days over decide whether a pile is owed, and its row shows them. They do
+not order it. Over its limit, a pile's days overdue are the days since a read
+last found rows gone from it, as a pursuit's run from its last sitting. So a
+pile that was just worked drops behind the owed pursuits, then climbs back
+while nothing leaves it. Ordering by depth would keep a deep pile first however
+often it is worked, because rows arrive about as fast as they are answered.
 """
 
 import datetime as dt
+from collections import Counter
 from collections.abc import Iterable
 from typing import NamedTuple
 
@@ -74,12 +82,17 @@ def parsed(values: Iterable[object]) -> list[dt.datetime]:
 
 
 def reading(waiting_since: list[dt.datetime], now: dt.datetime) -> dict:
-    """One pile's entry in the evidence cache: when it was asked, when its rows were read, and when each began to wait."""
+    """One pile's entry in the evidence cache: when it was asked, when its rows were read, and when each began to wait.
+
+    `unworked_since` starts at this read. :func:`worked_reading` carries an
+    earlier one forward where no row left since the read before.
+    """
     stamp = now.isoformat()
     return {
         'checked_at': stamp,
         'read_at': stamp,
         'waiting_since': sorted(when.astimezone(dt.UTC).isoformat() for when in waiting_since),
+        'unworked_since': stamp,
     }
 
 
@@ -90,6 +103,21 @@ def kept_reading(entry: dict, previous: dict) -> dict:
     return {**entry, 'read_at': previous['read_at'], 'waiting_since': previous.get('waiting_since') or []}
 
 
+def worked_reading(entry: dict, previous: dict) -> dict:
+    """``entry`` with the previous `unworked_since` carried forward, unless a row left the pile since the previous read.
+
+    A row is known by when it began to wait, so a row gone is one of those
+    instants that the new read holds fewer times. Where one is gone, the pile
+    was worked, and its clock starts again at this read. A failed read carries
+    the previous rows, so it never reads as worked.
+    """
+    if not previous.get('read_at') or not previous.get('unworked_since'):
+        return entry
+    if Counter(previous.get('waiting_since') or []) - Counter(entry.get('waiting_since') or []):
+        return entry
+    return {**entry, 'unworked_since': previous['unworked_since']}
+
+
 class Standing(NamedTuple):
     """Where a pile stands on its newest reading. `waiting` is None on a pile never read."""
 
@@ -98,6 +126,7 @@ class Standing(NamedTuple):
     days_over: float | None
     read_at: dt.datetime | None
     error: str | None
+    unworked_since: dt.datetime | None = None
 
     @property
     def owed(self) -> bool:
@@ -106,14 +135,25 @@ class Standing(NamedTuple):
 
 
 def standing_of(config: dict, entry: dict | None, now: dt.datetime) -> Standing:
-    """A pile's standing from its cached reading, or the never-read standing with the read's refusal."""
+    """A pile's standing from its cached reading, or the never-read standing with the read's refusal.
+
+    A reading cached with no `unworked_since` counts from when it was read.
+    """
     found = entry or {}
     error = found.get('error') or None
     read_at = parse_time(found.get('read_at'))
     if read_at is None:
         return Standing(None, None, None, None, error or 'not read yet')
     waiting = [when for value in found.get('waiting_since') or [] if (when := parse_time(str(value))) is not None]
-    return Standing(len(waiting), arrived(waiting, now), days_over(waiting, int(config['limit']), now), read_at, error)
+    unworked_since = parse_time(found.get('unworked_since')) or read_at
+    return Standing(len(waiting), arrived(waiting, now), days_over(waiting, int(config['limit']), now), read_at, error, unworked_since)
+
+
+def days_overdue(standing: Standing, now: dt.datetime) -> float | None:
+    """What orders a pile: over its limit, the days since a read last found rows gone; otherwise its days over as they read."""
+    if standing.days_over is None or standing.days_over <= 0 or standing.unworked_since is None:
+        return standing.days_over
+    return max((now - standing.unworked_since).total_seconds() / 86400, 0.0)
 
 
 def state_entry(config: dict, standing: Standing) -> dict:

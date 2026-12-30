@@ -13,6 +13,7 @@ from stand_ins import save_document
 from stand_ins import stand_in
 
 from doit import journal
+from doit import piles
 from doit import pursuits
 from doit.lanes import CompletionKind
 from doit_api.computed_views import NOTHING_TO_DRAW
@@ -184,6 +185,17 @@ def test_a_pile_drawn_first_is_suggested_with_its_command_and_is_neither_counted
     counts = json.loads((REPO / 'tests' / 'fixtures' / 'piles' / 'fleet-status-counts-waits-on-person.json').read_text())
     client = client_for(store, {'life': life(), 'fleet': stand_in('fleet', {'/inbox/status-counts': lambda request: counts})})
     save_document(client, 'pursuits', (RECORDED / 'pursuits.yml').read_text() + INBOX_PILE).raise_for_status()
+    # The inbox was last worked 30 days back, so it tops the draw.
+    cache = store.evidence_cache()
+    read_at = NOW - dt.timedelta(minutes=1)
+    waiting = piles.parsed(row['waiting_since'] for row in counts['rows'])
+    unworked_since = (NOW - dt.timedelta(days=30)).isoformat()
+    cache.setdefault('piles', {})['clear-the-inbox'] = {
+        **piles.reading(waiting, read_at),
+        'unworked_since': unworked_since,
+        'declaration': 'fleet-inbox',
+    }
+    store.save_evidence_cache(cache, read_at)
 
     suggestion = panel(client, draw='true', machine='desk', piles='true')['suggestion']
 

@@ -1252,8 +1252,9 @@ def build_state(
     ``piles`` are the register's `piles:` block. Each stands on its newest
     reading under ``observations['piles']``, and sits in `piles` rather than
     `active`, so no loop over the pursuits' balances meets one. Its delay cost,
-    emphasis, days over its limit and score join the pursuits', because the
-    order reads both from one place. A pile over its limit with no arrivals in
+    emphasis, days overdue and score join the pursuits', because the order
+    reads both from one place. Over its limit, its days overdue are the days
+    since rows last left it, from :func:`piles.days_overdue`. A pile over its limit with no arrivals in
     the window has no score, and neither has one never read.
 
     ``pacing`` is what the goals ask of the pursuits they pace, from
@@ -1349,9 +1350,9 @@ def build_state(
         pile_state[name] = pile_rules.state_entry(config, found_pile)
         delay_costs[name] = delay_cost(config)
         emphasis[name] = named.get(name, 1.0)
-        days_overdue[name] = found_pile.days_over
+        days_overdue[name] = pile_rules.days_overdue(found_pile, now)
         if found_pile.waiting is not None and found_pile.days_over is not None:
-            scores[name] = allocate.score(found_pile.days_over, delay_costs[name], emphasis[name])
+            scores[name] = allocate.score(days_overdue[name], delay_costs[name], emphasis[name])
         expires = skip_expiry(mine.get(name, []))
         if expires is not None and expires > now:
             suppressed.add(name)
@@ -1537,7 +1538,8 @@ def offered_order(state: dict, names: Iterable[str]) -> list[str]:
 
     An owed row's score is its days overdue times its delay cost times the
     focus's emphasis on it, so the most overdue stays on top until enough of it
-    is done. A pile's days overdue are its days of arrivals over its limit. A
+    is done. A pile's days overdue, over its limit, are the days since rows last
+    left it, so a pile just worked drops behind the owed pursuits. A
     higher delay cost or emphasis makes a row's score climb faster with each day
     overdue, so it reaches the top sooner. Lateness breaks a tie between equal
     scores, which happens at zero: a row owing exactly one checkoff is due today.
