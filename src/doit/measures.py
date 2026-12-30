@@ -14,6 +14,7 @@ goal on any other measure is refused when it is set.
 | `producer.steps_done` | none | steps | producer's plan, by each step's `done_at` |
 | `slate.records_started` | a slate pursuit's number | records | slate's initiatives and ideas in it, by its burn-up |
 | `warehouse.hours_with_claude_in_repos` | repo names, comma-separated | hours | the warehouse's typed-session hours by day and repo |
+| `doit.share_done` | none | percent | each current habit's days checked and each pursuit goal's done, through `share_of` |
 
 A log pays its pursuit, never a goal's count. An hour of reading pays the `read`
 pursuit's minutes, and only a book finished in life pays a books goal.
@@ -28,6 +29,15 @@ which answers one row per day with an amount, such as a day's hours. The hours
 with Claude in named repos count inside the fit's fleet row, so a goal on them
 adds no hours of its own.
 
+An `averaged` measure is a share rather than a count, so it holds at any span:
+50 percent of a month is 50 percent of each of its weeks. The readings of a
+year, a month and a week, the long run's rate and a scenario's months each
+read its amount as it stands, where a count would be summed or divided.
+`doit.share_done` is one. Each current habit is an item asking one check a day,
+and each goal on a pursuit is an item asking its amount spread over its
+periods' days. Each item's share is capped at whole, so extra on one item
+covers no other, and the measure is their mean.
+
 Nothing here reads an app or a store. The service hands each function what it read.
 """
 
@@ -37,6 +47,7 @@ import datetime as dt
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from doit import happened
 from doit import pursuits
@@ -44,6 +55,7 @@ from doit.window import Bounds
 
 PURSUIT = 'pursuit'
 HOURS_IN_REPOS = 'warehouse.hours_with_claude_in_repos'
+SHARE_DONE = 'doit.share_done'
 
 # A repo's name as an issue's footprint spells it.
 REPO_NAME = re.compile(r'[A-Za-z0-9._-]+')
@@ -93,6 +105,15 @@ class Measure:
     read: str | None = None
     # The field of a row that holds its amount, where a row counts more than one, such as a day's hours.
     amount_field: str | None = None
+    # Whether the measure is a share that holds at any span, so it is read as it stands and never summed.
+    averaged: bool = False
+
+
+class ShareItem(NamedTuple):
+    """One item a share counts: what it did and what it asked over the same days, in its own unit."""
+
+    done: float
+    asked: float
 
 
 MEASURES = {
@@ -173,6 +194,18 @@ MEASURES = {
         read='hours-with-claude-in-repos',
         amount_field='hours',
     ),
+    SHARE_DONE: Measure(
+        SHARE_DONE,
+        'percent',
+        'percent',
+        'the share of the habits and pursuit goals done',
+        None,
+        None,
+        'none',
+        None,
+        'nothing',
+        averaged=True,
+    ),
 }
 
 
@@ -205,6 +238,18 @@ def unit_of(measure: str, measure_of: str | None, register: Mapping[str, dict]) 
     if measure == PURSUIT:
         return 'minutes' if pursuits.is_timed(register.get(str(measure_of)) or {}) else 'sittings'
     return MEASURES[measure].unit
+
+
+def averaged(measure: str) -> bool:
+    """Whether ``measure`` is a share read as it stands, rather than a count summed over its spans."""
+    found = MEASURES.get(measure)
+    return found is not None and found.averaged
+
+
+def share_of(items: list[ShareItem]) -> float:
+    """The mean of each item's done over asked, each capped at whole, as a percent, or 0 where no item asked anything."""
+    shares = [min(item.done / item.asked, 1.0) for item in items if item.asked > 0]
+    return 100 * sum(shares) / len(shares) if shares else 0.0
 
 
 def counted_inside(measure: str) -> str | None:

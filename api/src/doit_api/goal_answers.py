@@ -16,8 +16,10 @@ from collections.abc import Mapping
 from typing import Any
 from typing import NamedTuple
 
+from doit import fit
 from doit import forecast
 from doit import goals
+from doit import happened
 from doit import long_run
 from doit import measures
 from doit import pursuits
@@ -77,14 +79,23 @@ class MeasureReads:
     """The reads of each goal's measure that one request makes, building the pursuits' state at most once.
 
     ``state_of`` builds the state that a goal on the pursuit measure counts
-    from, the journal and each app's evidence days.
+    from, the journal and each app's evidence days. ``goals_of`` lists every
+    goal held, which a share reads its items from.
     """
 
-    def __init__(self, readers: Readers, register: dict, state_of: Callable[[], dict], now: dt.datetime) -> None:
+    def __init__(
+        self,
+        readers: Readers,
+        register: dict,
+        state_of: Callable[[], dict],
+        now: dt.datetime,
+        goals_of: Callable[[], list[goals.Goal]] = list,
+    ) -> None:
         self.readers = readers
         self.register = register
         self.state_of = state_of
         self.now = now
+        self.goals_of = goals_of
         self.building = threading.Lock()
         self.built: dict | None = None
 
@@ -110,6 +121,8 @@ class MeasureReads:
         try:
             if goal.measure == measures.PURSUIT:
                 return [self.pursuit_done(str(goal.measure_of), bounds) for bounds in spans]
+            if goal.measure == measures.SHARE_DONE:
+                return self.shares_done(goal, spans, source or f'goal:{goal.name}')
             if goal.measure == 'life.habit_completions':
                 self.readers.habit(str(goal.measure_of))
             whole = Bounds(min(bounds.start for bounds in spans), max(bounds.stop for bounds in spans))
@@ -167,6 +180,47 @@ class MeasureReads:
         own = [record for record in state['records'] if record.get('pursuit') == name]
         minutes = float(declared['weekly_minutes']) if pursuits.is_timed(declared) else None
         return pursuits.done_within(own, (state.get('evidence_days') or {}).get(name, []), bounds, minutes, self.now)
+
+    def shares_done(self, goal: goals.Goal, spans: list[Bounds], source: str) -> list[float]:
+        """The share of the habits and pursuit goals done inside each of ``spans``, as `measures.share_of` takes it.
+
+        A read that fails leaves its items out, logged as ``source``, because a
+        mean over the items that read still says how much of the rest got done,
+        where a count missing rows would say less. ReadFailed where nothing read.
+        """
+        items: list[list[measures.ShareItem]] = [[] for _ in spans]
+        failed: list[str] = []
+        try:
+            habits = fit.habits_of(self.readers.habits())
+            whole = Bounds(min(bounds.start for bounds in spans), max(bounds.stop for bounds in spans))
+            rows = self.readers.completions_rows('life-habits', whole, self.now)
+            if not isinstance(rows, list):
+                raise ReadFailed(f'life-habits answered {type(rows).__name__}, where a list of rows was asked for')
+            for index, bounds in enumerate(spans):
+                within = happened.rows_within(rows, 'complete_date', bounds, self.now)
+                for habit in habits:
+                    days = {str(row['complete_date'])[:10] for row in within if str(row.get('habit_id')) == habit.id}
+                    items[index].append(measures.ShareItem(len(days), bounds.days()))
+        except (ReadFailed, ValueError) as error:
+            reason = error.reason if isinstance(error, ReadFailed) else str(error)
+            source_failed(source, 'life-habits', reason)
+            failed.append(reason)
+        for other in self.goals_of():
+            if other.measure != measures.PURSUIT:
+                continue
+            for index, bounds in enumerate(spans):
+                asked = goals.asked_within(other, bounds)
+                held = goals.held_within(other, bounds)
+                if asked <= 0 or held is None:
+                    continue
+                try:
+                    items[index].append(measures.ShareItem(self.pursuit_done(str(other.measure_of), held), asked))
+                except ReadFailed as error:
+                    source_failed(source, f'pursuit:{other.measure_of}', error.reason)
+                    failed.append(error.reason)
+        if failed and not any(items):
+            raise ReadFailed('; '.join(dict.fromkeys(failed)))
+        return [measures.share_of(found) for found in items]
 
     def logged_minutes(self, name: str | None, bounds: Bounds) -> float | None:
         """The minutes a timed pursuit logged inside ``bounds``, or None where the goal paces no timed pursuit."""

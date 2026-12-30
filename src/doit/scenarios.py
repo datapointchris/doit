@@ -292,7 +292,9 @@ def months(found: Sequence[Reading], today: dt.date) -> list[dict]:
             full = goals.readings(goal, goal.amount).per_month
             asks = full * max((ends - begins).days, 0) / (stop - first).days
             so_far = done[reading.name]
-            if goal.target is not None and so_far is not None:
+            if measures.averaged(goal.measure):
+                asks, so_far = (goal.amount if ends > begins else 0.0), None
+            elif goal.target is not None and so_far is not None:
                 asks = min(asks, max(goal.target - so_far, 0.0))
             if so_far is not None:
                 so_far = done[reading.name] = so_far + asks

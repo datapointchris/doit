@@ -193,6 +193,29 @@ def test_a_set_sent_again_answers_while_a_failed_evidence_read_leaves_the_count_
     assert (answered.status_code, answered.json()['changed']) == (200, False)
 
 
+def test_a_share_goal_reads_the_mean_of_each_habit_and_pursuit_goal_and_holds_at_any_span(store):
+    """Teeth on 6 of 7 days, pills on 1, and 4h of an 8h read goal read 50 percent, the same a week as a year."""
+    completions = [{'habit_id': 1, 'complete_date': f'2026-12-{day:02d}'} for day in range(7, 13)]
+    completions.append({'habit_id': 2, 'complete_date': '2026-12-08'})
+    current = [{'id': 1, 'name': 'Brush Teeth', 'is_current': True}, {'id': 2, 'name': 'Pills', 'is_current': True}]
+    life = stand_in('life', {'/habits/completed': lambda request: completions, '/habits': lambda request: current})
+    client = client_for(store, {'life': life}, clock=Clock(on('2026-12-12', 20)))
+    client.post('/api/v1/pursuits', json={'name': 'read', 'settings': READ})
+    logged(client, 240, on('2026-12-10', 19))
+    client.put('/api/v1/goals/read-weekly', json={'settings': READ_EIGHT_HOURS, 'version': ''})
+    half = {'statement': 'Do half of the dailies', 'measure': 'doit.share_done', 'period': '1w', 'amount': 50}
+
+    set_once = client.put('/api/v1/goals/half', json={'settings': half, 'version': ''})
+    shown = client.get('/api/v1/goals/half').json()
+    long_run = next(row for row in client.get('/api/v1/goals').json()['long_run'] if row['goal'] == 'half')
+
+    assert set_once.status_code == 200, set_once.text
+    assert shown['goal']['current']['done'] == pytest.approx(50.0)
+    in_force = next(row for row in shown['readings'] if row['in_force'])
+    assert (in_force['per_year'], in_force['per_week']) == (50.0, 50.0)
+    assert long_run['text'].endswith('percent a week on average, over 13 weeks')
+
+
 def paces_of(client, pursuit: str) -> list[tuple[str, float]]:
     """Each pace record the journal holds for ``pursuit``, as when it took effect and the minutes or checkoff it asks."""
     held = client.get('/api/v1/journal', params={'pursuit': pursuit}).json()

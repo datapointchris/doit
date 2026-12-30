@@ -1238,7 +1238,13 @@ class Views:
         return {'tracked_week': tracked_week_answer(held, declared, self.daily_budget(config, now)), 'changed': changed}
 
     def measure_reads(self, config: documents.Config, now: dt.datetime) -> MeasureReads:
-        return MeasureReads(self.readers, config.pursuits, lambda: self.state(config, now), now)
+        return MeasureReads(
+            self.readers,
+            config.pursuits,
+            lambda: self.state(config, now),
+            now,
+            lambda: [goal_of_row(row) for row in self.store.goals()],
+        )
 
     def due_closes(self, now: dt.datetime) -> list[tuple[goals.Goal, goals.Due, dict[str, dict]]]:
         """Each goal with a period to close or turn unreviewed, read on a read connection, so most reads stop here."""

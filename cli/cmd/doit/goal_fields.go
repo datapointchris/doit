@@ -10,7 +10,7 @@ var goalFields = []recordField{
 	},
 	{
 		key: "measure", kind: textField, form: "",
-		help: "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done, slate.records_started or warehouse.hours_with_claude_in_repos.",
+		help: "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done, slate.records_started, warehouse.hours_with_claude_in_repos or doit.share_done.",
 	},
 	{
 		key: "measure_of", kind: textField, form: "",

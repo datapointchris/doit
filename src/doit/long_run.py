@@ -288,6 +288,10 @@ def target_row(goal: goals.Goal, toward: float, per_year: float, pursuit_minutes
 
 def rate_row(goal: goals.Goal, weeks: Sequence[float]) -> dict:
     """A goal with no total, read as each week's count, because a made-up total would be a target nobody set."""
+    if measures.averaged(goal.measure):
+        done = sum(weeks) / len(weeks) if weeks else 0.0
+        text = f'{count_text(done, goal.unit)} {goal.unit} a week on average, over {len(weeks)} weeks'
+        return answer_of(goal, RATE, done=done, text=text, weeks=list(weeks))
     done = sum(weeks)
     shown = count_text(done, goal.unit)
     if goal.unit != 'minutes':

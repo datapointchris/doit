@@ -297,7 +297,7 @@
         },
         "measure": {
           "type": "string",
-          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done, slate.records_started or warehouse.hours_with_claude_in_repos.",
+          "description": "What the goal counts: pursuit, life.habit_completions, life.books_finished, learning.items_done, producer.steps_done, slate.records_started, warehouse.hours_with_claude_in_repos or doit.share_done.",
           "examples": [
             "pursuit",
             "life.habit_completions",
@@ -305,7 +305,8 @@
             "learning.items_done",
             "producer.steps_done",
             "slate.records_started",
-            "warehouse.hours_with_claude_in_repos"
+            "warehouse.hours_with_claude_in_repos",
+            "doit.share_done"
           ]
         },
         "measure_of": {

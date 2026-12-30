@@ -281,6 +281,11 @@ what is left of the target, over the periods left. A measure is one of these:
 - `warehouse.hours_with_claude_in_repos`, the hours with Claude in the repos that `--measure-of`
   names, comma-separated, such as `budget,investor`. They are the warehouse's typed-session hours,
   so `doit fit` lists the goal inside the fleet row rather than adding its hours again
+- `doit.share_done`, the percent of the habits and pursuit goals done. Each current habit asks one
+  check a day. Each goal on a pursuit asks its amount, spread evenly over the days of its period.
+  Every item's share stops at whole, so extra on one item covers no other. The measure is the mean
+  of those shares. The share holds at any span, so its year, month and week all read its amount.
+  Its long run averages the weeks instead of summing them. It asks no time of its own in `doit fit`
 
 ```sh
 doit goals set paint-weekly --statement 'Paint once a week' --measure pursuit \

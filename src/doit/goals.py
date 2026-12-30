@@ -201,6 +201,32 @@ def current_span(goal: Goal, today: dt.date) -> Span | None:
     return span_holding(goal, today)
 
 
+def held_within(goal: Goal, bounds: Bounds) -> Bounds | None:
+    """The part of ``bounds`` the goal held, from its first day to its last or its end, or None where it held none."""
+    start = max(bounds.start, window.first_instant(goal.starts_on))
+    stops = [bounds.stop]
+    if goal.ends_on is not None:
+        stops.append(window.first_instant(goal.ends_on + dt.timedelta(days=1)))
+    if goal.ended_at is not None:
+        stops.append(goal.ended_at)
+    stop = min(stops)
+    return Bounds(start, stop) if start < stop else None
+
+
+def asked_within(goal: Goal, bounds: Bounds) -> float:
+    """What the goal asked of the days it held inside ``bounds``, each period's amount spread evenly over its days."""
+    held = held_within(goal, bounds)
+    if held is None:
+        return 0.0
+    first = held.start.astimezone().date()
+    asked = 0.0
+    for offset in range(held.days()):
+        span = span_holding(goal, first + dt.timedelta(days=offset))
+        if span is not None:
+            asked += goal.amount / span.days()
+    return asked
+
+
 def runs(goal: Goal, today: dt.date) -> bool:
     """Whether the goal still runs: not ended, and not past its last day."""
     return goal.ended_at is None and (goal.ends_on is None or goal.ends_on >= today)
@@ -543,7 +569,9 @@ class Readings(NamedTuple):
 
 
 def readings(goal: Goal, amount: float) -> Readings:
-    """``amount`` each of the goal's periods, read per year, month, week and day."""
+    """``amount`` each of the goal's periods, read per year, month, week and day, or as it stands for a share."""
+    if measures.averaged(goal.measure):
+        return Readings(amount, amount, amount, amount)
     if goal.period.unit == 'month':
         per_year = amount / goal.period.length * MONTHS_A_YEAR
     else:
@@ -566,6 +594,8 @@ def reading_cells(goal: Goal, each: Readings) -> list[str]:
 
 def amount_for(goal: Goal, per_year: float) -> float:
     """The amount a goal's period asks at ``per_year`` a year, the inverse of `readings`."""
+    if measures.averaged(goal.measure):
+        return per_year
     if goal.period.unit == 'month':
         return per_year / MONTHS_A_YEAR * goal.period.length
     return per_year / WEEKS_A_YEAR * goal.period.length
@@ -683,6 +713,8 @@ def weekly_minutes(goal: Goal, amount: float, timed: bool | None, sitting: tuple
     `in_pursuit_unit` converts by. Like that conversion, it prices nothing on a
     pursuit that counts sittings, because a unit has no length there.
     """
+    if measures.averaged(goal.measure):
+        return WeeklyMinutes(0.0, 'asks no time of its own, since it reads the habits and pursuit goals')
     each = readings(goal, amount).per_week
     if goal.measure == measures.PURSUIT:
         if goal.unit == 'minutes':
