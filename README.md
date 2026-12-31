@@ -1126,7 +1126,8 @@ the files the watch writes. It hands each pick to the watch over its socket, as 
 So the board parses no key, and doit keeps every rule about what a row is and what a pick does.
 
 The next run opens on the tab last moved to, unless `--view` names one. Each tab keeps its panel,
-its summaries, and the groups folded and rows opened, in `$XDG_STATE_HOME/doit/tui-display.json`.
+its summaries, and the groups folded and rows opened, in doit's state directory, which
+`doit config show` names.
 
 `--once` prints one frame at `COLUMNS` by `LINES`, and `--json` the tab's snapshot, so an agent
 reads what a person reads. A snapshot follows what its tab draws. A program that reads the panel's

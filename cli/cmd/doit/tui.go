@@ -32,8 +32,8 @@ func newTUICommand() *cobra.Command {
 			"files the desk nudge watch writes, and hands each pick to the watch as `doit desk-nudge\n" +
 			"panel pick` does.\n\n" +
 			"The next run opens on the tab last moved to, unless --view names one. Each tab keeps its\n" +
-			"panel, its summaries, and the groups folded and rows opened, in\n" +
-			"$XDG_STATE_HOME/doit/tui-display.json.\n\n" +
+			"panel, its summaries, and the groups folded and rows opened, in doit's state directory,\n" +
+			"which `doit config show` names.\n\n" +
 			"--once prints one frame of the tab at COLUMNS by LINES, and --json the snapshot it is\n" +
 			"drawn from, so an agent reads what a person reads. A program that reads the panel's rows\n" +
 			"reads `doit desk-nudge panel show --json`. With no terminal and neither flag it refuses,\n" +
