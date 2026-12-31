@@ -1,5 +1,5 @@
 // The watch serves the panel document at /api/panel, in the shape that
-// schemas/desk-nudge-panel.schema.json and schemas/desk-panel-view.schema.json
+// schemas/desk-nudge-panel.schema.json and schemas/desk-panel-view-v1.schema.json
 // describe. The page names only what it draws. Each vocabulary below is held
 // to its schema enum by schema-vocabularies.spec.ts.
 
@@ -12,6 +12,7 @@ export const SUGGESTION_UNITS = ['minutes', 'checkoffs', 'rows'] as const
 export const COMPLETION_KINDS = ['pursuit', 'habit', 'review', 'practice', 'pile'] as const
 export const URGENCIES = ['none', 'due', 'overdue'] as const
 export const PART_STATUSES = ['ok', 'unavailable'] as const
+export const CHECKLIST_NAMES = ['habits', 'review', 'practice'] as const
 
 export interface ShownPick {
   id: string
@@ -49,37 +50,30 @@ export interface Suggestion {
   unit: (typeof SUGGESTION_UNITS)[number]
   writes_through: boolean
   usual_minutes: number | null
+  need: number | null
+  done: number | null
+  behind: number | null
   key: string | null
   completes: Completes | null
   choices: Choice[]
   choices_error: string | null
-  /** A pile's command, which the page shows in place of its amounts. Only a pile's suggestion carries it. */
+  /** A pile's command, which the page shows in place of Log. Only a pile's suggestion carries it. */
   command?: string | null
 }
 
-/** A pursuit whose own log a pick makes, drawn as one chip. */
-export interface PursuitChip {
+export interface PursuitRow {
   name: string
   description: string
   unit: Unit
   owed: boolean
+  note: string | null
+  need: number | null
+  done: number | null
+  writes_through: boolean
   usual_minutes: number | null
   key: string | null
-  completes: Completes | null
-  /** What the chip's ▾ shows, such as a course's next chapters. None carries a key. */
-  choices: Choice[]
-  choices_error: string | null
-}
-
-/** A pursuit whose log completes one of its choices in another app, drawn as a line of its task rows. */
-export interface TaskRows {
-  pursuit: string
-  description: string
-  unit: Unit
-  owed: boolean
-  usual_minutes: number | null
-  choices: Choice[]
-  choices_error: string | null
+  items: Choice[]
+  items_error: string | null
 }
 
 export interface ChecklistItem {
@@ -92,14 +86,11 @@ export interface ChecklistItem {
   untick_key: string | null
 }
 
-export interface HabitChip {
+export interface HabitRow {
   id: number | null
   name: string
   done: boolean
   key: string | null
-}
-
-export interface ChecklistHabit extends HabitChip {
   items: ChecklistItem[]
 }
 
@@ -122,13 +113,37 @@ export interface Lane {
   total: number
 }
 
-/** The desk panel view at version 2: only what enters a mark, condensed, with no goal or figure. */
+export interface UnitTotals {
+  need: number
+  done: number
+  behind: number
+}
+
+export interface Checklist {
+  name: (typeof CHECKLIST_NAMES)[number]
+  done: number | null
+  total: number | null
+  unavailable: string
+}
+
+export interface Part<Row> {
+  status: PartStatus
+  reason: string | null
+  rows: Row[]
+}
+
 export interface View {
   generated_at: string
   suggestion: Suggestion | null
   suggestion_reason: string | null
-  pursuits: { status: PartStatus; reason: string | null; chips: PursuitChip[]; tasks: TaskRows[] }
-  habits: { status: PartStatus; reason: string | null; chips: HabitChip[]; checklists: ChecklistHabit[] }
+  totals: {
+    minutes: UnitTotals | null
+    checkoffs: UnitTotals | null
+    checklists: Checklist[]
+    unavailable: string
+  }
+  pursuits: Part<PursuitRow>
+  habits: Part<HabitRow>
   lanes: Lane[]
   problems: string[]
 }
@@ -208,24 +223,6 @@ export function setsCounted(item: ChecklistItem, picks: ShownPick[]): number {
     if (pick.key === item.untick_key) sets -= 1
   }
   return Math.max(sets, 0)
-}
-
-/** The fixed amounts a timed pursuit's log offers, each a click that logs it. */
-export const AMOUNTS = [15, 30, 45, 60] as const
-
-/** Where a log starts on a timed pursuit with no usual amount. */
-const UNUSUAL_START = 30
-
-/** A timed pursuit's amounts: the fixed ones, with its usual amount among them where it has one. */
-export function amountsFor(usual: number | null): number[] {
-  const amounts = new Set<number>(AMOUNTS)
-  if (usual && usual > 0) amounts.add(Math.round(usual))
-  return [...amounts].sort((a, b) => a - b)
-}
-
-/** The amount a timed pursuit's log starts on, which Enter in its note logs: its usual amount, else 30. */
-export function startingAmount(usual: number | null): number {
-  return usual && usual > 0 ? Math.round(usual) : UNUSUAL_START
 }
 
 /** Minutes as `45m` or `1h 30m`. */

@@ -63,9 +63,9 @@ func TestEachDocumentTheWatchWritesMatchesItsSchemaFile(t *testing.T) {
 	f := newFakeDesk(t)
 	var view any
 	_ = json.Unmarshal(f.view, &view)
-	matches(t, compiler, "urn:doit:desk-panel-view:v2", "the fake service's view", view)
+	matches(t, compiler, "urn:doit:desk-panel-view:v1", "the fake service's view", view)
 
-	const panelSchema = "urn:doit:desk-nudge-panel:v4"
+	const panelSchema = "urn:doit:desk-nudge-panel:v3"
 	matches(t, compiler, panelSchema, "panel show before the first read", f.desk.Show())
 
 	watch := f.started()

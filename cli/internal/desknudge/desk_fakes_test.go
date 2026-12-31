@@ -2,7 +2,6 @@ package desknudge
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -215,11 +214,6 @@ func (f *fakeDesk) routes() http.Handler {
 		f.draws = append(f.draws, request.URL.Query().Get("draw") == "true")
 		f.service.Unlock()
 		response.Header().Set("Content-Type", "application/json")
-		// The service answers version 1 to a watch that asks for no version, as one released before version 2 does.
-		if request.URL.Query().Get("schema_version") != "2" {
-			_, _ = response.Write(bytes.Replace(f.view, []byte(`"schema_version": 2`), []byte(`"schema_version": 1`), 1))
-			return
-		}
 		_, _ = response.Write(f.view)
 	})
 	routes.HandleFunc("GET /api/v1/desk-nudge", func(response http.ResponseWriter, _ *http.Request) {

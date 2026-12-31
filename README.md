@@ -919,14 +919,13 @@ something completes, in each lane's own order:
 - **A pursuit** is listed whether or not it is owed today, owed ones first, so any can be logged.
   It is logged to the service's journal, as `doit pursuits log` logs it. Its `on_log`
   runs unasked, because the pick is the asking. The template is split into arguments before the
-  item's fields are put in, so a label holding a quote or a space stays one argument. A pursuit
-  whose `on_log` completes one of its choices lists each choice as its own row, such as
-  `tasks · Wash the dog`, and the pick names it as `--item` does. Where those choices could not be
+  item's fields are put in, so a label holding a quote or a space stays one argument. When a
+  pursuit's `on_log` completes one of its choices, each choice is its own row, such as
+  `tasks · Wash the dog`. The pick names the choice as `--item` does. Where those choices could not be
   read, or there are none, the pursuit is a note, because a log naming no choice completes nothing.
   A pick may carry a note saying what the log was, such as which chore, as `doit pursuits log chore
-  <note>` does. `panel pick --note` sends one. So does the panel page's "what was it?" field beside
-  up next's amounts, and the one at the end of its log line. The watch refuses a note on a pick
-  that logs no pursuit.
+  <note>` does. `panel pick --note` sends one, and so does the field beside each pursuit on the
+  panel page and beside Up next's Log. The watch refuses a note on a pick that logs no pursuit.
 - **A pursuit counted in minutes** opens one more step: log its usual amount, the one most often
   logged, or step up or down by `minutesStep`. With nothing logged in minutes yet, it offers
   `minutesWithoutUsual`, both in `cli/internal/desknudge/panel.go`, and calls none of them usual.
@@ -1011,40 +1010,15 @@ The watch serves the page on `127.0.0.1`, on a port it picks at each start:
 A restarted watch listens on a new port and admits no earlier cookie. So a window open across the
 restart can reach nothing, and says so: Esc closes it, and the next `panel open` starts a fresh one.
 
-The page only enters marks, so it shows no goal, figure or bar. It draws one labeled line for each
-kind of mark, from the condensed parts of the view's version 2:
-
-```text
-up next   read   [15m] [30m] [45m] [1h]   what was it? [          ]
-log       [read ▾] [sketch ▾] [chore] [piano ▾] [journal] ...   what was it? [          ]
-tasks     [Wash the dog] [Book the tickets] [Descale the kettle]
-review    [tidy-the-notes]
-upcoming  Lakes trip — March in 9w · Coastal loop ride in 20w
-habits    [Brush teeth] [Floss] [Vitamins] [Herbal tea]
-Workout   Squat ●●○○○  Lunge ○○○○○  Push-up ●●●●●
-nudge     in 21m [too late]
-```
-
-- **Up next** is the suggestion. Each amount logs at once, with its usual amount among them and
-  drawn as the one Enter in its note logs. A counted pursuit offers done, and one that writes
-  through offers each choice to complete. A pile says the command that works it down.
-- **The log line** holds a chip for each pursuit, owed ones first and edged. A counted chip logs on
-  its click. A timed one, or one with a choice behind its ▾, opens an entry under the line with its
-  amounts or done and its choices, such as a course's next chapters, as text. Every log from the
-  line carries the note at its end.
-- **A pursuit whose log completes a choice**, such as tasks, has a line of its task rows, each a
-  pick.
-- **Each lane** is a line. A review or practice row is a chip, and its title carries its text and
-  its command. An upcoming row is text, since nothing completes it.
-- **Habits** are chips, and each checklist habit has a line of its own: a chip that completes it,
-  then each item with one circle per set. An empty circle ticks a set and a filled one takes the
-  latest back.
-- **The nudge's answers** are the last line, while the clock offers any.
-
-A click commits at once, and a row ticked done stays in its place for the rest of the day. A lane
-that failed draws its reason, and rows read before the service stopped answering are marked stale.
-A watch that has not read the view yet shows why, such as a desk with no login, and the page asks
-again every few seconds. On opening, the page asks the watch to read
+The page draws the suggestion first. Its Log button starts from the pursuit's usual minutes, and
+chips offer a few fixed amounts. Beside it are today's figures and the habits with a circle per set.
+Every other pursuit follows, owed ones first. A pursuit whose log completes a choice, such as
+tasks, lists its choices to pick. One that declares `choices_shown`, such as a course, lists them
+as text, saying what a sitting would be on. Then comes each lane, with a review or practice row's
+command under its text. A click commits at once, and a row ticked done stays in its place for the
+rest of the day. A lane that failed draws its reason, and rows read before the service stopped
+answering are marked stale. A watch that has not read the view yet shows why, such as a desk with
+no login, and the page asks again every few seconds. On opening, the page asks the watch to read
 the view with a draw through `POST /api/panel/reads`. It reads the panel again whenever its window
 shows, and starts afresh when the desk's day changes. Every control takes Tab and Space.
 
@@ -1324,16 +1298,15 @@ is one copy of each.
 - **A forecast is taken on an interval inside the process**, every `DOIT_API_FORECAST_INTERVAL`.
 - **The desk panel view answers every part of the desk nudge's panel, at the version the watch
   asks for.** `GET /api/v1/desk-panel-view` computes each part with the root package's rules in
-  `doit.desk_panel`. With `schema_version=2` it answers the condensed parts that the panel page
-  draws: the suggestion with its choices and usual minutes, the nudge's answers, a chip for each
-  pursuit, the task rows of each pursuit that writes through, a chip for each habit, each checklist
-  habit with its items, and the due lanes that are neither pursuits nor habits. It carries no
-  figure of what today asks, because the panel shows no goal or bar.
-  `schemas/desk-panel-view.schema.json` is its contract. With no `schema_version` it answers
-  version 1, the whole parts with today's figures, which a watch released before version 2 reads.
-  `schemas/desk-panel-view-v1.schema.json` is that contract. Every row that a pick completes
-  carries its key and what it completes, the same in both. With `draw=true` it draws as `/next`
-  does. Without it, it reads the standing draw, and saves no draw and counts no offer.
+  `doit.desk_panel`. The watch asks for no `schema_version`, so it reads version 1. Version 1
+  carries the suggestion with its choices and usual minutes, the nudge's answers and today's
+  figures. It also carries each pursuit, every habit with its checklist items, and the due lanes
+  that are neither pursuits nor habits. `schemas/desk-panel-view-v1.schema.json` is its contract.
+  With `schema_version=2` the route answers condensed parts with no figures. Watches from
+  cli/v0.32.0 through cli/v0.39.1 ask for that version. `schemas/desk-panel-view.schema.json` is
+  its contract. Every row that a pick completes carries its key and what it completes, the same in
+  both. With `draw=true` it draws as `/next` does. Without it, it reads the standing draw, and
+  saves no draw and counts no offer.
 
 Every `/api/v1` route answers a person's login, verified as an RFC 9068 access token from the
 issuer. `/health`, `/ready` and `/.well-known/oauth-protected-resource` answer anyone.

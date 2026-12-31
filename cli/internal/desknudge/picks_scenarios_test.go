@@ -353,7 +353,7 @@ func TestAPickOnAPileShowsItsCommandAndRecordsNothing(t *testing.T) {
 	view["suggestion"] = map[string]any{
 		"draw_id": "01a19d34-1a80-74f8-88af-3d9aa670122d", "pursuit": "clear-the-inbox", "item_id": nil,
 		"label": "claude /answer-waiting", "description": "the fleet inbox", "unit": "rows",
-		"writes_through": false, "usual_minutes": nil,
+		"writes_through": false, "usual_minutes": nil, "need": nil, "done": nil, "behind": nil,
 		"key":       "pile:clear-the-inbox",
 		"completes": map[string]any{"kind": KindPile, "ref": "clear-the-inbox", "item_id": nil},
 		"choices":   []any{}, "choices_error": nil, "command": "claude /answer-waiting",

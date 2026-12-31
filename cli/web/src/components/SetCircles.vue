@@ -1,9 +1,8 @@
 <template>
-  <span
-    class="set-item"
-    :class="{ full: sets >= item.target }"
-    :title="`${item.name}: ${sets} of ${item.target} sets`">
-    <span class="set-name">{{ item.name }}</span>
+  <div
+    class="set-row"
+    :class="{ full: sets >= item.target }">
+    <span>{{ item.name }}</span>
     <span class="circles">
       <button
         v-for="circle in circles"
@@ -16,7 +15,8 @@
         :aria-label="circle.label"
         @click="circle.key && emit('pick', circle.key)"></button>
     </span>
-  </span>
+    <span class="count">{{ sets }}/{{ item.target }}</span>
+  </div>
 </template>
 
 <script setup lang="ts">

@@ -137,19 +137,18 @@ as `group`, `minutes`, `suggested` and `untick_key` do. Only the panel has this 
 over the service's data reads the service's API.
 
 **Let the panel page draw the panel document's `view`, not its `rows`.** The page places each part
-of the view on a labeled line of its own: the suggestion, the pursuit chips, each pursuit's task
-rows, each lane, the habit chips and each checklist habit with its sets. A flat list of rows cannot
-carry that. It still parses no key: every key it posts is one the view names, and the watch runs
-every pick. How a pick ended is the watch's to say, so the page takes it from the answer to its
-`POST /api/picks` and from the panel's `picks`, and never infers it from a row's absence. The
-amounts a timed pursuit's log offers are the page's own control, not the terminal's minutes step.
+of the view on a card of its own, the suggestion, the habits, the pursuits and each lane, which a
+flat list of rows cannot carry. It still parses no key: every key it posts is one the view names,
+and the watch runs every pick. How a pick ended is the watch's to say, so the page takes it from the
+answer to its `POST /api/picks` and from the panel's `picks`, and never infers it from a row's
+absence. The Log button's chips are the page's own control, not the terminal's minutes step.
 
-**Keep the desk panel view's version 1 beside version 2.** The watch asks for version 2 by
-`schema_version=2` and refuses any other, and so did each watch before it with version 1, which
-asked for none. Each desk's watch and page ship in that desk's binary, so a desk that has not
-updated reads version 1 until it does. `desk_panel.view` writes either from one set of reads, and
-`schemas/desk-panel-view-v1.schema.json` keeps the old shape. Both carry the same key for each
-entry, so a pick names one key whichever version listed it.
+**Keep the desk panel view's version 2 until no desk's watch asks for it.** The watch asks for no
+version, so it reads version 1. Watches from cli/v0.32.0 through cli/v0.39.1 ask for version 2 by
+`schema_version=2`. Each refuses any other version. Each desk runs the watch its own binary ships,
+so until that desk updates, its watch reads version 2. `desk_panel.view` writes either version
+from one set of reads. The watch reads the shape in `schemas/desk-panel-view-v1.schema.json`. Both
+versions carry the same key for each entry, so a pick names one key whichever version listed it.
 
 **Keep the placeholder at `cli/internal/panelpage/dist/index.html`.** `go:embed` needs a file there,
 so a checkout with no page build still compiles. `npm run build` in `cli/web` writes over it, and git
