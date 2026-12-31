@@ -73,6 +73,7 @@ import json
 import logging
 import re
 import threading
+from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
@@ -872,7 +873,29 @@ class Store:
             selection = run(connection, 'SELECT selection FROM draws WHERE draw_id = :draw_id', {'draw_id': draw_id}).scalar()
         return None if selection is None else json.loads(selection)
 
+    def amend_draw(self, draw_id: str, amend: Callable[[dict], dict]) -> dict | None:
+        """Change a saved draw by ``amend`` applied to the copy the store holds now, and return it, or None where no draw has ``draw_id``.
+
+        The draw is read again under the writer lock rather than taken from the
+        caller. A log, a retirement and a repaired resolve each change one field
+        of the same draw, and a whole draw read before another of them committed
+        would erase it. So ``amend`` asks no app, because the lock is held while
+        it runs.
+        """
+        with self.write() as connection:
+            held = run(connection, 'SELECT selection FROM draws WHERE draw_id = :draw_id', {'draw_id': draw_id}).scalar()
+            if held is None:
+                return None
+            amended = amend(json.loads(held))
+            run(
+                connection,
+                'UPDATE draws SET selection = :selection WHERE draw_id = :draw_id',
+                {'draw_id': draw_id, 'selection': json.dumps(amended, default=str)},
+            )
+        return amended
+
     def save_draw(self, selection: dict) -> None:
+        """Save a newly computed draw. A change to a saved one goes through `amend_draw`."""
         with self.write() as connection:
             run(
                 connection,

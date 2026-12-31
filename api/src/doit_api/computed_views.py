@@ -207,6 +207,22 @@ def registered_entry(config: documents.Config, entry: str) -> bool:
     return any(entry in entries for entries in config.review.values())
 
 
+def failed_resolves(resolved: dict) -> list[str]:
+    """Each pursuit in a draw's resolved map whose app read failed."""
+    return [name for name, entry in resolved.items() if isinstance(entry, dict) and entry.get('error')]
+
+
+def with_repaired(held: dict, failed: list[str], repaired: dict[str, dict]) -> dict:
+    """``held`` with each of ``failed`` still failed there replaced by its entry in ``repaired``, or dropped where the read found nothing.
+
+    An entry another request repaired after ``failed`` was read stays as it is.
+    """
+    resolved = held.get('resolved') or {}
+    retried = set(failed) & set(failed_resolves(resolved))
+    kept = {name: entry for name, entry in resolved.items() if name not in retried}
+    return {**held, 'resolved': {**kept, **{name: entry for name, entry in repaired.items() if name in retried}}}
+
+
 class Views:
     """The store and the apps, and every view computed from them."""
 
@@ -462,7 +478,7 @@ class Views:
     def retire_draw(self, now: dt.datetime) -> None:
         standing = self.standing_draw(now)
         if standing is not None:
-            self.store.save_draw({**standing, 'retired': True})
+            self.store.amend_draw(standing['draw_id'], lambda held: {**held, 'retired': True})
 
     def next(self, machine: str | None, reroll: bool) -> dict:
         """`doit next --json`: what to do now, the state behind the draw, each row the screen prints, and what goes above them.
@@ -504,13 +520,15 @@ class Views:
         """The standing draw less what is logged, or a new one, saved and counted as offered to `machine`."""
         standing = None if reroll else self.standing_draw(now)
         if standing is not None:
-            resolved = standing.get('resolved') or {}
-            failed = [name for name, entry in resolved.items() if isinstance(entry, dict) and entry.get('error')]
+            failed = failed_resolves(standing.get('resolved') or {})
             if failed:
-                resolved = {name: entry for name, entry in resolved.items() if name not in failed}
-                resolved.update(self.readers.resolve_all(failed, config.pursuits))
-                standing['resolved'] = resolved
-                self.store.save_draw(standing)
+                # The apps are asked before the store's write opens. Only the failed
+                # entries are replaced, in the draw as the store holds it then.
+                repaired = self.readers.resolve_all(failed, config.pursuits)
+                standing = self.store.amend_draw(standing['draw_id'], lambda held: with_repaired(held, failed, repaired))
+                if not pursuits.draw_stands(standing, now, self.draw_lifetime):
+                    standing = None
+        if standing is not None:
             shown = pursuits.without_logged(standing)
             standing = shown if shown['offered'] else None
         if standing is None:
@@ -600,8 +618,7 @@ class Views:
         )
         self.store.append([entry], recorded_by, now)
         if standing is not None:
-            standing['logged'] = sorted({*standing.get('logged', []), name})
-            self.store.save_draw(standing)
+            self.store.amend_draw(standing['draw_id'], lambda held: {**held, 'logged': sorted({*held.get('logged', []), name})})
         days = pursuits.due_with(state, name, entry)
         return {'entry': entry, 'due_in_days': days, 'due': pursuits.due_text_with(state, name, entry, days)}
 

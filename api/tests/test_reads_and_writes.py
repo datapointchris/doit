@@ -190,6 +190,33 @@ def test_the_standing_draw_retries_a_failed_resolve_and_drops_each_logged_pursui
     assert spent['draw_id'] != first['draw_id'], 'a draw with every pursuit logged is drawn again rather than shown empty'
 
 
+def test_a_log_recorded_while_next_retries_a_failed_resolve_stays_out_of_the_standing_draw(store):
+    """The retry waits on the app, so a log from another desk can commit before the retry writes the draw."""
+    down = [True]
+    logged_meanwhile: list[int] = []
+
+    def tasks_route(request):
+        if down[0]:
+            return httpx2.Response(500, json={'message': 'down'})
+        if not logged_meanwhile:
+            logged_meanwhile.append(client.post('/api/v1/journal/done', json={'pursuit': 'walk'}).status_code)
+        return [{'name': 'Trim the Hedge', 'id': 4}]
+
+    client = client_for(store, apps={'life': stand_in('life', {'/tasks': tasks_route})})
+    register = 'pursuits:\n  chores:\n    cadence: 1d\n    resolve: {app: life, path: /tasks}\n    label: name\n    id: id\n'
+    register += '  walk:\n    cadence: 1d\n'
+    save_document(client, 'pursuits', register)
+
+    first = client.get('/api/v1/next').json()
+    down[0] = False
+    client.get('/api/v1/next')
+    after = client.get('/api/v1/next').json()
+
+    assert sorted(first['offered']) == ['chores', 'walk']
+    assert logged_meanwhile == [201]
+    assert (after['draw_id'], after['offered']) == (first['draw_id'], ['chores'])
+
+
 def test_a_log_check_resolves_again_past_a_draw_whose_read_failed(store):
     """A cached failure carries no id, so on_log would complete nothing and nothing on screen would say so."""
     down = [True]
